@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { calculateEdgeCost, getEdgeTransition, scoreEdgeSequence } from '../edge-cost';
+import { calculateEdgeCost, calculateLegMinutes, getEdgeTransition, scoreEdgeSequence } from '../edge-cost';
 import { buildRoutingGraph } from '../routing-graph';
+import { MODE_SPEED_KMH } from '../profiles';
 
 function routingEdgeFor(legOverrides = {}) {
   const leg = {
@@ -99,6 +100,110 @@ describe('calculateEdgeCost', () => {
     for (const c of cases) {
       expect(edgeFor(c)).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe('calculateLegMinutes (shared ETA source)', () => {
+  it('derives minutes from distance and MODE_SPEED_KMH for every mode', () => {
+    const cases = [
+      ['jeepney', 15, 4, 16],
+      ['bus', 18, 9, 30],
+      ['train', 30, 10, 20],
+      ['taxi', 22, 11, 30],
+      ['moto_taxi', 25, 5, 12],
+      ['tricycle', 12, 2, 10],
+      ['walk', 4.5, 0.9, 12]
+    ];
+    for (const [mode, speed, distanceKm, expectedMinutes] of cases) {
+      expect(MODE_SPEED_KMH[mode]).toBe(speed);
+      expect(calculateLegMinutes(mode, distanceKm)).toBeCloseTo(expectedMinutes, 10);
+      expect(calculateLegMinutes(mode, distanceKm)).toBeCloseTo((distanceKm / speed) * 60, 10);
+    }
+  });
+
+  it('keeps the 15 km/h fallback for unknown modes (existing cost-formula behavior)', () => {
+    expect(calculateLegMinutes('helicopter', 3)).toBeCloseTo(12, 10);
+  });
+});
+
+describe('fare/time composition carries ETA inputs per mode', () => {
+  // Invariant under test: recommended cost = fare + 0.5 * minutes + walk term,
+  // and the minutes term is exactly calculateLegMinutes(mode, distance_km).
+  // We recover the implied minutes from the composed cost and pin them per mode.
+  const cases = [
+    [{ mode: 'jeepney', fare_type: 'traditional', distance_km: 4 }, 14, 16],
+    [{ mode: 'walk', fare_type: null, distance_km: 0.9 }, 0, 12],
+    [{ mode: 'train', fare_type: 'estimate', distance_km: 10 }, 31, 20],
+    [{ mode: 'taxi', fare_type: 'taxi', distance_km: 11 }, 193.5, 30],
+    [{ mode: 'bus', fare_type: 'aircon', distance_km: 10 }, 32.9, 100 / 3],
+    [{ mode: 'tricycle', fare_type: 'tricycle', distance_km: 2 }, 12.5, 10],
+    [{ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 5 }, 100, 12]
+  ];
+
+  for (const [overrides, expectedFare, expectedMinutes] of cases) {
+    it(`composes fare and ETA minutes for ${overrides.mode}`, () => {
+      const edge = routingEdgeFor(overrides);
+      const walkTerm =
+        overrides.mode === 'walk' ? 4 * overrides.distance_km : 0;
+      const expectedCost = expectedFare + 0.5 * expectedMinutes + walkTerm;
+
+      expect(calculateEdgeCost(edge, { profileId: 'recommended' })).toBeCloseTo(expectedCost, 10);
+      expect(calculateLegMinutes(overrides.mode, overrides.distance_km)).toBeCloseTo(
+        expectedMinutes,
+        10
+      );
+    });
+  }
+});
+
+describe('processPath ETA aggregation', () => {
+  // Rounding convention (mirrors totalDistance/fares): per-leg etaMinutes and
+  // totalEtaMinutes are rounded ONCE to 2 decimals (Math.round(x * 100) / 100);
+  // the total is the rounded sum of RAW leg minutes, so it can differ from the
+  // sum of rounded leg values by at most 0.01 * legCount. Display ceils each
+  // value to whole minutes in RouteList.
+  function leg(id, from, to, extra = {}) {
+    return {
+      id,
+      from,
+      to,
+      mode: 'jeepney',
+      route_name: `Line ${id}`,
+      distance_km: 4,
+      fare_type: 'traditional',
+      ...extra
+    };
+  }
+
+  it('carries per-leg etaMinutes and a summed totalEtaMinutes', async () => {
+    const { processPath } = await import('../graph');
+    const path = [
+      { leg: leg('j1', 'A', 'B', { distance_km: 9 }), nextNodeId: 'B', isReversed: false },
+      { leg: leg('w1', 'B', 'C', { mode: 'walk', route_name: null, fare_type: null, distance_km: 0.9 }), nextNodeId: 'C', isReversed: false },
+      { leg: leg('t1', 'C', 'D', { mode: 'train', route_name: 'LRT-1', fare_type: 'estimate', distance_km: 10 }), nextNodeId: 'D', isReversed: false }
+    ];
+
+    const r = processPath(path);
+
+    expect(r.legs.map((s) => s.etaMinutes)).toEqual([36, 12, 20]);
+    expect(r.totalEtaMinutes).toBe(68);
+    // Total equals the sum of leg minutes (no drift here: every leg is exact at 2dp).
+    const legSum = r.legs.reduce((sum, s) => sum + s.etaMinutes, 0);
+    expect(r.totalEtaMinutes).toBeCloseTo(legSum, 10);
+    expect(r.totalDistance).toBe(19.9);
+    expect(r.minTotalFare).toBeGreaterThan(0);
+  });
+
+  it('rounds raw sums once to 2 decimals (bus 10 km = 33.33... min)', async () => {
+    const { processPath } = await import('../graph');
+    const path = [
+      { leg: leg('b1', 'A', 'B', { mode: 'bus', fare_type: 'aircon', distance_km: 10 }), nextNodeId: 'B', isReversed: false }
+    ];
+
+    const r = processPath(path);
+
+    expect(r.legs[0].etaMinutes).toBe(33.33);
+    expect(r.totalEtaMinutes).toBe(33.33);
   });
 });
 

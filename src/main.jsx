@@ -5,6 +5,10 @@ import App from './App.jsx'
 
 const rootElement = document.getElementById('root')
 
+if (!rootElement) {
+  throw new Error('Missing #root element')
+}
+
 // If a prerendered snapshot is present, let React own a clean container.
 if (rootElement.hasChildNodes()) {
   rootElement.replaceChildren()

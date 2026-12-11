@@ -1,18 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
 
-export default function SearchableDropdown({
-  id,
-  options = [],
-  value,
-  onChange,
-  placeholder = '-- Select location --'
-}) {
+/**
+ * @typedef {Object} DropdownOption
+ * @property {string} value
+ * @property {string} label
+ *
+ * @typedef {Object} Props
+ * @property {string} id
+ * @property {DropdownOption[]} [options]
+ * @property {string} value
+ * @property {(value: string) => void} onChange
+ * @property {string} [placeholder]
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+export default function SearchableDropdown(props) {
+  const { id, options = [], value, onChange, placeholder = '-- Select location --' } = props;
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const containerRef = useRef(null);
-  const inputRef = useRef(null);
+  const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
 
   // Find the selected option's label to display in the input
   const selectedOption = options.find(opt => opt.value === value);
@@ -36,8 +48,9 @@ export default function SearchableDropdown({
 
   // Close dropdown when clicking outside
   useEffect(() => {
+    /** @param {MouseEvent} event */
     function handleClickOutside(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      if (containerRef.current && !containerRef.current.contains(/** @type {Node} */ (event.target))) {
         setIsOpen(false);
       }
     }
@@ -45,12 +58,14 @@ export default function SearchableDropdown({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  /** @param {string} optionValue */
   const handleSelect = (optionValue) => {
     onChange(optionValue);
     setIsOpen(false);
     setSearchQuery('');
   };
 
+  /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
   const handleKeyDown = (e) => {
     if (!isOpen) {
       if (e.key === 'ArrowDown' || e.key === 'Enter') {

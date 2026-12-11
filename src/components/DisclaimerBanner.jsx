@@ -1,6 +1,16 @@
 import React from 'react';
 
-export default function DisclaimerBanner({ onOpenModal }) {
+/**
+ * @typedef {Object} Props
+ * @property {() => void} onOpenModal
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+export default function DisclaimerBanner(props) {
+  const { onOpenModal } = props;
   return (
     <footer className="disclaimer-footer" id="disclaimer-footer">
       <span className="disclaimer-text">

@@ -1,26 +1,95 @@
-import React, { useState, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useState, useRef, useMemo, memo } from 'react';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from 'lucide-react';
 import { PROFILE_LIST } from '../utils/profiles';
+import { buildShareUrl } from '../utils/route-url';
 import SearchableDropdown from './SearchableDropdown';
 
-function RouteSearch({
-  nodes,
-  startNode,
-  setStartNode,
-  destinationNode,
-  setDestinationNode,
-  isDiscounted,
-  setIsDiscounted,
-  tricycleMode,
-  setTricycleMode,
-  busPreference,
-  setBusPreference,
-  trainPreference,
-  setTrainPreference,
-  profileId,
-  setProfileId
-}) {
+/**
+ * @typedef {Object} Props
+ * @property {import('../utils/types.js').TransitNode[]} nodes
+ * @property {string} startNode
+ * @property {import('react').Dispatch<import('react').SetStateAction<string>>} setStartNode
+ * @property {string} destinationNode
+ * @property {import('react').Dispatch<import('react').SetStateAction<string>>} setDestinationNode
+ * @property {boolean} isDiscounted
+ * @property {import('react').Dispatch<import('react').SetStateAction<boolean>>} setIsDiscounted
+ * @property {'shared'|'special'} tricycleMode
+ * @property {import('react').Dispatch<import('react').SetStateAction<'shared'|'special'>>} setTricycleMode
+ * @property {'aircon'|'ordinary'} busPreference
+ * @property {import('react').Dispatch<import('react').SetStateAction<'aircon'|'ordinary'>>} setBusPreference
+ * @property {'svc'|'sjt'} trainPreference
+ * @property {import('react').Dispatch<import('react').SetStateAction<'svc'|'sjt'>>} setTrainPreference
+ * @property {import('../utils/types.js').RoutingProfileId} profileId
+ * @property {import('react').Dispatch<import('react').SetStateAction<import('../utils/types.js').RoutingProfileId>>} setProfileId
+ * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
+ * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+function RouteSearch(props) {
+  const {
+    nodes,
+    startNode,
+    setStartNode,
+    destinationNode,
+    setDestinationNode,
+    isDiscounted,
+    setIsDiscounted,
+    tricycleMode,
+    setTricycleMode,
+    busPreference,
+    setBusPreference,
+    trainPreference,
+    setTrainPreference,
+    profileId,
+    setProfileId,
+    recentSearches = [],
+    onSelectRecent
+  } = props;
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copiedTimer = useRef(/** @type {number | null} */ (null));
+
+  const handleCopyShareLink = async () => {
+    const url = buildShareUrl(`${window.location.origin}${window.location.pathname}`, {
+      startNode,
+      destinationNode,
+      profileId,
+      isDiscounted
+    });
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      // Fallback for browsers/contexts without the async clipboard API.
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+    setLinkCopied(copied);
+    if (copiedTimer.current) {
+      clearTimeout(copiedTimer.current);
+    }
+    copiedTimer.current = setTimeout(() => setLinkCopied(false), 2500);
+  };
 
   const handleSwap = () => {
     const temp = startNode;
@@ -33,6 +102,13 @@ function RouteSearch({
     value: node.id,
     label: node.name
   }));
+
+  const nodeNameById = useMemo(
+    () => Object.fromEntries(nodes.map(node => [node.id, node.name])),
+    [nodes]
+  );
+  /** @param {string} id @returns {string} */
+  const recentName = (id) => nodeNameById[id] ?? id;
 
   return (
     <div className="search-container glass-card animate-fade-in" id="route-search-panel">
@@ -80,6 +156,43 @@ function RouteSearch({
           />
         </div>
       </div>
+
+      {recentSearches.length > 0 && (
+        <div id="recent-searches" style={{ marginTop: '0.75rem' }}>
+          <span className="input-label">Recent searches</span>
+          <div
+            className="recent-searches-row"
+            style={{
+              display: 'flex',
+              gap: '0.5rem',
+              overflowX: 'auto',
+              paddingBottom: '0.25rem',
+              marginTop: '0.25rem'
+            }}
+          >
+            {recentSearches.map((entry) => (
+              <button
+                key={`${entry.from}->${entry.to}`}
+                type="button"
+                className="pref-btn recent-search-chip"
+                onClick={() => onSelectRecent?.(entry)}
+                aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
+                style={{
+                  minHeight: '44px',
+                  maxWidth: '85%',
+                  flex: '0 0 auto',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {recentName(entry.from)} → {recentName(entry.to)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Transport Preferences Panel */}
       <div className="preferences-wrapper">
@@ -211,6 +324,17 @@ function RouteSearch({
           *Applies to traditional jeepneys, modern jeepneys, buses, and trains.
         </p>
       </div>
+
+      <button
+        type="button"
+        className={`pref-btn ${linkCopied ? 'active' : ''}`}
+        onClick={handleCopyShareLink}
+        aria-label="Copy shareable route link"
+        aria-live="polite"
+        style={{ width: '100%', marginTop: '0.75rem' }}
+      >
+        {linkCopied ? <Check size={16} /> : <Link2 size={16} />} {linkCopied ? 'Link copied!' : 'Copy share link'}
+      </button>
     </div>
   );
 }
