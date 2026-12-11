@@ -19,11 +19,11 @@ every push to `main` and every pull request targeting `main`.
 
 ## Type checking strategy
 
-Routing utilities (`src/utils/*`) are checked with TypeScript's `checkJs`:
-types are declared as JSDoc tags (see `src/utils/types.js`) and verified by
-`tsc --noEmit` under `strict`. UI components are not yet in scope — widening
-the checked surface is deliberate and incremental, so no `any`/`@ts-ignore`
-escapes are needed or allowed in checked files.
+The whole app surface (`src/utils/*`, `src/components/*`, `src/App.jsx`,
+`src/main.jsx`) is checked with TypeScript's `checkJs`: types are declared
+as JSDoc tags (see `src/utils/types.js`) and verified by `tsc --noEmit`
+under `strict`, with no `any`/`@ts-ignore` escapes allowed in checked files
+(enforced in CI by the guard test in `src/utils/__tests__/type-escapes-task14.test.js`).
 
 ## Unit tests (Vitest)
 
@@ -139,7 +139,15 @@ The validator never mutates data.
 4. When freezing existing behavior that looks odd, add a short comment
    explaining it is intentional so future maintainers don't "fix" it silently.
 
+## End-to-end tests (Playwright)
+
+`npm run test:e2e` runs the Playwright suite in `e2e/` against the
+production build (`vite preview` over `dist/` — run `npm run build` first).
+OSRM and map tiles are mocked/aborted in-spec; nothing hits a live API.
+The first spec (`share-link.spec.js`) covers shareable route URLs: deep-link
+restore of origin/destination/profile/discount, precedence over persisted
+preferences, invalid-param fall-through, and the copy-link button.
+
 ## Planned
 
-- Playwright end-to-end tests against the production build with mocked OSRM
-  responses (no live external APIs in CI).
+- Nothing outstanding from the original plan; extend `e2e/` as features land.

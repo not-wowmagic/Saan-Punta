@@ -37,7 +37,10 @@ const legSchema = z.strictObject({
   distance_km: z.number().positive('distance_km must be > 0'),
   fare_type: z.enum(KNOWN_FARE_TYPES, { message: `fare_type must be one of: ${KNOWN_FARE_TYPES.join(', ')}, or null` }).nullable(),
   notes: z.string().optional(),
-  flat_fare: z.number().nonnegative().optional()
+  flat_fare: z.number().nonnegative().optional(),
+  // Only sanctioned directionality marker: explicit false = one-way.
+  // true must be omitted (dataset convention: absent = two-way).
+  bidirectional: z.literal(false).optional()
 });
 
 const datasetSchema = z.strictObject({

@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Lock, Unlock } from 'lucide-react';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
+import { readStorageValue, writeStorageValue } from '../utils/persistence';
 
 // Fix Vite asset loader resolving for Leaflet marker icon images
 import iconUrl from 'leaflet/dist/images/marker-icon.png';
@@ -27,6 +28,11 @@ L.Marker.prototype.options.icon = DefaultIcon;
 // Destination pin (B): Deep Indigo background
 // Transfer pin (T): Blue background
 // Generic pin: Neutral Grey
+/**
+ * @param {string} bgColor
+ * @param {string} labelText
+ * @returns {import('leaflet').DivIcon}
+ */
 const createPinMarker = (bgColor, labelText) => {
   return L.divIcon({
     html: `
@@ -51,7 +57,12 @@ const TRANSFER_MARKER_ICON = createPinMarker("#3b82f6", "T"); // Blue pin with '
 const GENERIC_MARKER_ICON = createPinMarker("#6b7280", "•"); // Grey pin for other points
 
 // Component to handle auto-fitting map view boundaries to the active route
-function MapBoundsUpdater({ bounds }) {
+/**
+ * @param {{bounds: [number, number][]}} props
+ * @returns {null}
+ */
+function MapBoundsUpdater(props) {
+  const { bounds } = props;
   const map = useMap();
   
   useEffect(() => {
@@ -68,14 +79,20 @@ function MapBoundsUpdater({ bounds }) {
   return null;
 }
 
-// ponytail: module-level cache that persists in localStorage, capped at 200 entries to protect quota limits
+// ponytail: module-level cache persisted via the persistence layer (all
+// storage access goes through utils/persistence.js), capped at 200 entries.
 const MAX_CACHE_SIZE = 200;
+/** @type {Map<string, [number, number][]>} */
 const roadCoordsCache = new Map();
 try {
-  const cached = localStorage.getItem('saan_punta_road_coords_cache');
+  const cached = readStorageValue('saan_punta_road_coords_cache');
   if (cached) {
-    const parsed = JSON.parse(cached);
-    const entries = Array.isArray(parsed) ? parsed : Object.entries(parsed);
+    const parsed = /** @type {[string, [number, number] ][] | Record<string, [number, number][]>} */ (
+      JSON.parse(cached)
+    );
+    const entries = /** @type {[string, [number, number][]][]} */ (
+      Array.isArray(parsed) ? parsed : Object.entries(parsed)
+    );
     for (const [k, v] of entries) {
       roadCoordsCache.set(k, v);
     }
@@ -85,46 +102,67 @@ try {
 }
 
 function saveCoordsCache() {
-  try {
-    if (roadCoordsCache.size > MAX_CACHE_SIZE) {
-      // Evict oldest entries
-      const keysToEvict = Array.from(roadCoordsCache.keys()).slice(0, roadCoordsCache.size - MAX_CACHE_SIZE);
-      for (const key of keysToEvict) {
-        roadCoordsCache.delete(key);
-      }
+  if (roadCoordsCache.size > MAX_CACHE_SIZE) {
+    // Evict oldest entries
+    const keysToEvict = Array.from(roadCoordsCache.keys()).slice(0, roadCoordsCache.size - MAX_CACHE_SIZE);
+    for (const key of keysToEvict) {
+      roadCoordsCache.delete(key);
     }
-    localStorage.setItem('saan_punta_road_coords_cache', JSON.stringify(Array.from(roadCoordsCache.entries())));
-  } catch (e) {
-    console.warn("Failed to save road coords cache to localStorage", e);
+  }
+  if (!writeStorageValue('saan_punta_road_coords_cache', JSON.stringify(Array.from(roadCoordsCache.entries())))) {
+    console.warn("Failed to save road coords cache to localStorage");
   }
 }
 
 // ponytail: control Leaflet drag/zoom interactions dynamically
-function MapInteractionController({ isLocked }) {
+/**
+ * @param {{isLocked: boolean}} props
+ * @returns {null}
+ */
+function MapInteractionController(props) {
+  const { isLocked } = props;
   const map = useMap();
+  // Leaflet's tap handler exists at runtime but is absent from @types/leaflet's Map.
+  const tapHandler = /** @type {{tap?: {disable: () => void, enable: () => void}}} */ (
+    /** @type {unknown} */ (map)
+  ).tap;
   useEffect(() => {
     if (isLocked) {
       map.dragging.disable();
       map.touchZoom.disable();
       map.doubleClickZoom.disable();
-      if (map.tap) map.tap.disable();
+      tapHandler?.disable();
     } else {
       map.dragging.enable();
       map.touchZoom.enable();
       map.doubleClickZoom.enable();
-      if (map.tap) map.tap.enable();
+      tapHandler?.enable();
     }
-  }, [isLocked, map]);
+  }, [isLocked, map, tapHandler]);
   return null;
 }
 
-function RouteMap({ activeRoute, nodesById, allNodes }) {
-  const mapCenter = [14.6812, 120.9763]; // Default Valenzuela coordinates
+/**
+ * @typedef {Object} Props
+ * @property {import('../utils/types.js').RouteResult | null} activeRoute
+ * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
+ * @property {import('../utils/types.js').TransitNode[]} allNodes
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+function RouteMap(props) {
+  const { activeRoute, nodesById, allNodes } = props;
+  const mapCenter = /** @type {[number, number]} */ ([14.6812, 120.9763]); // Default Valenzuela coordinates
   const mapZoom = 13;
   const [isMapLocked, setIsMapLocked] = useState(window.innerWidth <= 768);
-  
+
   // State to hold current active route leg coordinates
-  const [legCoordinates, setLegCoordinates] = useState({});
+  const [legCoordinates, setLegCoordinates] = useState(
+    /** @type {Record<string, [number, number][]>} */ ({})
+  );
 
   // Fetch street-accurate coordinates from OSRM (debounced & in parallel)
   useEffect(() => {
@@ -147,16 +185,17 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
 
           const legKey = `${step.leg.id}-${step.fromNode}-${step.toNode}`;
           
-          // Check cache first
-          if (roadCoordsCache.has(legKey)) {
-            return { id: step.leg.id, coords: roadCoordsCache.get(legKey) };
-          }
-
           // Fallback is straight line
+          /** @type {[number, number][]} */
           const fallbackCoords = [
             [fromNodeObj.lat, fromNodeObj.lng],
             [toNodeObj.lat, toNodeObj.lng]
           ];
+
+          // Check cache first
+          if (roadCoordsCache.has(legKey)) {
+            return { id: step.leg.id, coords: roadCoordsCache.get(legKey) ?? fallbackCoords };
+          }
 
           // For walking, draw a straight line directly to avoid overloading routing API
           if (step.leg.mode === 'walk') {
@@ -165,6 +204,7 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
             return { id: step.leg.id, coords: fallbackCoords };
           }
 
+          /** @type {[number, number][] | null} */
           let coords = null;
           const directUrl = `https://router.project-osrm.org/route/v1/driving/${fromNodeObj.lng},${fromNodeObj.lat};${toNodeObj.lng},${toNodeObj.lat}?overview=full&geometries=geojson`;
           const proxyUrl = `https://corsproxy.io/?https://router.project-osrm.org/route/v1/driving/${fromNodeObj.lng},${fromNodeObj.lat};${toNodeObj.lng},${toNodeObj.lat}?overview=full&geometries=geojson`;
@@ -177,10 +217,14 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
             clearTimeout(timeoutId);
             
             if (response.ok) {
-              const data = await response.json();
-              if (data.code === 'Ok' && data.routes && data.routes[0]) {
+              const data = /** @type {{code?: string, routes?: Array<{geometry?: {coordinates?: [number, number][]}}>}} */ (
+                await response.json()
+              );
+              if (data.code === 'Ok' && data.routes && data.routes[0]?.geometry?.coordinates) {
                 const geojsonCoords = data.routes[0].geometry.coordinates;
-                coords = geojsonCoords.map(coord => [coord[1], coord[0]]);
+                coords = geojsonCoords.map((coord) => {
+                  return (/** @type {[number, number]} */ ([coord[1], coord[0]]));
+                });
               }
             }
           } catch (error) {
@@ -196,10 +240,14 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
               clearTimeout(timeoutId);
 
               if (response.ok) {
-                const data = await response.json();
-                if (data.code === 'Ok' && data.routes && data.routes[0]) {
+                const data = /** @type {{code?: string, routes?: Array<{geometry?: {coordinates?: [number, number][]}}>}} */ (
+                  await response.json()
+                );
+                if (data.code === 'Ok' && data.routes && data.routes[0]?.geometry?.coordinates) {
                   const geojsonCoords = data.routes[0].geometry.coordinates;
-                  coords = geojsonCoords.map(coord => [coord[1], coord[0]]);
+                  coords = geojsonCoords.map((coord) => {
+                    return (/** @type {[number, number]} */ ([coord[1], coord[0]]));
+                  });
                 }
               }
             } catch (error) {
@@ -216,6 +264,7 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
         });
 
         const results = await Promise.all(fetchPromises);
+        /** @type {Record<string, [number, number][]>} */
         const newLegCoords = {};
         
         results.forEach(res => {
@@ -239,8 +288,11 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
   }, [activeRoute, nodesById]);
 
   // Compute map bounds and active markers based on selected route
+  /** @type {[number, number][]} */
   const bounds = [];
+  /** @type {Array<import('../utils/types.js').TransitNode & {type: string}>} */
   const routeNodes = [];
+  /** @type {Array<{positions: [number, number][], color: string, dashArray: string | null, step: import('../utils/types.js').RouteLegBreakdown}>} */
   const polylineSegments = [];
 
   if (activeRoute && activeRoute.legs.length > 0) {
@@ -250,8 +302,8 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
       const toNodeObj = nodesById[step.toNode];
 
       if (fromNodeObj && toNodeObj) {
-        const fromCoords = [fromNodeObj.lat, fromNodeObj.lng];
-        const toCoords = [toNodeObj.lat, toNodeObj.lng];
+        const fromCoords = /** @type {[number, number]} */ ([fromNodeObj.lat, fromNodeObj.lng]);
+        const toCoords = /** @type {[number, number]} */ ([toNodeObj.lat, toNodeObj.lng]);
 
         bounds.push(fromCoords);
         bounds.push(toCoords);
@@ -320,7 +372,7 @@ function RouteMap({ activeRoute, nodesById, allNodes }) {
               color: segment.color, 
               weight: 5, 
               opacity: 0.85,
-              dashArray: segment.dashArray
+              dashArray: segment.dashArray ?? undefined
             }}
           >
             <Popup>

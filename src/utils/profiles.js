@@ -27,39 +27,54 @@ export const ROUTING_PROFILES = {
   recommended: {
     id: 'recommended',
     label: 'Recommended',
-    weights: { fareWeight: 1.0, timeValuePerMinute: 0.5, walkPenaltyPerKm: 4, transferPenalty: 6 }
+    weights: { fareWeight: 1.0, timeValuePerMinute: 0.5, walkPenaltyPerKm: 4, transferPenalty: 6, stepPenalty: 0 }
   },
   pinakamura: {
     id: 'pinakamura',
     label: 'Pinakamura',
-    weights: { fareWeight: 1.0, timeValuePerMinute: 0, walkPenaltyPerKm: 0, transferPenalty: 0 }
+    weights: { fareWeight: 1.0, timeValuePerMinute: 0, walkPenaltyPerKm: 0, transferPenalty: 0, stepPenalty: 0 }
   },
   pinakamabilis: {
     id: 'pinakamabilis',
     label: 'Pinakamabilis',
-    weights: { fareWeight: 0.05, timeValuePerMinute: 10, walkPenaltyPerKm: 8, transferPenalty: 2 }
+    weights: { fareWeight: 0.05, timeValuePerMinute: 10, walkPenaltyPerKm: 8, transferPenalty: 2, stepPenalty: 0 }
   },
   'kaunting-sakay': {
     id: 'kaunting-sakay',
     label: 'Kaunting Sakay',
-    weights: { fareWeight: 0.6, timeValuePerMinute: 0.25, walkPenaltyPerKm: 3, transferPenalty: 30 }
+    weights: { fareWeight: 0.6, timeValuePerMinute: 0.25, walkPenaltyPerKm: 3, transferPenalty: 30, stepPenalty: 0 }
   },
   'kaunting-lakad': {
     id: 'kaunting-lakad',
     label: 'Kaunting Lakad',
-    weights: { fareWeight: 0.5, timeValuePerMinute: 0.25, walkPenaltyPerKm: 60, transferPenalty: 3 }
+    weights: { fareWeight: 0.5, timeValuePerMinute: 0.25, walkPenaltyPerKm: 60, transferPenalty: 3, stepPenalty: 0 }
+  },
+  pinakamadali: {
+    id: 'pinakamadali',
+    label: 'Pinakamadali',
+    weights: { fareWeight: 1.0, timeValuePerMinute: 0, walkPenaltyPerKm: 0, transferPenalty: 0, stepPenalty: 100 }
+  },
+  'no-taxi-no-moto-taxi': {
+    id: 'no-taxi-no-moto-taxi',
+    label: 'No Taxi / No Moto-Taxi',
+    weights: { fareWeight: 1.0, timeValuePerMinute: 0.5, walkPenaltyPerKm: 4, transferPenalty: 6, stepPenalty: 0 },
+    excludedModes: ['taxi', 'moto_taxi']
   }
 };
 
 /** @type {import('./types.js').RoutingProfileId} */
 export const DEFAULT_PROFILE_ID = 'recommended';
-export const PROFILE_LIST = Object.values(ROUTING_PROFILES).map(({ id, label }) => ({ id, label }));
+/** @type {ReadonlyArray<{id: import('./types.js').RoutingProfileId, label: string}>} */
+export const PROFILE_LIST = Object.values(ROUTING_PROFILES).map(({ id, label }) => ({
+  id: /** @type {import('./types.js').RoutingProfileId} */ (id),
+  label
+}));
 
 /** @type {import('./types.js').RoutingProfile} */
 const PURE_FARE_PROFILE = {
   id: 'legacy-pure-fare',
   label: 'Pure Fare',
-  weights: { fareWeight: 1.0, timeValuePerMinute: 0, walkPenaltyPerKm: 0, transferPenalty: 0 }
+  weights: { fareWeight: 1.0, timeValuePerMinute: 0, walkPenaltyPerKm: 0, transferPenalty: 0, stepPenalty: 0 }
 };
 
 /**

@@ -1,8 +1,10 @@
 import { calculateLegFare } from './fares';
+import { calculateLegMinutes, getEdgeTransition } from './edge-cost';
 
 /**
  * Finds all simple paths from startNodeId to endNodeId using DFS.
- * Supports bidirectional legs (treating connections as two-way).
+ * Honors directionality: legs are two-way unless `bidirectional === false`,
+ * which emits only the forward step (same contract as routing-graph.js).
  * 
  * @param {import('./types.js').TransitLeg[]} legs Route legs from routes.json
  * @param {string} startNodeId Start node ID
@@ -21,9 +23,11 @@ export function findPaths(legs, startNodeId, endNodeId) {
     const forwardBucket = adj.get(leg.from) ?? [];
     forwardBucket.push({ leg, nextNodeId: leg.to, isReversed: false });
     adj.set(leg.from, forwardBucket);
-    const reverseBucket = adj.get(leg.to) ?? [];
-    reverseBucket.push({ leg, nextNodeId: leg.from, isReversed: true });
-    adj.set(leg.to, reverseBucket);
+    if (leg.bidirectional !== false) {
+      const reverseBucket = adj.get(leg.to) ?? [];
+      reverseBucket.push({ leg, nextNodeId: leg.from, isReversed: true });
+      adj.set(leg.to, reverseBucket);
+    }
   }
 
   /** @type {import('./types.js').LegacyPathStep[][]} */
@@ -76,6 +80,11 @@ export function findPaths(legs, startNodeId, endNodeId) {
  */
 export function processPath(path, isDiscounted = false, options = {}) {
   let totalDistance = 0;
+  let totalWalkDistance = 0;
+  let totalEtaMinutes = 0;
+  let transferCount = 0;
+  /** @type {import('./types.js').ServiceKey | null} */
+  let lastServiceKey = null;
   let minTotalFare = 0;
   let maxTotalFare = 0;
   const legsBreakdown = [];
@@ -83,6 +92,32 @@ export function processPath(path, isDiscounted = false, options = {}) {
   for (const step of path) {
     const { leg, nextNodeId, isReversed } = step;
     totalDistance += leg.distance_km;
+    if (leg.mode === 'walk') {
+      totalWalkDistance += leg.distance_km;
+    }
+    // Profile-independent transfer count, engine semantics: walks preserve
+    // the last service, first boarding and same-service hops are free.
+    const transition = getEdgeTransition(
+      {
+        leg,
+        from: isReversed ? leg.to : leg.from,
+        to: nextNodeId,
+        direction: isReversed ? 'reverse' : 'forward',
+        mode: leg.mode,
+        distance: leg.distance_km
+      },
+      lastServiceKey,
+      1
+    );
+    if (transition.transitionCost > 0) {
+      transferCount += 1;
+    }
+    lastServiceKey = transition.nextServiceKey;
+
+    // ETA is display-only: accumulated raw, rounded once at the end (2dp,
+    // same convention as totalDistance/fares) so totals never drift.
+    const etaMinutes = calculateLegMinutes(leg.mode, leg.distance_km);
+    totalEtaMinutes += etaMinutes;
 
     const fareDetails = calculateLegFare(leg, isDiscounted, options);
     
@@ -101,7 +136,8 @@ export function processPath(path, isDiscounted = false, options = {}) {
       toNode: nextNodeId,
       isReversed,
       fareDetails,
-      distance: leg.distance_km
+      distance: leg.distance_km,
+      etaMinutes: Math.round(etaMinutes * 100) / 100
     });
   }
 
@@ -113,10 +149,13 @@ export function processPath(path, isDiscounted = false, options = {}) {
     minTotalFare: Math.round(minTotalFare * 100) / 100,
     maxTotalFare: Math.round(maxTotalFare * 100) / 100,
     isRange,
-    fareText: isRange 
+    fareText: isRange
       ? `₱${Math.round(minTotalFare)} - ₱${Math.round(maxTotalFare)}`
       : `₱${(Math.round(minTotalFare * 100) / 100).toFixed(2)}`,
-    legCount: path.length
+    legCount: path.length,
+    transferCount,
+    totalEtaMinutes: Math.round(totalEtaMinutes * 100) / 100,
+    totalWalkDistance: Math.round(totalWalkDistance * 100) / 100
   };
 }
 

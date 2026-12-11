@@ -2,15 +2,33 @@ import React, { memo } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from 'lucide-react';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 
-function RouteList({
-  routes,
-  totalRoutesCount,
-  selectedRouteIndex,
-  setSelectedRouteIndex,
-  nodesById,
-  startNode,
-  destinationNode
-}) {
+/**
+ * @typedef {Object} Props
+ * @property {import('../utils/types.js').RouteResult[]} routes
+ * @property {number} totalRoutesCount
+ * @property {number} selectedRouteIndex
+ * @property {import('react').Dispatch<import('react').SetStateAction<number>>} setSelectedRouteIndex
+ * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
+ * @property {string} startNode
+ * @property {string} destinationNode
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+function RouteList(props) {
+  const {
+    routes,
+    totalRoutesCount,
+    selectedRouteIndex,
+    setSelectedRouteIndex,
+    nodesById,
+    startNode,
+    destinationNode
+  } = props;
+
+  /** @param {string} id @returns {string} */
   const getNodeName = (id) => {
     const node = nodesById[id];
     return node ? node.name : id;
@@ -80,7 +98,16 @@ function RouteList({
                     {route.totalDistance.toFixed(1)} km
                   </span>
                   <span className="stat-badge">
-                    {route.legCount === 1 ? 'Direct' : `${route.legCount - 1} transfer${route.legCount > 2 ? 's' : ''}`}
+                    {route.transferCount === 0 ? 'Direct' : `${route.transferCount} transfer${route.transferCount > 1 ? 's' : ''}`}
+                  </span>
+                  {route.totalWalkDistance >= 0.05 && (
+                    <span className="stat-badge">
+                      Walk {route.totalWalkDistance.toFixed(1)} km
+                    </span>
+                  )}
+                  {/* Collapsed ETA sums the displayed (ceiled) per-leg ETAs so both views always agree; totalEtaMinutes stays the raw data-layer value. */}
+                  <span className="stat-badge">
+                    ~{route.legs.reduce((sum, step) => sum + Math.ceil(step.etaMinutes), 0)} min
                   </span>
                 </div>
               </div>
@@ -146,6 +173,7 @@ function RouteList({
 
                             <div className="step-meta">
                               <span className="meta-item">{step.distance.toFixed(1)} km</span>
+                              <span className="meta-item">~{Math.ceil(step.etaMinutes)} min</span>
                               {step.leg.fare_type && (
                                 <span className="meta-item fare-type-badge">
                                   {step.leg.fare_type} rate
