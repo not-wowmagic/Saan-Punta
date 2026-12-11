@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   quality:
-    name: Lint, Validate Data, Test, Build
+    name: Lint, Validate Data, Test, Build, E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,3 +41,11 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # E2E runs against the production build (vite preview) with all
+      # external network mocked/aborted in-spec — no live calls, no secrets.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests (mocked network)
+        run: npm run test:e2e
