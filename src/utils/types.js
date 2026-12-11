@@ -34,7 +34,7 @@
 /**
  * User-selectable routing profile identifiers.
  *
- * @typedef {'recommended'|'pinakamura'|'pinakamabilis'|'kaunting-sakay'|'kaunting-lakad'} RoutingProfileId
+ * @typedef {'recommended'|'pinakamura'|'pinakamabilis'|'kaunting-sakay'|'kaunting-lakad'|'pinakamadali'|'no-taxi-no-moto-taxi'} RoutingProfileId
  */
 
 /**
@@ -72,6 +72,10 @@
  * @property {'svc'|'sjt'} [trainPreference] Train ticket type.
  * @property {boolean} [isDiscounted] 20% concessionary discount eligibility.
  * @property {RoutingProfileId} [profileId] Routing profile id (see utils/profiles.js); omitted = pure-fare legacy ranking.
+ * @property {number|null} [maxFare] Hard ceiling (pesos) on the TOTAL post-discount fare of the complete path; undefined/null = unconstrained.
+ * @property {number|null} [maxWalkDistanceKm] Hard ceiling (km) on the TOTAL walking distance of the complete path; undefined/null = unconstrained.
+ * @property {number|null} [maxRoutes] Explicit alternatives cap K for findRouteAlternatives (must be a non-negative integer when set; 0 returns []). Passing K also enables fare-band dedupe; absent/null keeps the legacy default (5, signature-only dedupe).
+ * @property {'dijkstra'|'astar'} [algorithm] Search algorithm for the single-best engines (default 'dijkstra'); 'astar' uses a profile-derived admissible heuristic when coordinates are supplied. Yen/k-shortest always uses Dijkstra spur searches regardless.
  */
 
 /**
@@ -126,6 +130,7 @@
  * @property {boolean} isReversed
  * @property {FareResult} fareDetails
  * @property {number} distance Copy of leg.distance_km.
+ * @property {number} etaMinutes Estimated travel minutes at the mode's average speed, rounded to 2 decimals.
  */
 
 /**
@@ -139,6 +144,8 @@
  * @property {boolean} isRange Whether min/max totals differ.
  * @property {string} fareText Formatted fare or fare-range string.
  * @property {number} legCount Number of legs (transfers = legCount - 1).
+ * @property {number} totalEtaMinutes Sum of leg ETAs, rounded to 2 decimals.
+ * @property {number} totalWalkDistance Sum of walk-leg distances (km), rounded to 2 decimals.
  */
 
 /**
@@ -150,6 +157,7 @@
  * @property {number} timeValuePerMinute Peso-equivalent per minute of ride/walk time.
  * @property {number} walkPenaltyPerKm Extra peso cost per kilometer walked.
  * @property {number} transferPenalty Peso cost charged when boarding a different transit line.
+ * @property {number} stepPenalty Per-leg cost charged for every traversed leg (walks included).
  */
 
 /**
@@ -159,6 +167,7 @@
  * @property {RoutingProfileId|'legacy-pure-fare'} id Stable profile identifier.
  * @property {string} label Tagalog-facing display name shown in the UI.
  * @property {ProfileWeights} weights
+ * @property {TransportMode[]} [excludedModes] Modes whose legs are hard-excluded from search; absent/empty excludes nothing.
  */
 
 export {};

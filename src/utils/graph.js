@@ -1,4 +1,5 @@
 import { calculateLegFare } from './fares';
+import { calculateLegMinutes } from './edge-cost';
 
 /**
  * Finds all simple paths from startNodeId to endNodeId using DFS.
@@ -76,6 +77,8 @@ export function findPaths(legs, startNodeId, endNodeId) {
  */
 export function processPath(path, isDiscounted = false, options = {}) {
   let totalDistance = 0;
+  let totalWalkDistance = 0;
+  let totalEtaMinutes = 0;
   let minTotalFare = 0;
   let maxTotalFare = 0;
   const legsBreakdown = [];
@@ -83,6 +86,14 @@ export function processPath(path, isDiscounted = false, options = {}) {
   for (const step of path) {
     const { leg, nextNodeId, isReversed } = step;
     totalDistance += leg.distance_km;
+    if (leg.mode === 'walk') {
+      totalWalkDistance += leg.distance_km;
+    }
+
+    // ETA is display-only: accumulated raw, rounded once at the end (2dp,
+    // same convention as totalDistance/fares) so totals never drift.
+    const etaMinutes = calculateLegMinutes(leg.mode, leg.distance_km);
+    totalEtaMinutes += etaMinutes;
 
     const fareDetails = calculateLegFare(leg, isDiscounted, options);
     
@@ -101,7 +112,8 @@ export function processPath(path, isDiscounted = false, options = {}) {
       toNode: nextNodeId,
       isReversed,
       fareDetails,
-      distance: leg.distance_km
+      distance: leg.distance_km,
+      etaMinutes: Math.round(etaMinutes * 100) / 100
     });
   }
 
@@ -113,10 +125,12 @@ export function processPath(path, isDiscounted = false, options = {}) {
     minTotalFare: Math.round(minTotalFare * 100) / 100,
     maxTotalFare: Math.round(maxTotalFare * 100) / 100,
     isRange,
-    fareText: isRange 
+    fareText: isRange
       ? `₱${Math.round(minTotalFare)} - ₱${Math.round(maxTotalFare)}`
       : `₱${(Math.round(minTotalFare * 100) / 100).toFixed(2)}`,
-    legCount: path.length
+    legCount: path.length,
+    totalEtaMinutes: Math.round(totalEtaMinutes * 100) / 100,
+    totalWalkDistance: Math.round(totalWalkDistance * 100) / 100
   };
 }
 

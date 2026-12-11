@@ -19,6 +19,143 @@ import { calculateLegFare } from './fares';
 import { MODE_SPEED_KMH, resolveProfile } from './profiles';
 
 /**
+ * Straight-line safety factor: dataset legs are NOT all ≥ their endpoints'
+ * straight-line distance (73 of 316 are shorter; min ratio ≈ 0.6034,
+ * measured against routes.json). 0.6 keeps the geometric heuristic
+ * admissible on today's data; the admissibility test re-proves it against
+ * Dijkstra costs so a data change that breaks it fails loudly.
+ */
+export const HEURISTIC_SAFETY = 0.6;
+
+/**
+ * Minimum distance-proportional cost per km (pesos) under the active profile,
+ * over the modes that can actually be traversed (profile exclusions dropped).
+ * The fare term is flat per leg (base fare dominates), so its per-km floor
+ * tends to 0 and is excluded; the per-leg stepPenalty and transfer penalties
+ * are likewise distance-independent. Only the time-value term (and the walk
+ * penalty on walk legs) scale with distance. Returns 0 when no profile term
+ * is distance-proportional (timeValuePerMinute = 0), in which case the A*
+ * heuristic is provably 0 and A* degenerates to Dijkstra.
+ *
+ * @param {import('./types.js').RoutingProfile} profile
+ * @returns {number} Non-negative pesos per km.
+ */
+export function minCostPerKm(profile) {
+  const excluded = new Set(profile.excludedModes ?? []);
+  /** @type {number} */
+  let best = Infinity;
+  for (const mode of /** @type {import('./types.js').TransportMode[]} */ (Object.keys(MODE_SPEED_KMH))) {
+    if (excluded.has(mode)) {
+      continue;
+    }
+    const speed = MODE_SPEED_KMH[mode];
+    const rate =
+      profile.weights.timeValuePerMinute * (60 / speed) +
+      (mode === 'walk' ? profile.weights.walkPenaltyPerKm : 0);
+    if (rate < best) {
+      best = rate;
+    }
+  }
+  return best === Infinity ? 0 : Math.max(0, best);
+}
+
+/**
+ * Great-circle distance in km between two geographic points.
+ *
+ * @param {{lat: number, lng: number}} a
+ * @param {{lat: number, lng: number}} b
+ * @returns {number}
+ */
+export function haversineKm(a, b) {
+  const R = 6371;
+  const toRad = (/** @type {number} */ degrees) => (degrees * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Estimated travel minutes for one leg at the MODE_SPEED_KMH average for its
+ * mode. Single source for the ETA shown in the UI and the time term inside
+ * calculateEdgeCost, so display and routing can never drift apart.
+ *
+ * @param {import('./types.js').TransportMode} mode
+ * @param {number} distanceKm Leg distance in kilometers.
+ * @returns {number} Estimated travel minutes (unrounded).
+ */
+export function calculateLegMinutes(mode, distanceKm) {
+  const speed = MODE_SPEED_KMH[mode] ?? 15;
+  return (distanceKm / speed) * 60;
+}
+
+/**
+ * Resolves and validates the hard path constraints on a routing options
+ * object. Constraints are cumulative ceilings enforced during search, never
+ * part of the cost function; undefined/null means unconstrained.
+ *
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @returns {{maxFare: number, maxWalkDistanceKm: number}} Infinity when unset.
+ * @throws {RangeError} When a ceiling is negative or non-finite.
+ */
+export function resolveConstraints(options = {}) {
+  /** @type {(value: number|null|undefined, name: string) => number} */
+  const resolve = (value, name) => {
+    if (value === undefined || value === null) {
+      return Infinity;
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new RangeError(`Invalid ${name}: ${value}`);
+    }
+    return value;
+  };
+  return {
+    maxFare: resolve(options.maxFare, 'maxFare'),
+    maxWalkDistanceKm: resolve(options.maxWalkDistanceKm, 'maxWalkDistanceKm')
+  };
+}
+
+/**
+ * Fare-details lookup shared by cost composition and constraint accounting, so
+ * the constrained amount is exactly the post-discount canonical fare used for
+ * ranking (minimum for ranged fares).
+ *
+ * @param {import('./types.js').RoutingEdge} edge
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @returns {import('./types.js').FareResult}
+ */
+export function calculateEdgeFareDetails(edge, options = {}) {
+  return calculateLegFare(edge.leg, options.isDiscounted === true, {
+    tricycleMode: options.tricycleMode ?? 'shared',
+    busPreference: options.busPreference ?? 'aircon',
+    trainPreference: options.trainPreference ?? 'svc'
+  });
+}
+
+/**
+ * Post-discount fare consumed by one directed edge (constraint resource).
+ *
+ * @param {import('./types.js').RoutingEdge} edge
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @returns {number} Non-negative canonical fare.
+ */
+export function calculateLegFareAmount(edge, options = {}) {
+  return Math.max(0, calculateEdgeFareDetails(edge, options).fare);
+}
+
+/**
+ * Walking distance consumed by one directed edge (constraint resource).
+ *
+ * @param {import('./types.js').RoutingEdge} edge
+ * @returns {number} Kilometers walked on this edge (0 for non-walk modes).
+ */
+export function calculateLegWalkDistance(edge) {
+  return edge.mode === 'walk' ? edge.distance : 0;
+}
+
+/**
  * Computes the traversal weight of one directed edge under the active profile.
  *
  * @param {import('./types.js').RoutingEdge} edge Directed edge from buildRoutingGraph.
@@ -28,18 +165,14 @@ import { MODE_SPEED_KMH, resolveProfile } from './profiles';
  */
 export function calculateEdgeCost(edge, options = {}, profile = undefined) {
   const { weights } = profile ?? resolveProfile(options.profileId);
-  const fareDetails = calculateLegFare(edge.leg, options.isDiscounted === true, {
-    tricycleMode: options.tricycleMode ?? 'shared',
-    busPreference: options.busPreference ?? 'aircon',
-    trainPreference: options.trainPreference ?? 'svc'
-  });
+  const fareDetails = calculateEdgeFareDetails(edge, options);
 
-  const speed = MODE_SPEED_KMH[edge.mode] ?? 15;
-  const minutes = (edge.distance / speed) * 60;
+  const minutes = calculateLegMinutes(edge.mode, edge.distance);
   const cost =
     weights.fareWeight * Math.max(0, fareDetails.fare) +
     weights.timeValuePerMinute * minutes +
-    (edge.mode === 'walk' ? weights.walkPenaltyPerKm * edge.distance : 0);
+    (edge.mode === 'walk' ? weights.walkPenaltyPerKm * edge.distance : 0) +
+    weights.stepPenalty;
 
   return Math.max(0, cost);
 }
@@ -89,4 +222,22 @@ export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null)
   }
 
   return { totalCost, lastServiceKey };
+}
+
+/**
+ * Cumulative constraint resources consumed by an ordered edge sequence
+ * (root-path budgeting for Yen spur searches).
+ *
+ * @param {import('./types.js').RoutingEdge[]} edges
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @returns {{totalFare: number, totalWalk: number}}
+ */
+export function accumulateEdgeResources(edges, options = {}) {
+  let totalFare = 0;
+  let totalWalk = 0;
+  for (const edge of edges) {
+    totalFare += calculateLegFareAmount(edge, options);
+    totalWalk += calculateLegWalkDistance(edge);
+  }
+  return { totalFare, totalWalk };
 }

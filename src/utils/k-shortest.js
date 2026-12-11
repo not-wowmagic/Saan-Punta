@@ -14,8 +14,14 @@
  * so equivalent parallel legs cannot flood the results with near-identical
  * routes. Two routes sharing the same line/mode journey read identically to
  * a commuter even when their leg ids differ.
+ *
+ * Fare-band de-duplication is OPT-IN, keyed to an explicit K (options.maxRoutes
+ * set, or the legacy positional argument): then paths sharing a fare band
+ * (Math.round of total post-discount fare) also collapse to their
+ * better-ranked representative. With no explicit K the legacy behavior is
+ * preserved exactly — default cap 5, signature-only dedupe.
  */
-import { scoreEdgeSequence } from './edge-cost';
+import { accumulateEdgeResources, resolveConstraints, scoreEdgeSequence } from './edge-cost';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
 import { dijkstraSearch } from './dijkstra';
@@ -23,10 +29,51 @@ import { resolveProfile } from './profiles';
 
 const DEFAULT_MAX_ROUTES = 5;
 
-// Termination bound for Yen exploration rounds: signature-duplicates still
-// count as explored paths (they unlock further spurs), so an explicit cap
-// guarantees termination on dense duplicate-heavy networks.
-const MAX_EXPLORED_PATHS = 25;
+// Termination bound for Yen exploration rounds: signature/fare-band
+// duplicates still count as explored paths (they unlock further spurs), so
+// an explicit cap guarantees termination on dense duplicate-heavy networks.
+// The legacy (no explicit K) path keeps the historical bound of 25 exactly;
+// explicit-K searches scale the bound with K so larger caps can fill.
+const LEGACY_MAX_EXPLORED_PATHS = 25;
+const EXPLORED_SLACK = 20;
+
+/**
+ * Resolves the alternatives cap. An explicit K (options.maxRoutes, or the
+ * legacy positional argument kept for compatibility) must be a non-negative
+ * integer; 0 is allowed and means "no alternatives". Absent/null keeps the
+ * legacy default of 5 with signature-only dedupe. Passing BOTH forms with
+ * different values is rejected as ambiguous.
+ *
+ * @param {{optionValue: number|null|undefined, positionalValue: number|undefined}} input
+ * @returns {{limit: number, explicitK: boolean}}
+ * @throws {RangeError} When K is set but invalid, or both forms disagree.
+ */
+function resolveMaxRoutes({ optionValue, positionalValue }) {
+  const optionSet = optionValue !== undefined && optionValue !== null;
+  const positionalSet = positionalValue !== undefined;
+  /** @type {(value: number, name: string) => void} */
+  const validate = (value, name) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      throw new RangeError(`Invalid ${name}: ${value}`);
+    }
+  };
+  if (optionSet) {
+    validate(optionValue, 'maxRoutes');
+  }
+  if (positionalSet) {
+    validate(positionalValue, 'maxRoutes');
+  }
+  if (optionSet && positionalSet && optionValue !== positionalValue) {
+    throw new RangeError(
+      `Conflicting maxRoutes: options.maxRoutes=${optionValue} vs positional=${positionalValue}`
+    );
+  }
+  if (!optionSet && !positionalSet) {
+    return { limit: DEFAULT_MAX_ROUTES, explicitK: false };
+  }
+  const chosen = optionSet ? optionValue : positionalValue;
+  return { limit: /** @type {number} */ (chosen), explicitK: true };
+}
 
 /**
  * Stable identity of an edge sequence (leg id + traversal direction).
@@ -83,9 +130,10 @@ function cloneGraphWithout(graph, bannedNodes, bannedEdges) {
  * @param {string} startNodeId
  * @param {string} endNodeId
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @param {import('./types.js').RoutingOptions} [options] Fare preferences.
- * @param {number} [maxRoutes] Upper bound of alternatives returned (default 5).
+ * @param {import('./types.js').RoutingOptions} [options] Fare preferences, profileId, ceilings, and maxRoutes (explicit K; see resolveMaxRoutes).
+ * @param {number} [maxRoutes] Legacy positional alias for options.maxRoutes; passing it (or options.maxRoutes) enables fare-band dedupe. Absent both = legacy default behavior.
  * @returns {import('./types.js').RouteResult[]}
+ * @throws {RangeError} When profileId, a ceiling, or K is invalid.
  */
 export function findRouteAlternatives(
   legs,
@@ -93,10 +141,14 @@ export function findRouteAlternatives(
   endNodeId,
   isDiscounted = false,
   options = {},
-  maxRoutes = DEFAULT_MAX_ROUTES
+  maxRoutes = undefined
 ) {
   resolveProfile(options.profileId);
-  const limit = Number.isFinite(maxRoutes) ? Math.floor(maxRoutes) : DEFAULT_MAX_ROUTES;
+  const constraints = resolveConstraints(options);
+  const { limit, explicitK } = resolveMaxRoutes({
+    optionValue: options.maxRoutes,
+    positionalValue: maxRoutes
+  });
   if (!startNodeId || !endNodeId || startNodeId === endNodeId || limit < 1) {
     return [];
   }
@@ -110,14 +162,27 @@ export function findRouteAlternatives(
     return [];
   }
 
+  /**
+   * Fare band of a path: Math.round of its total post-discount fare
+   * (canonical basis, minimum for ranged fares). One representative per band.
+   * Only consulted on explicit-K calls; legacy calls never compute bands.
+   *
+   * @param {import('./types.js').RoutingEdge[]} edges
+   * @returns {number}
+   */
+  const fareBand = (edges) =>
+    Math.round(accumulateEdgeResources(edges, searchOptions).totalFare);
+
   /** @typedef {{edges: import('./types.js').RoutingEdge[], totalCost: number, hops: number}} AcceptedPath */
   // explored drives spur generation (signature duplicates included);
-  // results holds only signature-unique paths and is what gets returned.
+  // results holds only signature-unique paths (plus fare-band-unique on
+  // explicit-K calls) and is what gets returned.
   /** @type {AcceptedPath[]} */
   const explored = [{ edges: first.edges, totalCost: first.totalCost, hops: first.edges.length }];
   /** @type {AcceptedPath[]} */
   const results = [explored[0]];
   const seenSignatures = new Set([signature(first.edges)]);
+  const seenFareBands = explicitK ? new Set([fareBand(first.edges)]) : null;
   const seenCandidates = new Set([edgeSeqKey(first.edges)]);
 
   /**
@@ -129,7 +194,10 @@ export function findRouteAlternatives(
   let candidates = [];
   let seqCounter = 0;
 
-  while (results.length < limit && explored.length < MAX_EXPLORED_PATHS) {
+  const maxExplored = explicitK
+    ? Math.max(LEGACY_MAX_EXPLORED_PATHS, limit + EXPLORED_SLACK)
+    : LEGACY_MAX_EXPLORED_PATHS;
+  while (results.length < limit && explored.length < maxExplored) {
     const basePath = explored[explored.length - 1].edges;
 
     for (let j = 0; j < basePath.length; j++) {
@@ -151,11 +219,32 @@ export function findRouteAlternatives(
 
       const spurGraph = cloneGraphWithout(baseGraph, bannedNodes, bannedEdges);
       const rootScore = scoreEdgeSequence(rootEdges, searchOptions);
+      // Hard ceilings are whole-path: the spur search only receives whatever
+      // budget the root path has not already consumed (Infinity when unset).
+      const rootResources =
+        constraints.maxFare === Infinity && constraints.maxWalkDistanceKm === Infinity
+          ? null
+          : accumulateEdgeResources(rootEdges, searchOptions);
+      /** @type {import('./types.js').RoutingOptions} */
+      const spurOptions =
+        rootResources === null
+          ? searchOptions
+          : {
+              ...searchOptions,
+              maxFare:
+                constraints.maxFare === Infinity
+                  ? undefined
+                  : Math.max(0, constraints.maxFare - rootResources.totalFare),
+              maxWalkDistanceKm:
+                constraints.maxWalkDistanceKm === Infinity
+                  ? undefined
+                  : Math.max(0, constraints.maxWalkDistanceKm - rootResources.totalWalk)
+            };
       const spur = dijkstraSearch(
         spurGraph,
         spurNode,
         endNodeId,
-        searchOptions,
+        spurOptions,
         undefined,
         rootScore.lastServiceKey
       );
@@ -188,9 +277,16 @@ export function findRouteAlternatives(
     const best = /** @type {Candidate} */ (candidates.shift());
     explored.push({ edges: best.edges, totalCost: best.totalCost, hops: best.hops });
 
+    // Candidates surface in active-profile rank order, so the first path to
+    // claim a signature (and, on explicit-K calls, a fare band) is its
+    // better-ranked representative.
     const sig = signature(best.edges);
-    if (!seenSignatures.has(sig)) {
+    const band = seenFareBands === null ? null : fareBand(best.edges);
+    if (!seenSignatures.has(sig) && (band === null || seenFareBands === null || !seenFareBands.has(band))) {
       seenSignatures.add(sig);
+      if (band !== null && seenFareBands !== null) {
+        seenFareBands.add(band);
+      }
       results.push({ edges: best.edges, totalCost: best.totalCost, hops: best.hops });
     }
   }
