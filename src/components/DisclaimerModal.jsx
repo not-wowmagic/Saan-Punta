@@ -1,7 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { readStorageValue, writeStorageValue } from '../utils/persistence';
 
-export default function DisclaimerModal({ isOpenOverride, onCloseOverride }) {
+/**
+ * @typedef {Object} Props
+ * @property {boolean} [isOpenOverride]
+ * @property {() => void} [onCloseOverride]
+ */
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element | null}
+ */
+export default function DisclaimerModal(props) {
+  const { isOpenOverride, onCloseOverride } = props;
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -9,14 +21,14 @@ export default function DisclaimerModal({ isOpenOverride, onCloseOverride }) {
       setIsOpen(isOpenOverride);
       return;
     }
-    const accepted = localStorage.getItem('saan_punta_disclaimer_accepted');
+    const accepted = readStorageValue('saan_punta_disclaimer_accepted');
     if (!accepted) {
       setIsOpen(true);
     }
   }, [isOpenOverride]);
 
   const handleAccept = () => {
-    localStorage.setItem('saan_punta_disclaimer_accepted', 'true');
+    writeStorageValue('saan_punta_disclaimer_accepted', 'true');
     setIsOpen(false);
     if (onCloseOverride) {
       onCloseOverride();
