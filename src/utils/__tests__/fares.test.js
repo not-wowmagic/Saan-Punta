@@ -234,3 +234,135 @@ describe('calculateLegFare dispatch', () => {
     expect(calculateLegFare(unknown).text).toBe('Free');
   });
 });
+
+describe('Task 6 dataset expansion legs (existing rules only, no new constants)', () => {
+  // Every new leg (leg-317..leg-336) is priced by the SAME dispatch above.
+  // Expected values are computed by calling the real rule functions (not
+  // copies) and cross-checked against the frozen constants.
+  const NEW_LEGS = [
+    ['leg-317', 'train', 'estimate', 0.8, calcTrain],
+    ['leg-318', 'bus', 'aircon', 0.9, (d) => calcBus(d, 'aircon')],
+    ['leg-319', 'jeepney', 'traditional', 0.9, (d) => calcTraditionalJeep(d)],
+    ['leg-320', 'taxi', 'taxi', 0.9, (d) => calcTaxi(d)],
+    ['leg-321', 'moto_taxi', 'estimate', 0.9, (d) => calcMoveItAngkas(d)],
+    ['leg-322', 'train', 'estimate', 1.8, calcTrain],
+    ['leg-323', 'bus', 'aircon', 2.0, (d) => calcBus(d, 'aircon')],
+    ['leg-324', 'jeepney', 'traditional', 2.0, (d) => calcTraditionalJeep(d)],
+    ['leg-325', 'taxi', 'taxi', 2.0, (d) => calcTaxi(d)],
+    ['leg-326', 'moto_taxi', 'estimate', 2.0, (d) => calcMoveItAngkas(d)],
+    ['leg-327', 'train', 'estimate', 1.9, calcTrain],
+    ['leg-328', 'bus', 'aircon', 2.1, (d) => calcBus(d, 'aircon')],
+    ['leg-329', 'jeepney', 'traditional', 2.1, (d) => calcTraditionalJeep(d)],
+    ['leg-330', 'taxi', 'taxi', 2.1, (d) => calcTaxi(d)],
+    ['leg-331', 'moto_taxi', 'estimate', 2.1, (d) => calcMoveItAngkas(d)],
+    ['leg-332', 'train', 'estimate', 1.1, calcTrain],
+    ['leg-333', 'bus', 'aircon', 1.3, (d) => calcBus(d, 'aircon')],
+    ['leg-334', 'jeepney', 'traditional', 1.3, (d) => calcTraditionalJeep(d)],
+    ['leg-335', 'taxi', 'taxi', 1.3, (d) => calcTaxi(d)],
+    ['leg-336', 'moto_taxi', 'estimate', 1.3, (d) => calcMoveItAngkas(d)]
+  ];
+
+  it('prices every new leg with its existing rule (same value, same range shape)', async () => {
+    const { default: routesData } = await import('../../data/routes.json');
+    const byId = new Map(routesData.legs.map((l) => [l.id, l]));
+    for (const [id, mode, fareType, distanceKm, rule] of NEW_LEGS) {
+      const leg = byId.get(id);
+      expect(leg, id).toBeDefined();
+      expect(leg.mode).toBe(mode);
+      expect(leg.fare_type).toBe(fareType);
+      expect(leg.distance_km).toBe(distanceKm);
+      const dispatched = calculateLegFare(leg);
+      const direct = rule(distanceKm);
+      expect(dispatched.fare).toBe(direct.fare);
+      expect(dispatched.isRange).toBe(direct.isRange);
+      if (direct.isRange) {
+        expect(dispatched.minFare).toBe(direct.minFare);
+        expect(dispatched.maxFare).toBe(direct.maxFare);
+      }
+    }
+  });
+
+  it('pins the derived fares for the four new corridor segments (Task 8 rail completes below)', () => {
+    // Segment distances: rail ×1.0 straight-line, road ×1.13, 1 decimal.
+    // Train SVC clamps to its ₱19 floor on all four short segments; jeepney
+    // traditional is its ₱14 base; aircon bus its ₱18 base.
+    expect(calculateLegFare({ mode: 'train', fare_type: 'estimate', distance_km: 0.8 }).fare).toBe(19);
+    expect(calculateLegFare({ mode: 'train', fare_type: 'estimate', distance_km: 1.8 }).fare).toBe(19);
+    expect(calculateLegFare({ mode: 'train', fare_type: 'estimate', distance_km: 1.9 }).fare).toBe(19);
+    expect(calculateLegFare({ mode: 'train', fare_type: 'estimate', distance_km: 1.1 }).fare).toBe(19);
+    expect(calculateLegFare({ mode: 'jeepney', fare_type: 'traditional', distance_km: 0.9 }).fare).toBe(14);
+    expect(calculateLegFare({ mode: 'bus', fare_type: 'aircon', distance_km: 2.1 }).fare).toBe(18);
+    expect(calculateLegFare({ mode: 'taxi', fare_type: 'taxi', distance_km: 0.9 }).fare).toBe(57.15);
+    expect(calculateLegFare({ mode: 'taxi', fare_type: 'taxi', distance_km: 2.0 }).fare).toBe(72);
+    const moto = calculateLegFare({ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 2.1 });
+    expect(moto.isRange).toBe(true);
+    expect(moto.minFare).toBe(71);
+    expect(moto.maxFare).toBe(112);
+  });
+});
+
+describe('Task 8 rail completion: new legs priced by calcTrain only', () => {
+  const NEW_RAIL_LEGS = [
+    ['leg-337', 'sm_north', 'quezon_ave_mrt', 'MRT-3', 1.8],
+    ['leg-338', 'quezon_ave_mrt', 'gma_kamuning', 'MRT-3', 1],
+    ['leg-339', 'cubao', 'santolan_annapolis', 'MRT-3', 1.7],
+    ['leg-340', 'santolan_annapolis', 'ortigas', 'MRT-3', 2.2],
+    ['leg-341', 'shaw_blvd', 'boni_mrt', 'MRT-3', 0.9],
+    ['leg-342', 'boni_mrt', 'guadalupe_mrt', 'MRT-3', 0.9],
+    ['leg-343', 'ayala', 'magallanes_mrt', 'MRT-3', 1],
+    ['leg-344', 'magallanes_mrt', 'taft_edsa', 'MRT-3', 2.2],
+    ['leg-345', 'recto', 'legarda', 'LRT-2', 1.2],
+    ['leg-346', 'legarda', 'pureza', 'LRT-2', 1.3],
+    ['leg-347', 'pureza', 'v_mapa', 'LRT-2', 1.3],
+    ['leg-348', 'v_mapa', 'j_ruiz', 'LRT-2', 1.2],
+    ['leg-349', 'j_ruiz', 'gilmore_lrt2', 'LRT-2', 0.9],
+    ['leg-350', 'gilmore_lrt2', 'betty_go_belmonte', 'LRT-2', 1.1],
+    ['leg-351', 'betty_go_belmonte', 'cubao', 'LRT-2', 1.2],
+    ['leg-352', 'cubao', 'anonas', 'LRT-2', 1.4],
+    ['leg-353', 'anonas', 'ateneo_katipunan', 'LRT-2', 1.9],
+    ['leg-354', 'gma_kamuning', 'cubao', 'MRT-3', 1.7]
+  ];
+
+  it('asserts every new leg fare == calcTrain(distance) via the real dispatch', async () => {
+    const { default: routesData } = await import('../../data/routes.json');
+    const byId = new Map(routesData.legs.map((l) => [l.id, l]));
+    for (const [id, from, to, line, distanceKm] of NEW_RAIL_LEGS) {
+      const leg = byId.get(id);
+      expect(leg, id).toBeDefined();
+      expect(leg.mode).toBe('train');
+      expect(leg.route_name).toBe(line);
+      expect(leg.from).toBe(from);
+      expect(leg.to).toBe(to);
+      expect(leg.distance_km).toBe(distanceKm);
+      expect(calculateLegFare(leg).fare).toBe(calcTrain(distanceKm).fare);
+      expect(calculateLegFare(leg, false, { trainPreference: 'sjt' }).fare).toBe(
+        calcTrain(distanceKm, 'sjt').fare
+      );
+    }
+  });
+
+  it('tier boundaries over the enlarged network (frozen tier table)', async () => {
+    const { default: routesData } = await import('../../data/routes.json');
+    const byId = new Map(routesData.legs.map((l) => [l.id, l]));
+    // Shortest new leg: still on the ₱19 SVC floor (raw 17.57 → clamp 19).
+    expect(calculateLegFare(byId.get('leg-341')).fare).toBe(19);
+    expect(calcTrain(0.9).fare).toBe(19);
+    // Longest new legs (2.2 km): raw 19.49 → rounds to 19, still floor-adjacent.
+    expect(calculateLegFare(byId.get('leg-340')).fare).toBe(19);
+    expect(calcTrain(2.2).fare).toBe(19);
+    // First above-floor existing leg: leg-99 (4.2 km, raw 22.42 → ₱22).
+    expect(calculateLegFare(byId.get('leg-99')).fare).toBe(calcTrain(4.2).fare);
+    expect(calcTrain(4.2).fare).toBe(22);
+    // Mid tier: leg-54 (6.0 km, raw 25.07 → ₱25).
+    expect(calculateLegFare(byId.get('leg-54')).fare).toBe(25);
+    // Long tier: leg-82 (8.4 km, raw 28.60 → ₱29).
+    expect(calculateLegFare(byId.get('leg-82')).fare).toBe(29);
+    // Beep (SVC) rounding unchanged at the clamp edges (frozen behavior, re-asserted here):
+    expect(calcTrain(0, 'svc').fare).toBe(19);
+    expect(calcTrain(30, 'svc').fare).toBe(52);
+    expect(calcTrain(5, 'svc', true).fare).toBeCloseTo(19.2, 10);
+    // SJT rounding to nearest ₱5 unchanged:
+    expect(calcTrain(0, 'sjt').fare).toBe(20);
+    expect(calcTrain(10, 'sjt').fare).toBe(30);
+  });
+});
