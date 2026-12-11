@@ -128,10 +128,70 @@
       "lng": 120.9995
     },
     {
+      "id": "quezon_ave_mrt",
+      "name": "Quezon Avenue MRT Station",
+      "lat": 14.6424,
+      "lng": 121.0387
+    },
+    {
+      "id": "gma_kamuning",
+      "name": "GMA-Kamuning MRT Station",
+      "lat": 14.6351,
+      "lng": 121.0434
+    },
+    {
+      "id": "legarda",
+      "name": "Legarda LRT-2 Station (Sampaloc)",
+      "lat": 14.6009,
+      "lng": 120.9927
+    },
+    {
+      "id": "pureza",
+      "name": "Pureza LRT-2 Station (Santa Mesa)",
+      "lat": 14.6017,
+      "lng": 121.0052
+    },
+    {
+      "id": "v_mapa",
+      "name": "V. Mapa LRT-2 Station (Santa Mesa)",
+      "lat": 14.6039,
+      "lng": 121.0169
+    },
+    {
+      "id": "j_ruiz",
+      "name": "J. Ruiz LRT-2 Station (San Juan)",
+      "lat": 14.6106,
+      "lng": 121.0261
+    },
+    {
+      "id": "gilmore_lrt2",
+      "name": "Gilmore LRT-2 Station (Quezon City)",
+      "lat": 14.6133,
+      "lng": 121.0339
+    },
+    {
+      "id": "betty_go_belmonte",
+      "name": "Betty Go-Belmonte LRT-2 Station (Quezon City)",
+      "lat": 14.6183,
+      "lng": 121.0425
+    },
+    {
       "id": "cubao",
       "name": "Araneta Center-Cubao (Quezon City)",
       "lat": 14.6227,
       "lng": 121.0531
+    },
+    {
+      "id": "santolan_annapolis",
+      "name": "Santolan-Annapolis MRT Station",
+      "lat": 14.6077,
+      "lng": 121.0564
+    },
+    {
+      "id": "anonas",
+      "name": "Anonas LRT-2 Station (Quezon City)",
+      "lat": 14.628,
+      "lng": 121.0647
     },
     {
       "id": "ortigas",
@@ -140,10 +200,40 @@
       "lng": 121.0566
     },
     {
+      "id": "shaw_blvd",
+      "name": "Shaw Boulevard MRT Station (Mandaluyong)",
+      "lat": 14.5811,
+      "lng": 121.0535
+    },
+    {
+      "id": "boni_mrt",
+      "name": "Boni MRT Station (Mandaluyong)",
+      "lat": 14.5739,
+      "lng": 121.0489
+    },
+    {
+      "id": "guadalupe_mrt",
+      "name": "Guadalupe MRT Station (Makati)",
+      "lat": 14.5669,
+      "lng": 121.0457
+    },
+    {
+      "id": "buendia_mrt",
+      "name": "Buendia MRT Station (Makati)",
+      "lat": 14.5542,
+      "lng": 121.0342
+    },
+    {
       "id": "ayala",
       "name": "Ayala Center (Makati CBD)",
       "lat": 14.5484,
       "lng": 121.0257
+    },
+    {
+      "id": "magallanes_mrt",
+      "name": "Magallanes MRT Station (Makati)",
+      "lat": 14.5417,
+      "lng": 121.0192
     },
     {
       "id": "santolan_lrt2",
@@ -726,6 +816,7 @@
     },
     {
       "id": "leg-48",
+      "bidirectional": false,
       "from": "monumento",
       "to": "sm_north",
       "mode": "bus",
@@ -1150,6 +1241,7 @@
     },
     {
       "id": "leg-90",
+      "bidirectional": false,
       "from": "sm_north",
       "to": "monumento",
       "mode": "bus",
@@ -1721,6 +1813,7 @@
     },
     {
       "id": "leg-147",
+      "bidirectional": false,
       "from": "moa",
       "to": "taft_edsa",
       "mode": "bus",
@@ -1903,6 +1996,7 @@
     },
     {
       "id": "leg-165",
+      "bidirectional": false,
       "from": "moa",
       "to": "taft_edsa",
       "mode": "moto_taxi",
@@ -2033,6 +2127,7 @@
     },
     {
       "id": "leg-178",
+      "bidirectional": false,
       "from": "moa",
       "to": "taft_edsa",
       "mode": "taxi",
@@ -2955,6 +3050,7 @@
     },
     {
       "id": "leg-270",
+      "bidirectional": false,
       "from": "taft_edsa",
       "to": "moa",
       "mode": "bus",
@@ -3035,6 +3131,7 @@
     },
     {
       "id": "leg-278",
+      "bidirectional": false,
       "from": "taft_edsa",
       "to": "moa",
       "mode": "moto_taxi",
@@ -3085,6 +3182,7 @@
     },
     {
       "id": "leg-283",
+      "bidirectional": false,
       "from": "taft_edsa",
       "to": "moa",
       "mode": "taxi",
@@ -3422,6 +3520,386 @@
       "distance_km": 7.0,
       "fare_type": "taxi",
       "notes": "Direct taxi option."
+    },
+    {
+      "id": "leg-317",
+      "from": "ortigas",
+      "to": "shaw_blvd",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 0.8,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Ortigas to Shaw Boulevard Station (Mandaluyong)."
+    },
+    {
+      "id": "leg-318",
+      "from": "ortigas",
+      "to": "shaw_blvd",
+      "mode": "bus",
+      "route_name": "EDSA Carousel",
+      "distance_km": 0.9,
+      "fare_type": "aircon",
+      "notes": "EDSA Carousel express bus from Ortigas to Shaw Boulevard."
+    },
+    {
+      "id": "leg-319",
+      "from": "ortigas",
+      "to": "shaw_blvd",
+      "mode": "jeepney",
+      "route_name": "Ortigas - Pasig via EDSA",
+      "distance_km": 0.9,
+      "fare_type": "traditional",
+      "notes": "Traditional jeepney ride from Ortigas to Shaw Boulevard."
+    },
+    {
+      "id": "leg-320",
+      "from": "ortigas",
+      "to": "shaw_blvd",
+      "mode": "taxi",
+      "route_name": null,
+      "distance_km": 0.9,
+      "fare_type": "taxi",
+      "notes": "Direct taxi option."
+    },
+    {
+      "id": "leg-321",
+      "from": "ortigas",
+      "to": "shaw_blvd",
+      "mode": "moto_taxi",
+      "route_name": null,
+      "distance_km": 0.9,
+      "fare_type": "estimate",
+      "notes": "Direct motorcycle taxi option."
+    },
+    {
+      "id": "leg-322",
+      "from": "shaw_blvd",
+      "to": "guadalupe_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.8,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Shaw Boulevard to Guadalupe Station (Makati)."
+    },
+    {
+      "id": "leg-323",
+      "from": "shaw_blvd",
+      "to": "guadalupe_mrt",
+      "mode": "bus",
+      "route_name": "EDSA Carousel",
+      "distance_km": 2.0,
+      "fare_type": "aircon",
+      "notes": "EDSA Carousel express bus from Shaw Boulevard to Guadalupe."
+    },
+    {
+      "id": "leg-324",
+      "from": "shaw_blvd",
+      "to": "guadalupe_mrt",
+      "mode": "jeepney",
+      "route_name": "Shaw - Guadalupe via EDSA",
+      "distance_km": 2.0,
+      "fare_type": "traditional",
+      "notes": "Traditional jeepney ride from Shaw Boulevard to Guadalupe."
+    },
+    {
+      "id": "leg-325",
+      "from": "shaw_blvd",
+      "to": "guadalupe_mrt",
+      "mode": "taxi",
+      "route_name": null,
+      "distance_km": 2.0,
+      "fare_type": "taxi",
+      "notes": "Direct taxi option."
+    },
+    {
+      "id": "leg-326",
+      "from": "shaw_blvd",
+      "to": "guadalupe_mrt",
+      "mode": "moto_taxi",
+      "route_name": null,
+      "distance_km": 2.0,
+      "fare_type": "estimate",
+      "notes": "Direct motorcycle taxi option."
+    },
+    {
+      "id": "leg-327",
+      "from": "guadalupe_mrt",
+      "to": "buendia_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.9,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Guadalupe to Buendia Station (Makati)."
+    },
+    {
+      "id": "leg-328",
+      "from": "guadalupe_mrt",
+      "to": "buendia_mrt",
+      "mode": "bus",
+      "route_name": "EDSA Carousel",
+      "distance_km": 2.1,
+      "fare_type": "aircon",
+      "notes": "EDSA Carousel express bus from Guadalupe to Buendia."
+    },
+    {
+      "id": "leg-329",
+      "from": "guadalupe_mrt",
+      "to": "buendia_mrt",
+      "mode": "jeepney",
+      "route_name": "Guadalupe - Buendia via EDSA",
+      "distance_km": 2.1,
+      "fare_type": "traditional",
+      "notes": "Traditional jeepney ride from Guadalupe to Buendia."
+    },
+    {
+      "id": "leg-330",
+      "from": "guadalupe_mrt",
+      "to": "buendia_mrt",
+      "mode": "taxi",
+      "route_name": null,
+      "distance_km": 2.1,
+      "fare_type": "taxi",
+      "notes": "Direct taxi option."
+    },
+    {
+      "id": "leg-331",
+      "from": "guadalupe_mrt",
+      "to": "buendia_mrt",
+      "mode": "moto_taxi",
+      "route_name": null,
+      "distance_km": 2.1,
+      "fare_type": "estimate",
+      "notes": "Direct motorcycle taxi option."
+    },
+    {
+      "id": "leg-332",
+      "from": "buendia_mrt",
+      "to": "ayala",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.1,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Buendia to Ayala Station (Makati CBD)."
+    },
+    {
+      "id": "leg-333",
+      "from": "buendia_mrt",
+      "to": "ayala",
+      "mode": "bus",
+      "route_name": "EDSA Carousel",
+      "distance_km": 1.3,
+      "fare_type": "aircon",
+      "notes": "EDSA Carousel express bus from Buendia to Ayala."
+    },
+    {
+      "id": "leg-334",
+      "from": "buendia_mrt",
+      "to": "ayala",
+      "mode": "jeepney",
+      "route_name": "Buendia - Ayala via EDSA",
+      "distance_km": 1.3,
+      "fare_type": "traditional",
+      "notes": "Traditional jeepney ride from Buendia to Ayala."
+    },
+    {
+      "id": "leg-335",
+      "from": "buendia_mrt",
+      "to": "ayala",
+      "mode": "taxi",
+      "route_name": null,
+      "distance_km": 1.3,
+      "fare_type": "taxi",
+      "notes": "Direct taxi option."
+    },
+    {
+      "id": "leg-336",
+      "from": "buendia_mrt",
+      "to": "ayala",
+      "mode": "moto_taxi",
+      "route_name": null,
+      "distance_km": 1.3,
+      "fare_type": "estimate",
+      "notes": "Direct motorcycle taxi option."
+    },
+    {
+      "id": "leg-337",
+      "from": "sm_north",
+      "to": "quezon_ave_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.8,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from North Avenue to Quezon Avenue Station."
+    },
+    {
+      "id": "leg-338",
+      "from": "quezon_ave_mrt",
+      "to": "gma_kamuning",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Quezon Avenue to GMA-Kamuning Station."
+    },
+    {
+      "id": "leg-339",
+      "from": "cubao",
+      "to": "santolan_annapolis",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.7,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Araneta-Cubao to Santolan-Annapolis Station."
+    },
+    {
+      "id": "leg-340",
+      "from": "santolan_annapolis",
+      "to": "ortigas",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 2.2,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Santolan-Annapolis to Ortigas Station."
+    },
+    {
+      "id": "leg-341",
+      "from": "shaw_blvd",
+      "to": "boni_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 0.9,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Shaw Boulevard to Boni Station (Mandaluyong)."
+    },
+    {
+      "id": "leg-342",
+      "from": "boni_mrt",
+      "to": "guadalupe_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 0.9,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Boni to Guadalupe Station (Makati)."
+    },
+    {
+      "id": "leg-343",
+      "from": "ayala",
+      "to": "magallanes_mrt",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Ayala to Magallanes Station (Makati)."
+    },
+    {
+      "id": "leg-344",
+      "from": "magallanes_mrt",
+      "to": "taft_edsa",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 2.2,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from Magallanes to Taft Avenue Station (Pasay)."
+    },
+    {
+      "id": "leg-345",
+      "from": "recto",
+      "to": "legarda",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.2,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Recto to Legarda Station (Sampaloc)."
+    },
+    {
+      "id": "leg-346",
+      "from": "legarda",
+      "to": "pureza",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.3,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Legarda to Pureza Station (Santa Mesa)."
+    },
+    {
+      "id": "leg-347",
+      "from": "pureza",
+      "to": "v_mapa",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.3,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Pureza to V. Mapa Station (Santa Mesa)."
+    },
+    {
+      "id": "leg-348",
+      "from": "v_mapa",
+      "to": "j_ruiz",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.2,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from V. Mapa to J. Ruiz Station (San Juan)."
+    },
+    {
+      "id": "leg-349",
+      "from": "j_ruiz",
+      "to": "gilmore_lrt2",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 0.9,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from J. Ruiz to Gilmore Station (Quezon City)."
+    },
+    {
+      "id": "leg-350",
+      "from": "gilmore_lrt2",
+      "to": "betty_go_belmonte",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.1,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Gilmore to Betty Go-Belmonte Station (Quezon City)."
+    },
+    {
+      "id": "leg-351",
+      "from": "betty_go_belmonte",
+      "to": "cubao",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.2,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Betty Go-Belmonte to Araneta-Cubao Station."
+    },
+    {
+      "id": "leg-352",
+      "from": "cubao",
+      "to": "anonas",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.4,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Araneta-Cubao to Anonas Station (Quezon City)."
+    },
+    {
+      "id": "leg-353",
+      "from": "anonas",
+      "to": "ateneo_katipunan",
+      "mode": "train",
+      "route_name": "LRT-2",
+      "distance_km": 1.9,
+      "fare_type": "estimate",
+      "notes": "LRT-2 train from Anonas to Katipunan Station (Quezon City)."
+    },
+    {
+      "id": "leg-354",
+      "from": "gma_kamuning",
+      "to": "cubao",
+      "mode": "train",
+      "route_name": "MRT-3",
+      "distance_km": 1.7,
+      "fare_type": "estimate",
+      "notes": "MRT-3 train from GMA-Kamuning to Araneta-Cubao Station."
     }
   ]
 }
