@@ -53,6 +53,21 @@ describe('processPath walk-total aggregation (shared layer)', () => {
   });
 });
 
+describe('transferCount semantics (engine-consistent, profile-independent)', () => {
+  it('cubao → ayala recommended: two consecutive EDSA Carousel legs = same service, 0 transfers', () => {
+    const r = getCheapestRoute(routesData.legs, 'cubao', 'ayala', { profileId: 'recommended' });
+    expect(r.legCount).toBe(2);
+    expect(r.legs.map((s) => s.leg.id)).toEqual(['leg-104', 'leg-105']);
+    expect(r.transferCount).toBe(0);
+  });
+
+  it('plv → sm_north pure fare: jeep→jeep→walk = exactly 1 transfer (walk preserves service)', () => {
+    const r = getCheapestRoute(routesData.legs, 'plv', 'sm_north', { profileId: 'pinakamura' });
+    expect(r.legCount).toBe(3);
+    expect(r.transferCount).toBe(1);
+  });
+});
+
 describe('real-dataset walk totals feed the collapsed badges', () => {
   it('plv → sm_north under pure fare walks 1.0 km across 3 legs', () => {
     const r = getCheapestRoute(routesData.legs, 'plv', 'sm_north', { profileId: 'pinakamura' });

@@ -1,32 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { installNetworkLockdown } from './support/network.js';
 
 // Recent searches strip (Task 11): recording on successful search, cap 5,
 // move-to-front on re-search, one-tap re-run, keyboard activation at 390px.
-// OSRM/tiles mocked exactly as in share-link.spec.js; no live network.
+// Shared network lockdown; no live calls.
 
-const OSRM_EMPTY_OK = {
-  code: 'Ok',
-  routes: [
-    {
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [121.0, 14.6],
-          [121.01, 14.59]
-        ]
-      }
-    }
-  ]
-};
-
-async function mockExternalNetwork(page) {
-  await page.route('**router.project-osrm.org/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OSRM_EMPTY_OK) })
-  );
-  await page.route('**tile.openstreetmap.org/**', (route) => route.abort());
-  await page.route('**fonts.googleapis.com/**', (route) => route.abort());
-  await page.route('**fonts.gstatic.com/**', (route) => route.abort());
-}
+/** @type {string[]} */
+let attemptedExternal = [];
 
 async function dismissDisclaimer(page) {
   await page.getByRole('button', { name: /I Understand/ }).click({ timeout: 3000 }).catch(() => {});
@@ -46,7 +26,11 @@ function chips(page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await mockExternalNetwork(page);
+  attemptedExternal = await installNetworkLockdown(page);
+});
+
+test.afterEach(() => {
+  expect(attemptedExternal).toEqual([]);
 });
 
 test('records completed searches, shows newest first (max 5), one-tap re-run moves entry to front', async ({ page }) => {

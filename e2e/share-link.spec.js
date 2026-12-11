@@ -1,33 +1,21 @@
 import { test, expect } from '@playwright/test';
+import { installNetworkLockdown } from './support/network.js';
 
 // Shareable route URLs (Task 10): deep-link restore, precedence over
 // persisted preferences, invalid-param fall-through, and the copy button.
-// All external network is mocked: OSRM returns a fixed geometry and map
-// tiles/fonts are aborted so nothing hits a live API.
+// Network lockdown (shared helper): OSRM fixed geometry, tiles/fonts
+// fulfilled locally, anything else recorded + aborted + asserted empty.
 
-const OSRM_EMPTY_OK = {
-  code: 'Ok',
-  routes: [
-    {
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [121.0, 14.6],
-          [121.01, 14.59]
-        ]
-      }
-    }
-  ]
-};
+/** @type {string[]} */
+let attemptedExternal = [];
 
-async function mockExternalNetwork(page) {
-  await page.route('**router.project-osrm.org/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OSRM_EMPTY_OK) })
-  );
-  await page.route('**tile.openstreetmap.org/**', (route) => route.abort());
-  await page.route('**fonts.googleapis.com/**', (route) => route.abort());
-  await page.route('**fonts.gstatic.com/**', (route) => route.abort());
-}
+test.beforeEach(async ({ page }) => {
+  attemptedExternal = await installNetworkLockdown(page);
+});
+
+test.afterEach(() => {
+  expect(attemptedExternal).toEqual([]);
+});
 
 async function dismissDisclaimer(page) {
   const agree = page.getByRole('button', { name: /I Understand/ });
@@ -62,10 +50,6 @@ const SEEDED_PREFS = {
   trainPreference: 'svc',
   profileId: 'pinakamura'
 };
-
-test.beforeEach(async ({ page }) => {
-  await mockExternalNetwork(page);
-});
 
 test('deep link restores origin/destination/profile/discount and renders results; reload is stable', async ({ page }) => {
   await page.goto('/?from=plv&to=monumento&profile=pinakamadali&discount=1');
@@ -158,4 +142,46 @@ test('copy-link button copies the shareable URL (mobile width, no layout break)'
   expect(clipboard).toContain('to=monumento');
   expect(clipboard).toContain('profile=pinakamadali');
   expect(clipboard).toContain('discount=1');
+});
+
+test('URL syncs on profile change (replaceState): reload keeps the new profile from the URL', async ({ page }) => {
+  await page.goto('/?profile=pinakamadali');
+  await dismissDisclaimer(page);
+  await openPreferences(page);
+  await expect(page.getByRole('button', { name: 'Pinakamadali', exact: true })).toHaveClass(/active/);
+
+  await page.getByRole('button', { name: 'Pinakamura', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pinakamura', exact: true })).toHaveClass(/active/);
+  await expect(page).toHaveURL(/profile=pinakamura/);
+
+  await page.reload();
+  await dismissDisclaimer(page);
+  await openPreferences(page);
+  await expect(page.getByRole('button', { name: 'Pinakamura', exact: true })).toHaveClass(/active/);
+  expect(page.url()).toContain('profile=pinakamura');
+});
+
+test('deep link does not overwrite stored preferences on mount; a user change does persist', async ({ page }) => {
+  await page.addInitScript((prefs) => {
+    localStorage.setItem('saan_punta_preferences', JSON.stringify(prefs));
+  }, SEEDED_PREFS);
+  await page.goto('/?from=plv&to=monumento&profile=pinakamadali&discount=1');
+  await dismissDisclaimer(page);
+  await expect(page.locator('#start-node-select')).toHaveAttribute('placeholder', /Pamantasan/);
+
+  // Mount alone must not have saved the deep-link values over the seeded prefs.
+  const storedOnMount = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('saan_punta_preferences') ?? '{}')
+  );
+  expect(storedOnMount.profileId).toBe('pinakamura');
+  expect(storedOnMount.startNode).toBe('cubao');
+
+  // A user change does persist.
+  await openPreferences(page);
+  await page.getByRole('button', { name: 'Recommended', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('saan_punta_preferences') ?? '{}').profileId)
+    )
+    .toBe('recommended');
 });

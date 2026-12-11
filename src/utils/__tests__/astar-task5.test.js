@@ -57,6 +57,25 @@ function idsOf(route) {
   return route ? route.legs.map((s) => s.leg.id) : null;
 }
 
+describe('findRouteAlternatives algorithm validation (Yen always Dijkstra)', () => {
+  it('rejects an unknown algorithm with RangeError', async () => {
+    const { findRouteAlternatives } = await import('../k-shortest');
+    expect(() =>
+      findRouteAlternatives(legs, 'plv', 'monumento', false, { algorithm: 'bellman-ford' })
+    ).toThrow(RangeError);
+  });
+
+  it("accepts algorithm:'astar' but behaves exactly as Dijkstra (documented no-op)", async () => {
+    const { findRouteAlternatives } = await import('../k-shortest');
+    const withAstar = findRouteAlternatives(legs, 'plv', 'sm_north', false, { algorithm: 'astar' });
+    const withDefault = findRouteAlternatives(legs, 'plv', 'sm_north');
+    expect(withAstar.map((r) => r.legs.map((s) => s.leg.id).join('>'))).toEqual(
+      withDefault.map((r) => r.legs.map((s) => s.leg.id).join('>'))
+    );
+    expect(withAstar.map((r) => r.fareText)).toEqual(withDefault.map((r) => r.fareText));
+  });
+});
+
 describe('algorithm option resolution', () => {
   it("defaults to 'dijkstra' and accepts 'astar'; unknown values throw RangeError", () => {
     expect(resolveAlgorithm({})).toBe('dijkstra');

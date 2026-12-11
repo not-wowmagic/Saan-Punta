@@ -20,7 +20,7 @@ import { MODE_SPEED_KMH, resolveProfile } from './profiles';
 
 /**
  * Straight-line safety factor: dataset legs are NOT all ≥ their endpoints'
- * straight-line distance (73 of 316 are shorter; min ratio ≈ 0.6034,
+ * straight-line distance (83 of 354 are shorter; min ratio ≈ 0.6034,
  * measured against routes.json). 0.6 keeps the geometric heuristic
  * admissible on today's data; the admissibility test re-proves it against
  * Dijkstra costs so a data change that breaks it fails loudly.

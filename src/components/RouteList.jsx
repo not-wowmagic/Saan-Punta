@@ -98,13 +98,14 @@ function RouteList(props) {
                     {route.totalDistance.toFixed(1)} km
                   </span>
                   <span className="stat-badge">
-                    {route.legCount === 1 ? 'Direct' : `${route.legCount - 1} transfer${route.legCount > 2 ? 's' : ''}`}
+                    {route.transferCount === 0 ? 'Direct' : `${route.transferCount} transfer${route.transferCount > 1 ? 's' : ''}`}
                   </span>
                   {route.totalWalkDistance >= 0.05 && (
                     <span className="stat-badge">
                       Walk {route.totalWalkDistance.toFixed(1)} km
                     </span>
                   )}
+                  {/* Collapsed ETA sums the displayed (ceiled) per-leg ETAs so both views always agree; totalEtaMinutes stays the raw data-layer value. */}
                   <span className="stat-badge">
                     ~{route.legs.reduce((sum, step) => sum + Math.ceil(step.etaMinutes), 0)} min
                   </span>

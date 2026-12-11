@@ -1,32 +1,11 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { installNetworkLockdown } from './support/network.js';
 
 // Full journey (Task 13): search -> profile switch -> route select -> map
-// render, as ONE ordered flow. Network lockdown is asserted in-code: every
-// request is intercepted; same-origin continues, OSRM/tiles/fonts are
-// fulfilled locally with fixed payloads (zero LIVE external calls), and any
-// other external URL is recorded + aborted and fails the final assertion.
-
-const OSRM_FIXED = {
-  code: 'Ok',
-  routes: [
-    {
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [120.9754, 14.6993],
-          [121.0, 14.68],
-          [121.0315, 14.6567]
-        ]
-      }
-    }
-  ]
-};
-
-const PNG_1X1 = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-  'base64'
-);
+// render, as ONE ordered flow. Network lockdown comes from the shared
+// helper (support/network.js): OSRM/tiles/fonts fulfilled locally (zero
+// LIVE external calls), anything else recorded + aborted + asserted empty.
 
 async function dismissDisclaimer(page) {
   await page.getByRole('button', { name: /I Understand/ }).click({ timeout: 3000 }).catch(() => {});
@@ -39,27 +18,7 @@ async function pick(page, inputId, query) {
 }
 
 test('full journey: search → profile switch → route select → map renders the route', async ({ page }) => {
-  const attemptedExternal = [];
-  await page.route('**/*', async (route) => {
-    const url = route.request().url();
-    const host = new URL(url).host;
-    if (host === '127.0.0.1:4173') {
-      await route.continue();
-    } else if (host.includes('router.project-osrm.org')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(OSRM_FIXED)
-      });
-    } else if (host.includes('tile.openstreetmap.org')) {
-      await route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 });
-    } else if (host.includes('fonts.googleapis.com') || host.includes('fonts.gstatic.com')) {
-      await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
-    } else {
-      attemptedExternal.push(url);
-      await route.abort();
-    }
-  });
+  const attemptedExternal = await installNetworkLockdown(page);
 
   // 1. Enter origin + destination; results render (default profile).
   await test.step('search: enter origin + destination, results render', async () => {

@@ -3,7 +3,7 @@ import { Route } from 'lucide-react';
 import routesData from './data/routes.json';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch } from './utils/persistence';
-import { decodeRouteParams } from './utils/route-url';
+import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAMS } from './utils/route-url';
 import { ROUTING_PROFILES } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
@@ -53,15 +53,27 @@ export default function App() {
   const recordedPairRef = useRef(/** @type {string | null} */ (null));
 
   // Persist input changes (never derived results); failures are silent.
-  // The mount-time run is skipped so a one-time deep link does not silently
-  // overwrite stored preferences before the user changes anything.
-  const skipFirstSave = useRef(true);
+  // Hydrated-once guard (StrictMode-safe): the mount-time run compares
+  // against the serialized hydrated prefs, so a deep link never overwrites
+  // stored preferences before the user actually changes an input — even if
+  // the mount effect is re-run.
+  /**
+   * @param {{startNode: string, destinationNode: string, isDiscounted: boolean, tricycleMode: string, busPreference: string, trainPreference: string, profileId: string}} prefs
+   * @returns {string}
+   */
+  const prefsKey = (prefs) =>
+    JSON.stringify({
+      startNode: prefs.startNode,
+      destinationNode: prefs.destinationNode,
+      isDiscounted: prefs.isDiscounted,
+      tricycleMode: prefs.tricycleMode,
+      busPreference: prefs.busPreference,
+      trainPreference: prefs.trainPreference,
+      profileId: prefs.profileId
+    });
+  const lastSavedPrefsKey = useRef(prefsKey(initialPrefs));
   useEffect(() => {
-    if (skipFirstSave.current) {
-      skipFirstSave.current = false;
-      return;
-    }
-    savePreferences({
+    const current = {
       startNode,
       destinationNode,
       isDiscounted,
@@ -69,8 +81,45 @@ export default function App() {
       busPreference,
       trainPreference,
       profileId
-    });
+    };
+    const key = prefsKey(current);
+    if (key === lastSavedPrefsKey.current) {
+      return;
+    }
+    lastSavedPrefsKey.current = key;
+    savePreferences(current);
   }, [startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId]);
+
+  // Keep the URL in sync after user changes (replaceState only — no history
+  // spam, back/forward intact). Mount run is skipped so applying a deep
+  // link never rewrites the URL by itself; unrelated params are preserved.
+  const urlSyncInitialized = useRef(false);
+  useEffect(() => {
+    if (!urlSyncInitialized.current) {
+      urlSyncInitialized.current = true;
+      return;
+    }
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const encoded = new URLSearchParams(
+      encodeRouteParams({ startNode, destinationNode, profileId, isDiscounted })
+    );
+    for (const key of Object.values(ROUTE_URL_PARAMS)) {
+      if (encoded.has(key)) {
+        params.set(key, encoded.get(key) ?? '');
+      } else {
+        params.delete(key);
+      }
+    }
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    );
+  }, [startNode, destinationNode, profileId, isDiscounted]);
   
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);

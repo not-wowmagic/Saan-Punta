@@ -18,8 +18,8 @@ const REACHABILITY_ALLOWLIST = {};
 // uncovered leg, a vanished allowlisted leg, or an allowlisted leg becoming
 // covered all fail this suite.
 const LEG_COVERAGE_ALLOWLIST = {
-  'leg-28': 'Aircon bus ₱27.54 strictly dominated by ordinary-bus leg-27 on same segment (8.2km, 18km/h): ₱22.97, identical speed/service.',
-  'leg-30': 'Aircon bus ₱28.43 strictly dominated by ordinary-bus leg-29 on same segment (8.5km, 18km/h): ₱23.71, identical speed/service.',
+  'leg-28': 'Bus leg priced identically to leg-27: calculateLegFare bus pricing follows busPreference (default aircon ₱27.54), ignoring fare_type, and both share distance/speed/line signature (Malanday - Monumento Bus|bus) — deterministic tie-order loser to leg-27 in every profile, never returned.',
+  'leg-30': 'Bus leg priced identically to leg-29: calculateLegFare bus pricing follows busPreference (default aircon ₱28.43), ignoring fare_type, and both share distance/speed/line signature (VGC - Monumento Bus|bus) — deterministic tie-order loser to leg-29 in every profile, never returned.',
   'leg-36': 'Modern jeepney ₱27.08 strictly dominated by traditional leg-35 on same segment (8.2km, 15km/h): ₱22.40, identical speed/service.',
   'leg-66': 'Modern jeepney ₱32.36 strictly dominated by traditional leg-65 on same segment (10.4km, 15km/h): ₱26.80, identical speed/service.',
   'leg-175': 'Taxi ₱119.25 strictly dominated by moto_taxi leg-162 on same segment (5.5km): ₱105.00 min fare and faster (25 > 22 km/h).',

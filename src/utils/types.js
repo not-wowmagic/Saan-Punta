@@ -144,6 +144,7 @@
  * @property {boolean} isRange Whether min/max totals differ.
  * @property {string} fareText Formatted fare or fare-range string.
  * @property {number} legCount Number of legs (transfers = legCount - 1).
+ * @property {number} transferCount Service changes (walks preserve service; same-service hops free).
  * @property {number} totalEtaMinutes Sum of leg ETAs, rounded to 2 decimals.
  * @property {number} totalWalkDistance Sum of walk-leg distances (km), rounded to 2 decimals.
  */

@@ -24,7 +24,7 @@
 import { accumulateEdgeResources, resolveConstraints, scoreEdgeSequence } from './edge-cost';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
-import { dijkstraSearch } from './dijkstra';
+import { dijkstraSearch, resolveAlgorithm } from './dijkstra';
 import { resolveProfile } from './profiles';
 
 const DEFAULT_MAX_ROUTES = 5;
@@ -130,10 +130,10 @@ function cloneGraphWithout(graph, bannedNodes, bannedEdges) {
  * @param {string} startNodeId
  * @param {string} endNodeId
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @param {import('./types.js').RoutingOptions} [options] Fare preferences, profileId, ceilings, and maxRoutes (explicit K; see resolveMaxRoutes).
+ * @param {import('./types.js').RoutingOptions} [options] Fare preferences, profileId, ceilings, maxRoutes (explicit K; see resolveMaxRoutes), and algorithm. Note: Yen spur searches ALWAYS use Dijkstra regardless of options.algorithm — the option is validated (unknown values throw) so typos cannot silently pass, but 'astar' is accepted-and-ignored here.
  * @param {number} [maxRoutes] Legacy positional alias for options.maxRoutes; passing it (or options.maxRoutes) enables fare-band dedupe. Absent both = legacy default behavior.
  * @returns {import('./types.js').RouteResult[]}
- * @throws {RangeError} When profileId, a ceiling, or K is invalid.
+ * @throws {RangeError} When profileId, a ceiling, K, or algorithm is invalid.
  */
 export function findRouteAlternatives(
   legs,
@@ -144,6 +144,7 @@ export function findRouteAlternatives(
   maxRoutes = undefined
 ) {
   resolveProfile(options.profileId);
+  resolveAlgorithm(options);
   const constraints = resolveConstraints(options);
   const { limit, explicitK } = resolveMaxRoutes({
     optionValue: options.maxRoutes,
