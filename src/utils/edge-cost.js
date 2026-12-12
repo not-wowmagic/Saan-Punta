@@ -15,7 +15,7 @@
  * Named profiles (see ./profiles.js) layer time/walk terms on top. This module
  * also owns the path-level service transition policy used by Dijkstra.
  */
-import { calculateLegFare } from './fares';
+import { calcLegFareAmount, calculateLegFare } from './fares';
 import { MODE_SPEED_KMH, resolveProfile } from './profiles';
 
 /**
@@ -142,7 +142,14 @@ export function calculateEdgeFareDetails(edge, options = {}) {
  * @returns {number} Non-negative canonical fare.
  */
 export function calculateLegFareAmount(edge, options = {}) {
-  return Math.max(0, calculateEdgeFareDetails(edge, options).fare);
+  return Math.max(
+    0,
+    calcLegFareAmount(edge.leg, options.isDiscounted === true, {
+      tricycleMode: options.tricycleMode ?? 'shared',
+      busPreference: options.busPreference ?? 'aircon',
+      trainPreference: options.trainPreference ?? 'svc'
+    })
+  );
 }
 
 /**
@@ -165,11 +172,11 @@ export function calculateLegWalkDistance(edge) {
  */
 export function calculateEdgeCost(edge, options = {}, profile = undefined) {
   const { weights } = profile ?? resolveProfile(options.profileId);
-  const fareDetails = calculateEdgeFareDetails(edge, options);
+  const fare = calculateLegFareAmount(edge, options);
 
   const minutes = calculateLegMinutes(edge.mode, edge.distance);
   const cost =
-    weights.fareWeight * Math.max(0, fareDetails.fare) +
+    weights.fareWeight * fare +
     weights.timeValuePerMinute * minutes +
     (edge.mode === 'walk' ? weights.walkPenaltyPerKm * edge.distance : 0) +
     weights.stepPenalty;
