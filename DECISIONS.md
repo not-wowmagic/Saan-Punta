@@ -333,3 +333,25 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   (`package.json`, lockfile, `vercel.json`, vite/vitest/playwright
   configs, `index.html`): **zero hits**; repo-wide the only hits are
   DECISIONS.md historical lines and this PR-03 log (allowed).
+- **Slice 6 — CI build job: verified-no-change, no commit.** The
+  `build` job in `.github/workflows/ci.yml` is already browser-free:
+  checkout → setup-node 22 → `npm ci` → `npm run build` →
+  bundle-size gate → upload report. No browser install, no
+  prerender step exists to remove (the Playwright Chromium install
+  lives only in the separate `e2e` job, untouched). Per slice
+  instructions no fake commit was made for this slice.
+- **Slice 7 — robots/sitemap: verified, no fix.** `public/robots.txt`
+  (`User-agent: *`, `Allow: /`, `Sitemap:
+  https://saan-punta.vercel.app/sitemap.xml`) allows all crawling and
+  points at the canonical prod sitemap; `public/sitemap.xml` lists
+  exactly the root route `https://saan-punta.vercel.app/` (SPA
+  single-route; share-link query variants are not sitemap entries),
+  `lastmod 2026-11-02`, monthly, priority 1.0. Both files match what
+  production serves at those URLs byte-for-byte (fetched
+  2026-12-13). Nothing provably broken → no fix commit.
+- **Slice 8 — docs.** `TESTING.md` gains a "Production build & SEO
+  fallback" section (plain Vite build, no browser anywhere; head meta
+  + noscript block in source `index.html` are the crawlable artifact;
+  block text frozen). TESTING.md had zero prerender references to
+  replace (grep-verified). `README.md` swept for
+  `prerender|build:vercel`: zero refs → unchanged, no fake edit.

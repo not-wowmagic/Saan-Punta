@@ -172,6 +172,20 @@ The first spec (`share-link.spec.js`) covers shareable route URLs: deep-link
 restore of origin/destination/profile/discount, precedence over persisted
 preferences, invalid-param fall-through, and the copy-link button.
 
+## Production build & SEO fallback
+
+`npm run build` is a plain Vite build — no browser runs at any stage
+(locally, in CI, or on Vercel, where `vercel.json` runs `npm run build`).
+The crawlable artifact is `dist/index.html` straight from the build:
+the `<head>` meta (title, description, keywords, author) in source
+`index.html` flows through unchanged, and a `<noscript>` "About
+Saan Punta" section in `<body>` carries the descriptive text for
+clients that do not execute JavaScript. JS-executing clients render
+the React app and never see the noscript block. Treat that block's
+text as frozen SEO copy — change it only as a deliberate, reviewed
+copy change, and re-check the built `dist/index.html` after any head
+edit.
+
 ## Planned
 
 - Nothing outstanding from the original plan; extend `e2e/` as features land.
