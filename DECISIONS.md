@@ -322,3 +322,14 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   puppeteer-core`; `package.json` + lockfile in this commit, pure
   deletions: 1 line + 776 lock lines, its `@puppeteer/*` subtree
   included; zero other version churn in the diff).
+- **Slice 5 — `@sparticuz/chromium` removed** (`npm uninstall
+  @sparticuz/chromium`; pure deletions again: 1 line + 251 lock
+  lines). Same commit rewords the now-stale `src/main.jsx` comment
+  ("prerendered snapshot" → "`#root` already has children"); the
+  `replaceChildren()` behavior is unchanged (dead in a plain build
+  where `#root` ships empty, kept as a harmless guard). Post-slice
+  grep for `puppeteer|sparticuz|prerender|build:vercel` over
+  `src/`, `e2e/`, `scripts/`, `benchmarks/`, `.github/`, root configs
+  (`package.json`, lockfile, `vercel.json`, vite/vitest/playwright
+  configs, `index.html`): **zero hits**; repo-wide the only hits are
+  DECISIONS.md historical lines and this PR-03 log (allowed).
