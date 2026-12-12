@@ -5,23 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { Lock, Unlock } from 'lucide-react';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
-
-// Fix Vite asset loader resolving for Leaflet marker icon images
-import iconUrl from 'leaflet/dist/images/marker-icon.png';
-import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
-import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
-
-const DefaultIcon = L.icon({
-  iconUrl,
-  iconRetinaUrl,
-  shadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-L.Marker.prototype.options.icon = DefaultIcon;
+import { logger } from '../utils/logger';
 
 // Custom SVG Pin Marker Factory (removes green and red circle dots)
 // Start pin (A): Slate-grey background
@@ -98,7 +82,7 @@ try {
     }
   }
 } catch (e) {
-  console.warn("Failed to load road coords cache from localStorage", e);
+  logger.warn("Failed to load road coords cache from localStorage", e);
 }
 
 function saveCoordsCache() {
@@ -110,7 +94,7 @@ function saveCoordsCache() {
     }
   }
   if (!writeStorageValue('saan_punta_road_coords_cache', JSON.stringify(Array.from(roadCoordsCache.entries())))) {
-    console.warn("Failed to save road coords cache to localStorage");
+    logger.warn("Failed to save road coords cache to localStorage");
   }
 }
 
@@ -228,7 +212,7 @@ function RouteMap(props) {
               }
             }
           } catch (error) {
-            console.warn(`Direct OSRM fetch failed for leg ${step.leg.id}, trying proxy...`, error);
+            logger.warn(`Direct OSRM fetch failed for leg ${step.leg.id}, trying proxy...`, error);
           }
 
           // Try proxy if direct failed
@@ -251,7 +235,7 @@ function RouteMap(props) {
                 }
               }
             } catch (error) {
-              console.warn(`Proxy OSRM fetch failed for leg ${step.leg.id}:`, error);
+              logger.warn(`Proxy OSRM fetch failed for leg ${step.leg.id}:`, error);
             }
           }
 

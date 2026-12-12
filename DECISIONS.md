@@ -170,3 +170,89 @@ from the Wave-0 audit as recorded here so later PRs do not re-audit.
   fixtures under `__tests__`, CI/playwright/vitest config, and docs.
   No changes to `src/utils` engine modules, components, or
   `src/data/routes.json` content.
+
+## PR-02 — Dead weight (2026-12-13)
+
+Branch `slim/pr02-dead-weight` from `origin/main` (`da4e359`). Every
+deletion below was re-proven by fresh `git grep` over
+`src+e2e+scripts+benchmarks+configs+index.html` at edit time (0 refs),
+not taken from Wave-0 alone.
+
+- **Slice 1** `src/App.css` deleted: 0 imports anywhere, 0 bundle effect.
+- **Slice 2** `src/assets/hero.png` deleted (13,057B, 0 refs).
+- **Slice 3** `src/assets/react.svg` + `src/assets/vite.svg` deleted
+  (0 refs); separate commit deletes `public/icons.svg` (5,055B
+  Vite-template sprite, 0 refs in src/index.html/configs, copied to dist
+  but never requested) — Wave-0-found extension beyond the original list.
+- **Slice 4 (CSS batch 1)** `.input-select` + `.input-select:focus`
+  removed from `src/index.css`: 0 refs; no `<select>` element exists in
+  any JSX.
+- **Slice 5 (CSS batch 2)** `.custom-map-marker`, `.marker-inner-dot`,
+  `.bg-success` removed: 0 refs; superseded by SVG DivIcon pins.
+  Kept deliberately: `.bg-primary`/`.bg-danger` (live in RouteMap
+  popups), Leaflet runtime classes (`.leaflet-bar`, `.leaflet-popup-*`),
+  dynamic `mode-*` template classes (RouteList builds `mode-` +
+  `step.leg.mode`). Undefined JSX classes (`mb-3`, `text-xs`,
+  `option-label`, … per Wave-0) are missing definitions, not dead CSS —
+  untouched, left for PR-10.
+- **Slice 6** Leaflet default-icon PNG wiring removed from
+  `RouteMap.jsx` (imports of `marker-icon.png`/`marker-icon-2x.png`/
+  `marker-shadow.png`, `DefaultIcon`, `L.Marker.prototype.options.icon`
+  assignment): the sole `<Marker>` site always passes an explicit
+  DivIcon (`markerIcon`, default `GENERIC_MARKER_ICON`), so the default
+  icon never renders. Measured with `scripts/check-bundle-size.mjs`:
+  RouteMap JS gzip 52,890B → 47,388B (−5,502B) at slice-6 build; total
+  JS 146,326B → 140,822B then. Final shipped numbers (after slice-7
+  logger, +14B): RouteMap 47,402B (−5,488B), index 93,434B (−2B), JS
+  total 140,836B (−5,490B), CSS 10,742B (−300B from slices 4–5; budget
+  PASS), `routes.json` gzip unchanged 10,270B. e2e marker polling in
+  `check:full` passed (15/15).
+- **Slice 7** Silent-safe logger `src/utils/logger.js`
+  (`logger.warn(...)` forwards to `console.warn` only when
+  `import.meta.env.DEV`): production silent, dev warns — decided here;
+  never log secrets/PII. All 4 prod `console.*` sites (all
+  `console.warn`, all in `RouteMap.jsx`: localStorage load/save cache +
+  2 OSRM fetch failures) replaced. No test asserts console behavior
+  (only `console.log` diagnostics in `__tests__`, untouched). No new
+  dependency; no existing logger pattern existed.
+- **Slice 8 — deps: ZERO deletions, no commit.** Fresh per-dep grep
+  (src+configs+scripts+e2e+benchmarks) evidence:
+
+  | dep | live evidence |
+  | --- | --- |
+  | `react` | `src/main.jsx`, App/components, tests |
+  | `react-dom` | `src/main.jsx` (`createRoot`) |
+  | `leaflet` | `RouteMap.jsx` import + `e2e/journey.spec.js` polls DOM `.leaflet-marker-icon` |
+  | `react-leaflet` | `RouteMap.jsx` only (single-file live until PR-08 rung 2) |
+  | `lucide-react` | App, DisclaimerModal, RouteList, RouteMap, RouteSearch, SearchableDropdown, constants |
+  | `zod` | `scripts/validate-data.mjs` (tooling-live) |
+  | `puppeteer-core` | `scripts/prerender.mjs` (live until PR-03) |
+  | `@sparticuz/chromium` | `scripts/prerender.mjs` (live until PR-03) |
+  | `@playwright/test` | all `e2e/*.spec.js` + `playwright.config.js` |
+  | `@vitejs/plugin-react` | `vite.config.js` |
+  | `vite` | configs, scripts, tests, `src/vite-env.d.ts` |
+  | `vitest` | all `__tests__`, configs, `benchmarks/routing.bench.js` |
+  | `typescript` | `tsconfig.json` + `typecheck` script (tsc consumes it; no import needed) |
+  | `oxlint` | `scripts/pre-pr.mjs` lint step |
+  | `@types/leaflet` | JSDoc `import('leaflet')` types in `RouteMap.jsx` |
+  | `@types/react`, `@types/react-dom` | type packages consumed by tsc/JSX checking via `tsconfig.json` (tooling-live; zero imports expected) |
+
+  Every dep has ≥1 live ref or is a tsc/tooling-consumed package, so
+  slice 8 makes no fake commit (per assignment).
+- **Slice 9** `engines.node >=22` added to `package.json` (CI pins 22;
+  local Node 24 satisfies it).
+- **Slice 10** `version` `0.0.0` → `1.0.0`.
+- **Heavy-gate helper:** ticket wait/claim was attempted; the
+  reservation expired in-queue behind another session
+  (`phase2-041probe`) and claim returned "Reservation expired or
+  belongs to another session". Per the PR-01 fallback precedent, the
+  small build/bundle commands ran directly; `check:full` runs direct
+  with a generous timeout and its wall times land in
+  `PR_CHECK_REPORT.md`.
+- **Invariants held:** `routes.json` untouched (frozen), fare math
+  untouched, no test weakened/deleted/changed, no layout/function
+  change (dead code + logger only), lint still exactly the 5
+  pre-existing `react(set-state-in-effect)` warnings (PR-08), npm only.
+  Parity: `npm run test:parity` PASS inside `check:full` (95,480 pairs,
+  diff-empty — the harness asserts fixture-vs-live signatures, and this
+  diff touches no engine/fixture/route file).
