@@ -384,3 +384,12 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   CSS 0B. Final plain `dist/index.html` 1,795B; diff-check vs the
   prerendered capture still: meta/title identical, noscript text
   identical, og/twitter/ld+json 0=0.
+- **Pre-push hook flake (push attempt 1).** The `.githooks/pre-push`
+  `check` run failed once at `astar-task5.test.js` sampled-triples
+  test: Vitest 5,000ms timeout hit at 5,793ms (CPU-bound sampling:
+  4 profiles × 3 goals × Dijkstra + all-edges consistency), while the
+  same suite passed 291/291 in both `check:full` runs above and the
+  file passes isolated (17/17, tests 4.22s). This PR touches no
+  engine/test code; diagnosed environmental (concurrent sessions —
+  gate wall times already varied ~1.8×). No test change made
+  (out of PR-03 scope); push retried.
