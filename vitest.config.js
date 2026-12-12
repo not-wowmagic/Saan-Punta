@@ -8,7 +8,16 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      exclude: ['**/node_modules/**', 'e2e/**', 'dist/**']
+      // All-pairs parity harness (95k golden comparisons) runs separately
+      // via `npm run test:parity` (vitest.parity.config.js), not in `npm test`.
+      exclude: [
+        '**/node_modules/**',
+        'e2e/**',
+        'dist/**',
+        'src/utils/__tests__/parity-default.test.js',
+        'src/utils/__tests__/parity-profiles.test.js',
+        'src/utils/__tests__/parity-fareprefs.test.js'
+      ]
     }
   })
 );
