@@ -201,9 +201,12 @@ not taken from Wave-0 alone.
   assignment): the sole `<Marker>` site always passes an explicit
   DivIcon (`markerIcon`, default `GENERIC_MARKER_ICON`), so the default
   icon never renders. Measured with `scripts/check-bundle-size.mjs`:
-  RouteMap JS gzip 52,890B → 47,388B (−5,502B); total JS 146,326B →
-  140,822B (−5,504B incl. −2B index hash noise). e2e marker polling in
-  `check:full` is the regression check.
+  RouteMap JS gzip 52,890B → 47,388B (−5,502B) at slice-6 build; total
+  JS 146,326B → 140,822B then. Final shipped numbers (after slice-7
+  logger, +14B): RouteMap 47,402B (−5,488B), index 93,434B (−2B), JS
+  total 140,836B (−5,490B), CSS 10,742B (−300B from slices 4–5; budget
+  PASS), `routes.json` gzip unchanged 10,270B. e2e marker polling in
+  `check:full` passed (15/15).
 - **Slice 7** Silent-safe logger `src/utils/logger.js`
   (`logger.warn(...)` forwards to `console.warn` only when
   `import.meta.env.DEV`): production silent, dev warns — decided here;
