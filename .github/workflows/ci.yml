@@ -68,7 +68,9 @@ jobs:
 
       # Bundle gate: CSS hard-fails; JS reports overage vs the §4 100KB
       # budget until PR-08/PR-15 (see DECISIONS.md lead budget decision).
+      # shell: bash gives pipefail so the gate's exit code survives tee.
       - name: Bundle-size gate
+        shell: bash
         run: node scripts/check-bundle-size.mjs | tee bundle-report.txt
 
       - name: Upload bundle report
@@ -140,9 +142,12 @@ jobs:
         run: npm run bench:routing -- --outputJson=bench-results.json
 
       # Informational: flags >20% median regression vs the PR-01 baseline
-      # in the job summary + ::warning:: annotation, never hard-fails.
-      # Authors paste this flag (or "none") in the PR body bench field.
+      # in the job summary + ::warning:: annotation. Regressions never
+      # hard-fail; only unreadable inputs exit 1 (shell: bash pipefail
+      # propagates the script's code through tee). Authors paste this
+      # flag (or "none") in the PR body bench field.
       - name: Compare against PR-01 baseline (informational)
+        shell: bash
         run: node scripts/check-bench-regression.mjs bench-results.json benchmarks/baseline.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload bench results

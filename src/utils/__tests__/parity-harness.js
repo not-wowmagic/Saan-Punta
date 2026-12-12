@@ -217,7 +217,9 @@ export function serializeFixture(fixture) {
  */
 export function runParitySuite(entries) {
   const expectedKeys = expectedPairKeys(nodes);
-  const updateMode = Boolean(process.env.UPDATE_PARITY);
+  // Strictly '1': any other value (incl. '0'/'false' leaking from a
+  // developer shell through pre-pr) must run the comparison, not a rewrite.
+  const updateMode = process.env.UPDATE_PARITY === '1';
   describe('all-pairs parity (golden fixtures)', () => {
     for (const { config, fixture } of entries) {
       it(
@@ -231,6 +233,9 @@ export function runParitySuite(entries) {
           expect(Object.keys(live).sort(), `${config.id} live coverage`).toEqual(expectedKeys);
 
           if (updateMode) {
+            if (process.env.CI) {
+              throw new Error('UPDATE_PARITY=1 refused when CI is set: goldens are regenerated locally only, never in a gate.');
+            }
             const target = new URL(`./fixtures/parity/${config.file}`, import.meta.url);
             writeFileSync(target, serializeFixture(live));
             console.log(`parity ${config.id}: fixture regenerated (${config.file})`);

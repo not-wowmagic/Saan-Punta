@@ -43,7 +43,17 @@ const STEPS = [
   { name: 'test:e2e', label: 'E2E tests (Playwright, vite preview)', args: ['run', 'test:e2e'], quick: false }
 ];
 
-function writeReport(/** @type {any} */ results, /** @type {boolean} */ passed) {
+/**
+ * @typedef {Object} StepResult
+ * @property {string} name
+ * @property {string} label
+ * @property {string[]} args
+ * @property {boolean} quick
+ * @property {string} status
+ * @property {string} seconds
+ */
+
+function writeReport(/** @type {StepResult[]} */ results, /** @type {boolean} */ passed) {
   const lines = [
     '# PR check report',
     '',
@@ -62,8 +72,12 @@ function writeReport(/** @type {any} */ results, /** @type {boolean} */ passed) 
 }
 
 const selected = STEPS.filter((step) => !quick || step.quick);
-/** @type {any[]} */
+/** @type {StepResult[]} */
 const results = [];
+// Never let a developer shell's UPDATE_PARITY turn the parity gate into
+// silent golden regeneration: strip it from every child step.
+const childEnv = { ...process.env };
+delete childEnv.UPDATE_PARITY;
 
 for (const step of selected) {
   console.log(`\n=== ${step.label}: npm ${step.args.join(' ')} ===`);
@@ -73,7 +87,7 @@ for (const step of selected) {
   // Step args come only from the hard-coded STEPS table above (never CLI
   // input), and passing no args array avoids DEP0190.
   const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const result = spawnSync(`${npmBin} ${step.args.join(' ')}`, { cwd: root, shell: true, stdio: 'inherit', env: process.env });
+  const result = spawnSync(`${npmBin} ${step.args.join(' ')}`, { cwd: root, shell: true, stdio: 'inherit', env: childEnv });
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
   const ok = result.status === 0;
   results.push({ ...step, status: ok ? 'PASS' : 'FAIL', seconds });
