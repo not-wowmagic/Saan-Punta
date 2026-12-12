@@ -13,9 +13,14 @@ every quality gate locally.
 | `npm test` | Unit/regression tests via Vitest (single run) |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run build` | Production Vite build |
+| `npm run test:parity` | All-pairs golden parity harness (see below) |
+| `npm run check-bundle-size` | Bundle-size gate over `dist/assets` (run after build) |
+| `npm run check` | Quick gate: validate, lint, typecheck, test, parity, build, bundle |
+| `npm run check:full` | `check` plus Playwright e2e; writes `PR_CHECK_REPORT.md` |
 
-All six must pass before any change is merged. GitHub Actions runs them on
-every push to `main` and every pull request targeting `main`.
+All gates must pass before any change is merged (`npm run check:full`
+locally, `scripts/pre-pr.mjs`). GitHub Actions runs them on every push to
+`main` and every pull request targeting `main`.
 
 ## Type checking strategy
 
