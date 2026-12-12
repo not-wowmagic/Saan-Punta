@@ -1,27 +1,220 @@
 /**
  * Fare calculation utilities for Saan Punta (reflecting current rates and guidelines)
  *
- * Each mode has a numeric-only amount helper (no display text, no object
- * allocation beyond the number) plus its display wrapper. The hot cost path
- * uses calcLegFareAmount; calculateLegFare keeps the exact legacy
- * {fare, isRange, text, note?} shape for processPath and tests.
+ * One rule table per mode is the single dispatch source: each entry exposes
+ * the numeric amount and the display wrapper. The cost path
+ * (calcLegFareAmount) runs only the amount half; calculateLegFare keeps the
+ * exact legacy {fare, isRange, text, note?} shape for processPath and tests.
  */
 
 /**
- * @param {number} distanceKm Leg distance in kilometers.
- * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @returns {number}
+ * Fare context derived once from (isDiscounted, options); the same
+ * normalizations serve both the numeric and the display path.
+ *
+ * @param {boolean} isDiscounted
+ * @param {import('./types.js').RoutingOptions} options
  */
-function traditionalJeepAmount(distanceKm, isDiscounted = false) {
-  let fare = 14.0;
-  if (distanceKm > 4.0) {
-    fare += (distanceKm - 4.0) * 2.0;
+function fareContext(isDiscounted, options) {
+  return {
+    isDiscounted: isDiscounted === true,
+    tricycleMode: options.tricycleMode ?? "shared",
+    busPreference: options.busPreference ?? "aircon",
+    trainPreference: options.trainPreference ?? "svc"
+  };
+}
+
+/**
+ * Base fare at or below `baseKm`, plus the per-km rate beyond it, with the
+ * optional 20% concessionary discount. Shared by jeepney and bus classes.
+ *
+ * @param {{baseFare: number, baseKm: number, excessRate: number}} rate
+ * @param {number} distanceKm
+ * @param {boolean} isDiscounted
+ * @returns {number} Rounded to 2 decimal places.
+ */
+function excessFare(rate, distanceKm, isDiscounted) {
+  let fare = rate.baseFare;
+  if (distanceKm > rate.baseKm) {
+    fare += (distanceKm - rate.baseKm) * rate.excessRate;
   }
   if (isDiscounted) {
-    fare *= 0.8;
+    fare = fare * 0.8; // 20% discount
   }
   return Math.round(fare * 100) / 100;
 }
+
+const TRADITIONAL_JEEP = { baseFare: 14.0, baseKm: 4.0, excessRate: 2.0 };
+const MODERN_JEEP = { baseFare: 17.0, baseKm: 4.0, excessRate: 2.4 };
+const AIRCON_BUS = { baseFare: 18.0, baseKm: 5.0, excessRate: 2.98 };
+const ORDINARY_BUS = { baseFare: 15.0, baseKm: 5.0, excessRate: 2.49 };
+
+/**
+ * Shared / Regular tricycle: ₱10 base for the first km + ₱2.50 per excess km.
+ *
+ * @param {import('./types.js').TransitLeg} leg
+ * @returns {number}
+ */
+function sharedTricycleAmount(leg) {
+  const baseFare = 10.0;
+  const excessRate = 2.5;
+  let fare = baseFare;
+  if (leg.distance_km > 1.0) {
+    fare += (leg.distance_km - 1.0) * excessRate;
+  }
+  return Math.round(fare * 100) / 100;
+}
+
+/**
+ * Special / Solo tricycle: negotiated flat fare from leg data, or an estimate
+ * of ₱50 base + ₱15/km beyond 2 km. Existing quirk kept intentionally:
+ * flat_fare of 0 is falsy, so the distance estimate kicks in.
+ *
+ * @param {import('./types.js').TransitLeg} leg
+ * @returns {number}
+ */
+function specialTricycleAmount(leg) {
+  return leg.flat_fare || 50.0 + Math.max(0, leg.distance_km - 2) * 15.0;
+}
+
+/**
+ * MoveIt/Angkas range: ₱50 + ₱10/km to ₱80 + ₱15/km, whole pesos.
+ *
+ * @param {number} distanceKm
+ * @returns {{minFare: number, maxFare: number}}
+ */
+function moveItAngkasRange(distanceKm) {
+  return {
+    minFare: Math.round(50 + distanceKm * 10),
+    maxFare: Math.round(80 + distanceKm * 15)
+  };
+}
+
+/**
+ * Train (LRT-1): ₱16.25 boarding + ₱1.47/km. SVC rounds to the nearest ₱1 and
+ * clamps to [19, 52]; SJT rounds to the nearest ₱5 and clamps to [20, 55].
+ * The 20% discount applies after tier rounding/clamping.
+ *
+ * @param {number} distanceKm
+ * @param {'svc'|'sjt'} trainPreference
+ * @param {boolean} isDiscounted
+ * @returns {number}
+ */
+function trainAmount(distanceKm, trainPreference, isDiscounted) {
+  const boardingFee = 16.25;
+  const distanceRate = 1.47;
+  const rawFare = boardingFee + distanceKm * distanceRate;
+  let fare;
+  if (trainPreference === "sjt") {
+    fare = Math.round(rawFare / 5) * 5;
+    if (fare < 20) fare = 20;
+    if (fare > 55) fare = 55;
+  } else {
+    fare = Math.round(rawFare);
+    if (fare < 19) fare = 19;
+    if (fare > 52) fare = 52;
+  }
+  if (isDiscounted) {
+    fare = fare * 0.8;
+  }
+  return Math.round(fare * 100) / 100;
+}
+
+/**
+ * Display wrapper for the simple two-decimal fare shape.
+ *
+ * @param {number} fare
+ * @param {string} [suffix] Appended inside the parentheses, when the mode labels its variant.
+ * @returns {import('./types.js').FareResult}
+ */
+function simpleFareText(fare, suffix = undefined) {
+  return {
+    fare,
+    isRange: false,
+    text: suffix === undefined ? `₱${fare.toFixed(2)}` : `₱${fare.toFixed(2)} (${suffix})`
+  };
+}
+
+/**
+ * Single mode dispatch: numeric amount + display wrapper per mode. Adding a
+ * mode means one entry here; both the cost path and the display path follow.
+ *
+ * @type {Record<string, {
+ *   amount: (leg: import('./types.js').TransitLeg, ctx: ReturnType<typeof fareContext>) => number,
+ *   display: (amount: number, leg: import('./types.js').TransitLeg, ctx: ReturnType<typeof fareContext>) => import('./types.js').FareResult
+ * }>}
+ */
+const FARE_RULES = {
+  jeepney: {
+    // Existing quirk kept intentionally: only "traditional" uses the
+    // traditional rate; every other fare_type (modern, estimate, unknown)
+    // falls through to modern pricing.
+    amount: (leg, ctx) =>
+      excessFare(
+        leg.fare_type === "traditional" ? TRADITIONAL_JEEP : MODERN_JEEP,
+        leg.distance_km,
+        ctx.isDiscounted
+      ),
+    display: (amount) => simpleFareText(amount)
+  },
+  tricycle: {
+    amount: (leg, ctx) =>
+      ctx.tricycleMode === "special" ? specialTricycleAmount(leg) : sharedTricycleAmount(leg),
+    display: (amount, leg, ctx) =>
+      ctx.tricycleMode === "special"
+        ? {
+            fare: amount,
+            isRange: false,
+            text: `₱${amount.toFixed(2)} (Special Solo)`,
+            note: "negotiated flat rate"
+          }
+        : {
+            fare: amount,
+            isRange: false,
+            text: `₱${amount.toFixed(2)} (Shared)`,
+            note: "shared passenger rate"
+          }
+  },
+  bus: {
+    amount: (leg, ctx) =>
+      excessFare(
+        ctx.busPreference === "ordinary" ? ORDINARY_BUS : AIRCON_BUS,
+        leg.distance_km,
+        ctx.isDiscounted
+      ),
+    display: (amount, leg, ctx) =>
+      simpleFareText(amount, ctx.busPreference === "aircon" ? "Aircon" : "Ordinary")
+  },
+  taxi: {
+    amount: (leg) => {
+      const flagdown = 45.0;
+      const ratePerKm = 13.5;
+      return Math.round((flagdown + leg.distance_km * ratePerKm) * 100) / 100;
+    },
+    display: (amount) => ({
+      ...simpleFareText(amount),
+      note: "regulated but variable by traffic"
+    })
+  },
+  train: {
+    amount: (leg, ctx) => trainAmount(leg.distance_km, ctx.trainPreference, ctx.isDiscounted),
+    display: (amount, leg, ctx) =>
+      simpleFareText(amount, ctx.trainPreference === "sjt" ? "Single Ticket" : "SVC/Beep")
+  },
+  moto_taxi: {
+    amount: (leg) => moveItAngkasRange(leg.distance_km).minFare,
+    display: (amount, leg) => {
+      const { minFare, maxFare } = moveItAngkasRange(leg.distance_km);
+      return {
+        minFare,
+        maxFare,
+        fare: minFare, // use minimum for sorting/comparison purposes
+        isRange: true,
+        text: `₱${minFare} - ₱${maxFare}`,
+        note: "rough estimate, not sourced from any official rate"
+      };
+    }
+  }
+};
 
 /**
  * Calculates traditional jeepney fare.
@@ -33,28 +226,7 @@ function traditionalJeepAmount(distanceKm, isDiscounted = false) {
  * @returns {import('./types.js').FareResult}
  */
 export function calcTraditionalJeep(distanceKm, isDiscounted = false) {
-  const fare = traditionalJeepAmount(distanceKm, isDiscounted);
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)}`
-  };
-}
-
-/**
- * @param {number} distanceKm Leg distance in kilometers.
- * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @returns {number}
- */
-function modernJeepAmount(distanceKm, isDiscounted = false) {
-  let fare = 17.0;
-  if (distanceKm > 4.0) {
-    fare += (distanceKm - 4.0) * 2.4;
-  }
-  if (isDiscounted) {
-    fare *= 0.8;
-  }
-  return Math.round(fare * 100) / 100;
+  return simpleFareText(excessFare(TRADITIONAL_JEEP, distanceKm, isDiscounted === true));
 }
 
 /**
@@ -67,28 +239,7 @@ function modernJeepAmount(distanceKm, isDiscounted = false) {
  * @returns {import('./types.js').FareResult}
  */
 export function calcModernJeep(distanceKm, isDiscounted = false) {
-  const fare = modernJeepAmount(distanceKm, isDiscounted);
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)}`
-  };
-}
-
-/**
- * @param {import('./types.js').TransitLeg} leg
- * @param {'shared'|'special'} [tricycleMode]
- * @returns {number}
- */
-function tricycleAmount(leg, tricycleMode = 'shared') {
-  if (tricycleMode === 'special') {
-    return leg.flat_fare || 50.0 + Math.max(0, leg.distance_km - 2) * 15.0;
-  }
-  let fare = 10.0;
-  if (leg.distance_km > 1.0) {
-    fare += (leg.distance_km - 1.0) * 2.5;
-  }
-  return Math.round(fare * 100) / 100;
+  return simpleFareText(excessFare(MODERN_JEEP, distanceKm, isDiscounted === true));
 }
 
 /**
@@ -101,45 +252,9 @@ function tricycleAmount(leg, tricycleMode = 'shared') {
  * @param {'shared'|'special'} [tricycleMode]
  * @returns {import('./types.js').FareResult}
  */
-export function calcTricycle(leg, tricycleMode = 'shared') {
-  const fare = tricycleAmount(leg, tricycleMode);
-  if (tricycleMode === 'special') {
-    return {
-      fare,
-      isRange: false,
-      text: `₱${fare.toFixed(2)} (Special Solo)`,
-      note: 'negotiated flat rate'
-    };
-  }
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)} (Shared)`,
-    note: 'shared passenger rate'
-  };
-}
-
-/**
- * @param {number} distanceKm Leg distance in kilometers.
- * @param {'aircon'|'ordinary'} [busPreference]
- * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @returns {number}
- */
-function busAmount(distanceKm, busPreference = 'aircon', isDiscounted = false) {
-  let baseFare = 18.0;
-  let excessRate = 2.98;
-  if (busPreference === 'ordinary') {
-    baseFare = 15.0;
-    excessRate = 2.49;
-  }
-  let fare = baseFare;
-  if (distanceKm > 5.0) {
-    fare += (distanceKm - 5.0) * excessRate;
-  }
-  if (isDiscounted) {
-    fare *= 0.8;
-  }
-  return Math.round(fare * 100) / 100;
+export function calcTricycle(leg, tricycleMode = "shared") {
+  const ctx = fareContext(false, { tricycleMode });
+  return FARE_RULES.tricycle.display(FARE_RULES.tricycle.amount(leg, ctx), leg, ctx);
 }
 
 /**
@@ -153,21 +268,14 @@ function busAmount(distanceKm, busPreference = 'aircon', isDiscounted = false) {
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
  * @returns {import('./types.js').FareResult}
  */
-export function calcBus(distanceKm, busPreference = 'aircon', isDiscounted = false) {
-  const fare = busAmount(distanceKm, busPreference, isDiscounted);
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)} (${busPreference === 'aircon' ? 'Aircon' : 'Ordinary'})`
-  };
-}
-
-/**
- * @param {number} distanceKm Leg distance in kilometers.
- * @returns {number}
- */
-function taxiAmount(distanceKm) {
-  return Math.round((45.0 + distanceKm * 13.5) * 100) / 100;
+export function calcBus(distanceKm, busPreference = "aircon", isDiscounted = false) {
+  const ctx = fareContext(isDiscounted, { busPreference });
+  const leg = /** @type {import('./types.js').TransitLeg} */ ({
+    distance_km: distanceKm,
+    mode: "bus",
+    fare_type: "aircon"
+  });
+  return FARE_RULES.bus.display(FARE_RULES.bus.amount(leg, ctx), leg, ctx);
 }
 
 /**
@@ -179,37 +287,13 @@ function taxiAmount(distanceKm) {
  * @returns {import('./types.js').FareResult}
  */
 export function calcTaxi(distanceKm) {
-  const fare = taxiAmount(distanceKm);
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)}`,
-    note: 'regulated but variable by traffic'
-  };
-}
-
-/**
- * @param {number} distanceKm Leg distance in kilometers.
- * @param {'svc'|'sjt'} [trainPreference]
- * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @returns {number}
- */
-function trainAmount(distanceKm, trainPreference = 'svc', isDiscounted = false) {
-  const rawFare = 16.25 + distanceKm * 1.47;
-  let fare;
-  if (trainPreference === 'sjt') {
-    fare = Math.round(rawFare / 5) * 5;
-    if (fare < 20) fare = 20;
-    if (fare > 55) fare = 55;
-  } else {
-    fare = Math.round(rawFare);
-    if (fare < 19) fare = 19;
-    if (fare > 52) fare = 52;
-  }
-  if (isDiscounted) {
-    fare *= 0.8;
-  }
-  return Math.round(fare * 100) / 100;
+  const ctx = fareContext(false, {});
+  const leg = /** @type {import('./types.js').TransitLeg} */ ({
+    distance_km: distanceKm,
+    mode: "taxi",
+    fare_type: "taxi"
+  });
+  return FARE_RULES.taxi.display(FARE_RULES.taxi.amount(leg, ctx), leg, ctx);
 }
 
 /**
@@ -224,21 +308,14 @@ function trainAmount(distanceKm, trainPreference = 'svc', isDiscounted = false) 
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
  * @returns {import('./types.js').FareResult}
  */
-export function calcTrain(distanceKm, trainPreference = 'svc', isDiscounted = false) {
-  const fare = trainAmount(distanceKm, trainPreference, isDiscounted);
-  return {
-    fare,
-    isRange: false,
-    text: `₱${fare.toFixed(2)} (${trainPreference === 'sjt' ? 'Single Ticket' : 'SVC/Beep'})`
-  };
-}
-
-/**
- * @param {number} distanceKm Leg distance in kilometers.
- * @returns {number} Minimum of the estimate range (the sorting fare).
- */
-function moveItAngkasAmount(distanceKm) {
-  return Math.round(50 + distanceKm * 10);
+export function calcTrain(distanceKm, trainPreference = "svc", isDiscounted = false) {
+  const ctx = fareContext(isDiscounted, { trainPreference });
+  const leg = /** @type {import('./types.js').TransitLeg} */ ({
+    distance_km: distanceKm,
+    mode: "train",
+    fare_type: "estimate"
+  });
+  return FARE_RULES.train.display(FARE_RULES.train.amount(leg, ctx), leg, ctx);
 }
 
 /**
@@ -251,21 +328,24 @@ function moveItAngkasAmount(distanceKm) {
  * @returns {import('./types.js').FareResult}
  */
 export function calcMoveItAngkas(distanceKm) {
-  const minFare = moveItAngkasAmount(distanceKm);
-  const maxFare = Math.round(80 + distanceKm * 15);
-
-  return {
-    minFare,
-    maxFare,
-    fare: minFare, // use minimum for sorting/comparison purposes
-    isRange: true,
-    text: `₱${minFare} - ₱${maxFare}`,
-    note: 'rough estimate, not sourced from any official rate'
-  };
+  const ctx = fareContext(false, {});
+  const leg = /** @type {import('./types.js').TransitLeg} */ ({
+    distance_km: distanceKm,
+    mode: "moto_taxi",
+    fare_type: "estimate"
+  });
+  return FARE_RULES.moto_taxi.display(
+    FARE_RULES.moto_taxi.amount(leg, ctx),
+    leg,
+    ctx
+  );
 }
 
 /**
  * Main calculator that routes to the specific mode.
+ * Existing quirks kept intentionally: walk legs and any leg with
+ * fare_type === null are free before mode dispatch; unsupported modes are
+ * free too.
  *
  * @param {import('./types.js').TransitLeg} leg
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
@@ -273,44 +353,22 @@ export function calcMoveItAngkas(distanceKm) {
  * @returns {import('./types.js').FareResult}
  */
 export function calculateLegFare(leg, isDiscounted = false, options = {}) {
-  const {
-    tricycleMode = 'shared',
-    busPreference = 'aircon',
-    trainPreference = 'svc'
-  } = options;
-
-  if (leg.mode === 'walk' || leg.fare_type === null) {
-    return { fare: 0, isRange: false, text: 'Free' };
+  if (leg.mode === "walk" || leg.fare_type === null) {
+    return { fare: 0, isRange: false, text: "Free" };
   }
-
-  switch (leg.mode) {
-    case 'jeepney':
-      if (leg.fare_type === 'traditional') {
-        return calcTraditionalJeep(leg.distance_km, isDiscounted);
-      } else {
-        return calcModernJeep(leg.distance_km, isDiscounted);
-      }
-    case 'tricycle':
-      return calcTricycle(leg, tricycleMode);
-    case 'bus':
-      return calcBus(leg.distance_km, busPreference, isDiscounted);
-    case 'taxi':
-      return calcTaxi(leg.distance_km);
-    case 'train':
-      return calcTrain(leg.distance_km, trainPreference, isDiscounted);
-    case 'moto_taxi':
-      return calcMoveItAngkas(leg.distance_km);
-    default:
-      return { fare: 0, isRange: false, text: 'Free' };
+  const rule = FARE_RULES[leg.mode];
+  if (rule === undefined) {
+    return { fare: 0, isRange: false, text: "Free" };
   }
+  const ctx = fareContext(isDiscounted, options);
+  return rule.display(rule.amount(leg, ctx), leg, ctx);
 }
 
 /**
- * Numeric-only counterpart of calculateLegFare: the canonical fare (minimum
- * for ranged fares) with no display text or result-object allocation.
- * Bit-identical to calculateLegFare(leg, ...).fare by construction (same
- * amount helpers). Frozen quirks preserved: walk / fare_type null = free,
- * unknown jeepney fare_type = modern, tricycle flat_fare 0 = estimate.
+ * Numeric-only counterpart of calculateLegFare for the cost path: the
+ * canonical fare (minimum for ranged fares), no display text or result-object
+ * allocation. Same FARE_RULES dispatch and guard as calculateLegFare, so the
+ * two cannot drift; existing quirks preserved (see calculateLegFare).
  *
  * @param {import('./types.js').TransitLeg} leg
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
@@ -318,32 +376,12 @@ export function calculateLegFare(leg, isDiscounted = false, options = {}) {
  * @returns {number}
  */
 export function calcLegFareAmount(leg, isDiscounted = false, options = {}) {
-  const {
-    tricycleMode = 'shared',
-    busPreference = 'aircon',
-    trainPreference = 'svc'
-  } = options;
-
-  if (leg.mode === 'walk' || leg.fare_type === null) {
+  if (leg.mode === "walk" || leg.fare_type === null) {
     return 0;
   }
-
-  switch (leg.mode) {
-    case 'jeepney':
-      return leg.fare_type === 'traditional'
-        ? traditionalJeepAmount(leg.distance_km, isDiscounted)
-        : modernJeepAmount(leg.distance_km, isDiscounted);
-    case 'tricycle':
-      return tricycleAmount(leg, tricycleMode);
-    case 'bus':
-      return busAmount(leg.distance_km, busPreference, isDiscounted);
-    case 'taxi':
-      return taxiAmount(leg.distance_km);
-    case 'train':
-      return trainAmount(leg.distance_km, trainPreference, isDiscounted);
-    case 'moto_taxi':
-      return moveItAngkasAmount(leg.distance_km);
-    default:
-      return 0;
+  const rule = FARE_RULES[leg.mode];
+  if (rule === undefined) {
+    return 0;
   }
+  return rule.amount(leg, fareContext(isDiscounted, options));
 }

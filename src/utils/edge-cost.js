@@ -118,15 +118,17 @@ export function resolveConstraints(options = {}) {
 }
 
 /**
- * Collision-safe fingerprint of exactly the inputs that can change a leg's
- * fare amount: the resolved profile (identity + weights + excludedModes
- * when a profile object is supplied; the profileId string otherwise — no
- * resolution, so calling this never throws), the discount flag (normalized
- * with the same `=== true` semantics the amount path uses), and the three
- * mode preferences (normalized to their defaults with `??`, matching the
- * amount path). Fare-irrelevant options (algorithm, ceilings, maxRoutes)
- * are deliberately excluded. JSON encoding of the field tuple keeps field
- * boundaries unambiguous for arbitrary string values.
+ * Collision-safe fingerprint of the fare-affecting inputs: the discount flag
+ * (normalized `=== true`, same as the amount path), the three mode
+ * preferences (normalized to their defaults with `??`, same as the amount
+ * path), and the resolved-profile identity/weights/excludedModes when a
+ * profile object is supplied (or the profileId string otherwise — never
+ * resolved here, so this cannot throw or reorder validation). The fare
+ * amount itself does not read the profile today; recording it keeps one
+ * entry per profile instead of one shared entry, a deliberate forward-compat
+ * width with bounded cost (see the cache note). Fare-irrelevant options
+ * (algorithm, ceilings, maxRoutes) are excluded. JSON encoding of the field
+ * tuple keeps boundaries unambiguous for arbitrary string values.
  *
  * @param {import('./types.js').RoutingOptions} [options]
  * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile, when the caller has one.
@@ -159,44 +161,59 @@ export function fareOptionsFingerprint(options = {}, profile = undefined) {
  * the leg OBJECT (WeakMap), never by leg id: synthetic legs reusing an id
  * with different fare-relevant fields price independently. Dataset legs are
  * expanded once per session and never mutated, so cached amounts stay
- * valid; entries die with their leg object, and the inner map is bounded
- * by the distinct fingerprints seen for that leg (≤ 8 profiles × 2 discount
- * × 2×2×2 mode prefs), so growth cannot outlive the dataset.
+ * valid; entries die with their leg object, and each leg's inner map only
+ * grows by fingerprints actually used on it (bounded by the profiles and
+ * preference combinations a session can select), so growth cannot outlive
+ * the dataset.
  */
 const legFareCache = new WeakMap();
 
 /**
+ * Resolves one edge's fare through the shared cache for a fixed options +
+ * profile. Build the pricer once per search: the fingerprint and the
+ * normalized fare options are computed once, and the per-edge work is a
+ * WeakMap lookup. The fingerprint cannot be mismatched with the options
+ * because the caller no longer supplies it.
+ *
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile, when the caller has one.
+ * @returns {(edge: import('./types.js').RoutingEdge) => number} Non-negative canonical fare.
+ */
+export function makeFarePricer(options = {}, profile = undefined) {
+  const fingerprint = fareOptionsFingerprint(options, profile);
+  const legOptions = {
+    tricycleMode: options.tricycleMode ?? 'shared',
+    busPreference: options.busPreference ?? 'aircon',
+    trainPreference: options.trainPreference ?? 'svc'
+  };
+  const isDiscounted = options.isDiscounted === true;
+  return (edge) => {
+    let byFingerprint = legFareCache.get(edge.leg);
+    if (byFingerprint === undefined) {
+      byFingerprint = new Map();
+      legFareCache.set(edge.leg, byFingerprint);
+    }
+    let fare = byFingerprint.get(fingerprint);
+    if (fare === undefined) {
+      fare = Math.max(0, calcLegFareAmount(edge.leg, isDiscounted, legOptions));
+      byFingerprint.set(fingerprint, fare);
+    }
+    return fare;
+  };
+}
+
+/**
  * Post-discount fare consumed by one directed edge (constraint resource).
- * Cached per leg object + options fingerprint; callers inside a search pass
- * the search's precomputed fingerprint (and resolved profile) so per-edge
- * work is a WeakMap hit.
+ * Convenience wrapper for one-off callers; search loops build
+ * makeFarePricer once instead.
  *
  * @param {import('./types.js').RoutingEdge} edge
  * @param {import('./types.js').RoutingOptions} [options]
  * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile, when the caller has one.
- * @param {string} [fingerprint] Precomputed fareOptionsFingerprint(options, profile).
  * @returns {number} Non-negative canonical fare.
  */
-export function calculateLegFareAmount(edge, options = {}, profile = undefined, fingerprint = undefined) {
-  const key = fingerprint ?? fareOptionsFingerprint(options, profile);
-  let byFingerprint = legFareCache.get(edge.leg);
-  if (byFingerprint === undefined) {
-    byFingerprint = new Map();
-    legFareCache.set(edge.leg, byFingerprint);
-  }
-  let fare = byFingerprint.get(key);
-  if (fare === undefined) {
-    fare = Math.max(
-      0,
-      calcLegFareAmount(edge.leg, options.isDiscounted === true, {
-        tricycleMode: options.tricycleMode ?? 'shared',
-        busPreference: options.busPreference ?? 'aircon',
-        trainPreference: options.trainPreference ?? 'svc'
-      })
-    );
-    byFingerprint.set(key, fare);
-  }
-  return fare;
+export function calculateLegFareAmount(edge, options = {}, profile = undefined) {
+  return makeFarePricer(options, profile)(edge);
 }
 
 /**
@@ -264,6 +281,7 @@ export function getEdgeTransition(edge, previousServiceKey = null, transferPenal
  */
 export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null, resolvedProfile = undefined) {
   const profile = resolvedProfile ?? resolveProfile(options.profileId);
+  const fareAmountFor = makeFarePricer(options, profile);
   let totalCost = 0;
   let lastServiceKey = initialServiceKey;
 
@@ -273,7 +291,8 @@ export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null,
       lastServiceKey,
       profile.weights.transferPenalty
     );
-    totalCost += calculateEdgeCost(edge, options, profile) + transition.transitionCost;
+    totalCost +=
+      calculateEdgeCost(edge, options, profile, fareAmountFor(edge)) + transition.transitionCost;
     lastServiceKey = transition.nextServiceKey;
   }
 
@@ -290,11 +309,11 @@ export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null,
  * @returns {{totalFare: number, totalWalk: number}}
  */
 export function accumulateEdgeResources(edges, options = {}, profile = undefined) {
-  const fingerprint = fareOptionsFingerprint(options, profile);
+  const fareAmountFor = makeFarePricer(options, profile);
   let totalFare = 0;
   let totalWalk = 0;
   for (const edge of edges) {
-    totalFare += calculateLegFareAmount(edge, options, profile, fingerprint);
+    totalFare += fareAmountFor(edge);
     totalWalk += calculateLegWalkDistance(edge);
   }
   return { totalFare, totalWalk };
