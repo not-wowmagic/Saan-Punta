@@ -15,7 +15,7 @@
  * Named profiles (see ./profiles.js) layer time/walk terms on top. This module
  * also owns the path-level service transition policy used by Dijkstra.
  */
-import { calcLegFareAmount, calculateLegFare } from './fares';
+import { calcLegFareAmount } from './fares';
 import { MODE_SPEED_KMH, resolveProfile } from './profiles';
 
 /**
@@ -115,23 +115,6 @@ export function resolveConstraints(options = {}) {
     maxFare: resolve(options.maxFare, 'maxFare'),
     maxWalkDistanceKm: resolve(options.maxWalkDistanceKm, 'maxWalkDistanceKm')
   };
-}
-
-/**
- * Fare-details lookup shared by cost composition and constraint accounting, so
- * the constrained amount is exactly the post-discount canonical fare used for
- * ranking (minimum for ranged fares).
- *
- * @param {import('./types.js').RoutingEdge} edge
- * @param {import('./types.js').RoutingOptions} [options]
- * @returns {import('./types.js').FareResult}
- */
-export function calculateEdgeFareDetails(edge, options = {}) {
-  return calculateLegFare(edge.leg, options.isDiscounted === true, {
-    tricycleMode: options.tricycleMode ?? 'shared',
-    busPreference: options.busPreference ?? 'aircon',
-    trainPreference: options.trainPreference ?? 'svc'
-  });
 }
 
 /**
