@@ -92,6 +92,11 @@ Make sure you have [Node.js](https://nodejs.org/) installed.
    npm run dev
    ```
 4. Open the displayed local server link in your browser.
+5. (Optional, recommended) Enable the pre-push gate so a red
+   `npm run check` blocks the push:
+   ```bash
+   git config core.hooksPath .githooks
+   ```
 
 ---
 
