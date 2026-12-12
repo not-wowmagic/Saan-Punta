@@ -274,7 +274,7 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   `twitter:` / `ld+json`) = 0, and the live production HTML head
   (fetched 2026-12-13, asset hashes matching this tree) likewise has
   none. The slice title assumes such tags exist; they do not, so the
-  frozen-function equivalent is the noscript block verbatim as
+  frozen-function equivalent is the noscript block text-identical as
   committed source with the head unchanged. Inventing OG/JSON-LD
   would add new tags/copy (no `og:image` asset exists in `public/`)
   and break the "no material diff" invariant — deliberately not
@@ -295,9 +295,10 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   RouteMap stylesheet links exist only in the prerendered snapshot
   (inserted by the browser/React at runtime, then serialized; a plain
   build's browser inserts them on load — no crawl semantics);
-  (3) the inert noscript marker attribute is renamed
-  `data-prerender-fallback` → `data-static-fallback` (its only
-  consumer was prerender's double-inject guard, deleted in slice 3);
+  (3) the inert noscript marker attribute (`data-prerender-fallback`,
+  whose only consumer was prerender's double-inject guard, deleted in
+  slice 3) is not carried over — dropped entirely in the review wave
+  below (initially renamed, then removed as vestigial);
   (4) HTML-serializer whitespace/entity forms. No other diff.
 - **Bundle before** (same capture run, `check-bundle-size.mjs`
   method): JS 140,836B (index 93,434B + RouteMap 47,402B), CSS
@@ -364,3 +365,22 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   pairs 100.0s diff-empty, build 2.5s, bundle 0.8s, e2e 15/15
   40.6s). Bundle after = before exactly: JS 140,836B, CSS 10,742B
   (identical chunk hashes; devDeps-only change as expected).
+- **Review wave.** Standards axis: no hard violations; two
+  Speculative-Generality smells accepted and fixed — the dead
+  `replaceChildren()` guard in `src/main.jsx` deleted (its only
+  purpose was clearing prerendered snapshots; plain-build `#root`
+  always ships empty) and the vestigial noscript marker attribute
+  dropped (plain `<noscript>`). Spec axis: slice-1 reading judged
+  faithful (zero OG in, zero out); "verbatim" wording softened to
+  text-identical above (attribute/indentation differ, text does
+  not). Sol-loop R1: APPROVE, no findings (full-diff verified,
+  lockfile parse 82 packages removed / 0 added, grep-zero, dist
+  noscript intact after plain build). Re-gate after fixes:
+  `check:full` PASS 8/8 direct, 265.7s wall (validate 1.8s, lint
+  1.4s same 5 pre-existing warnings, typecheck 2.0s, unit 291 tests
+  51.3s, parity 95,480 pairs 156.6s diff-empty, build 4.5s, bundle
+  1.7s, e2e 15/15 44.6s). Final bundle: JS 140,819B (index 93,418B +
+  RouteMap 47,401B), CSS 10,742B — delta vs PR-02 final: JS −17B,
+  CSS 0B. Final plain `dist/index.html` 1,795B; diff-check vs the
+  prerendered capture still: meta/title identical, noscript text
+  identical, og/twitter/ld+json 0=0.
