@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:parity": "vitest run src/utils/__tests__/dijkstra.test.js -t parity",
+    "test:parity": "vitest run --config vitest.parity.config.js",
     "test:watch": "vitest",
     "bench:routing": "vitest bench --run",
     "test:e2e": "playwright test",

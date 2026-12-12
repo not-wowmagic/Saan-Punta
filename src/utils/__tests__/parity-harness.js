@@ -223,13 +223,12 @@ export function runParitySuite(entries) {
       it(
         `${config.id}: all ${expectedKeys.length} pairs match golden`,
         () => {
-          // Coverage first: no silent skips - fixture must hold every pair.
-          expect(Object.keys(fixture).sort(), `${config.id} fixture coverage`).toEqual(expectedKeys);
-
           const startedAt = performance.now();
           const live = generateFixture(legs, nodes, config.options);
           const elapsedMs = Math.round(performance.now() - startedAt);
           console.log(`parity ${config.id}: ${expectedKeys.length} pairs in ${elapsedMs}ms`);
+          // The live generation itself must cover every pair.
+          expect(Object.keys(live).sort(), `${config.id} live coverage`).toEqual(expectedKeys);
 
           if (updateMode) {
             const target = new URL(`./fixtures/parity/${config.file}`, import.meta.url);
@@ -237,6 +236,9 @@ export function runParitySuite(entries) {
             console.log(`parity ${config.id}: fixture regenerated (${config.file})`);
             return;
           }
+
+          // Coverage: no silent skips - fixture must hold every pair.
+          expect(Object.keys(fixture).sort(), `${config.id} fixture coverage`).toEqual(expectedKeys);
 
           const diff = diffFixture(fixture, live);
           expect(diff.missing, `${config.id} missing pairs`).toEqual([]);
