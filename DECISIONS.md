@@ -222,7 +222,7 @@ not taken from Wave-0 alone.
   | --- | --- |
   | `react` | `src/main.jsx`, App/components, tests |
   | `react-dom` | `src/main.jsx` (`createRoot`) |
-  | `leaflet` | `RouteMap.jsx` + `e2e/journey.spec.js` (window.L poll) |
+  | `leaflet` | `RouteMap.jsx` import + `e2e/journey.spec.js` polls DOM `.leaflet-marker-icon` |
   | `react-leaflet` | `RouteMap.jsx` only (single-file live until PR-08 rung 2) |
   | `lucide-react` | App, DisclaimerModal, RouteList, RouteMap, RouteSearch, SearchableDropdown, constants |
   | `zod` | `scripts/validate-data.mjs` (tooling-live) |
@@ -253,3 +253,6 @@ not taken from Wave-0 alone.
   untouched, no test weakened/deleted/changed, no layout/function
   change (dead code + logger only), lint still exactly the 5
   pre-existing `react(set-state-in-effect)` warnings (PR-08), npm only.
+  Parity: `npm run test:parity` PASS inside `check:full` (95,480 pairs,
+  diff-empty — the harness asserts fixture-vs-live signatures, and this
+  diff touches no engine/fixture/route file).
