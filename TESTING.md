@@ -77,6 +77,24 @@ multiple simple paths, parallel legs, bidirectional and one-way traversal,
 depth caps, fare aggregation (including ranged moto-taxi fares), and route
 sorting (fare ascending, then leg count).
 
+### All-pairs parity harness (`test:parity`)
+
+`src/utils/__tests__/parity-harness.js` freezes `getCheapestRoute` for
+**every ordered pair** of the 56 dataset nodes (56 × 55 = 3,080 pairs,
+same-node excluded) across 31 configs: the default (omitted options),
+every routing profile × discount on/off (14), and every fare-preference
+combination (tricycleMode × busPreference × trainPreference × discount,
+16). Each golden signature is `[legIds, minFare, maxFare, minutes,
+transfers]` with `^` marking a reversed leg; fixtures live in
+`src/utils/__tests__/fixtures/parity/` and the harness asserts every
+fixture holds all 3,080 pair keys (no silent skips). Run it with
+`npm run test:parity` (separate Vitest config, excluded from `npm test`
+because the transfer-aware profiles take ~2 minutes locally; see
+BASELINE.md). After any engine PR the diff must be empty: never change
+engine/fare/dataset code to make a fixture pass. Regenerate goldens only
+for intentional, reviewed behavior changes with
+`UPDATE_PARITY=1 npx vitest run --config vitest.parity.config.js <parity-test-file>`.
+
 ## Routing engine
 
 Production routing no longer enumerates every path:

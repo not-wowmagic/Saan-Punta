@@ -52,6 +52,18 @@ uploads its JSON and flags any median >20% slower than this baseline
 | 40x40 grid: astar single best route (no coordinates, h=0) | 10.018 | 44 |
 | 40x40 grid: astar (recommended, no coordinates, h=0) | 15.789 | 30 |
 
+## Parity harness runtime (local, Windows)
+
+All-pairs golden harness: 31 configs × 3,080 ordered pairs = 95,480
+signatures, zero unreachable pairs in every config at baseline.
+
+| Suite | Configs | Test time |
+| --- | ---: | ---: |
+| default | 1 | ~0.7s |
+| profiles × discount | 14 | ~116s (transfer-aware search dominates) |
+| fare preferences × discount | 16 | ~13s |
+| **Total `test:parity`** | **31** | **~130s** |
+
 ## Gate status at baseline
 
 | Gate | Status |
