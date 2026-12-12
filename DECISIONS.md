@@ -312,3 +312,9 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   `README.md`, and the other `scripts/*` files have zero refs. The
   Vercel preview deployment on this plain build (checked at babysit)
   is the real-world proof of this slice.
+- **Slice 3 — `scripts/prerender.mjs` deleted** (221 lines;
+  puppeteer-core + `@sparticuz/chromium` linux path + local
+  Chrome/Edge candidates). Its only unique content (the noscript
+  block) lives in `index.html` since slice 1; the static-server,
+  stable-`<h1>` wait, and verify-reload machinery were snapshot
+  mechanics with no static counterpart needed.
