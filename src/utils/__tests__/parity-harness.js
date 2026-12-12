@@ -12,9 +12,13 @@
  *
  * Fixture format (src/utils/__tests__/fixtures/parity/<config>.json):
  * one JSON object, keys "from>to" sorted, values a stable signature
- *   [legIds, minTotalFare, maxTotalFare, totalEtaMinutes, transferCount]
+ *   [legIds, minTotalFare, maxTotalFare, fareText, totalDistance,
+ *    totalEtaMinutes, totalWalkDistance, transferCount]
  * where legIds is the ordered leg-id sequence joined by ","; a leg id
  * suffixed "^" was traversed in reverse. Unreachable pairs are null.
+ * This freezes route identity plus every priced/displayed total the UI
+ * derives from the winning path (fare formatting, distance, ETA, walk)
+ * without snapshotting per-leg prose. (Review nit S3, round 1.)
  *
  * Regenerate goldens after an intentional, reviewed behavior change:
  *   UPDATE_PARITY=1 npx vitest run --config vitest.parity.config.js \
@@ -134,7 +138,16 @@ export function signatureFor(legList, from, to, options) {
   const legIds = result.legs
     .map((step) => (step.isReversed ? `${step.leg.id}^` : step.leg.id))
     .join(',');
-  return [legIds, result.minTotalFare, result.maxTotalFare, result.totalEtaMinutes, result.transferCount];
+  return [
+    legIds,
+    result.minTotalFare,
+    result.maxTotalFare,
+    result.fareText,
+    result.totalDistance,
+    result.totalEtaMinutes,
+    result.totalWalkDistance,
+    result.transferCount
+  ];
 }
 
 /**

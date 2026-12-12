@@ -84,8 +84,9 @@ sorting (fare ascending, then leg count).
 same-node excluded) across 31 configs: the default (omitted options),
 every routing profile × discount on/off (14), and every fare-preference
 combination (tricycleMode × busPreference × trainPreference × discount,
-16). Each golden signature is `[legIds, minFare, maxFare, minutes,
-transfers]` with `^` marking a reversed leg; fixtures live in
+16). Each golden signature is `[legIds, minFare, maxFare, fareText,
+distance, minutes, walkDistance, transfers]` with `^` marking a
+reversed leg; fixtures live in
 `src/utils/__tests__/fixtures/parity/` and the harness asserts every
 fixture holds all 3,080 pair keys (no silent skips). Run it with
 `npm run test:parity` (separate Vitest config, excluded from `npm test`

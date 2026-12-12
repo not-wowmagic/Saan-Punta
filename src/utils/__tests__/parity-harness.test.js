@@ -49,9 +49,9 @@ describe('parity harness signature + coverage on a synthetic graph', () => {
   const legs = [mkLeg('ab', 'A', 'B'), mkLeg('bc', 'B', 'C')];
   const nodes = [{ id: 'A' }, { id: 'B' }, { id: 'C' }];
 
-  it('records leg sequence, fare, minutes and transfers', () => {
+  it('records leg sequence, fares, fare text, distance, minutes, walk and transfers', () => {
     // A->C: two traditional jeep legs at 4km = 14 + 14, one transfer.
-    expect(signatureFor(legs, 'A', 'C', {})).toEqual(['ab,bc', 28, 28, 32, 1]);
+    expect(signatureFor(legs, 'A', 'C', {})).toEqual(['ab,bc', 28, 28, '₱28.00', 8, 32, 0, 1]);
     expect(signatureFor(legs, 'C', 'A', {})?.[0]).toBe('bc^,ab^');
   });
 

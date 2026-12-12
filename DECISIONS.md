@@ -135,8 +135,8 @@ from the Wave-0 audit as recorded here so later PRs do not re-audit.
   and the CI `quality` job run both steps back-to-back, and the
   representative legacy-parity tests remain inside `npm test`. No test
   was weakened, skipped, or deleted; PR-01 only adds tests/fixtures.
-- **Golden signature.** `[legIds, minFare, maxFare, totalEtaMinutes,
-  transferCount]`; a reversed leg id gets a `^` suffix so direction
+- **Golden signature.** `[legIds, minFare, maxFare, fareText, distance,
+  totalEtaMinutes, totalWalkDistance, transferCount]`; a reversed leg id gets a `^` suffix so direction
   flips cannot hide inside an identical id sequence. Coverage is
   asserted per config (fixture keys == all 3,080 ordered pair keys and
   live-generation keys == same), so a missing pair fails loudly.
