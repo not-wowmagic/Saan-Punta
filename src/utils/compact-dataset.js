@@ -18,13 +18,20 @@
  *   - route_name / fare_type: absent -> `false` (valid values are
  *     string|null, and an explicit null keeps its "free/unset" meaning)
  *   - notes / flat_fare / bidirectional: absent -> `null` (valid values
- *     are string / number / false respectively, so e.g. `flat_fare: 0`
- *     and `bidirectional: false` stay distinct from absent)
+ *     are string / number / boolean respectively, so e.g. `flat_fare: 0`
+ *     and `bidirectional: false` stay distinct from absent; the dataset
+ *     validator only ever emits `bidirectional: false`, but the codec
+ *     preserves `true` if present)
  * Trailing absent slots among the last three leg fields are trimmed;
  * the decoder treats a missing index as absent. `_comment` is dropped
  * from the shipped asset (source-only documentation) and is not
- * reconstructed by the decoder.
+ * reconstructed by the decoder. The decoder validates every slot's
+ * type/domain and throws TypeError on a corrupt/stale payload instead
+ * of routing on bad data.
  */
+
+/** Built asset path relative to the app base (dist/assets/dataset.json, fetched as `${BASE_URL}assets/dataset.json`). */
+export const DATASET_ASSET_PATH = 'assets/dataset.json';
 
 /**
  * @param {{nodes: import('./types.js').TransitNode[], legs: import('./types.js').TransitLeg[]}} source
@@ -79,25 +86,37 @@ export function expandDataset(compact) {
         throw new TypeError('expandDataset: malformed node tuple');
       }
       const [id, name, lat, lng] = tuple;
-      return {
-        id: /** @type {string} */ (id),
-        name: /** @type {string} */ (name),
-        lat: /** @type {number} */ (lat),
-        lng: /** @type {number} */ (lng)
-      };
+      if (typeof id !== 'string' || typeof name !== 'string' || typeof lat !== 'number' || typeof lng !== 'number') {
+        throw new TypeError('expandDataset: malformed node tuple field types');
+      }
+      return { id, name, lat, lng };
     }),
     legs: legs.map((tuple) => {
-      if (!Array.isArray(tuple) || tuple.length < 7) {
+      if (!Array.isArray(tuple) || tuple.length < 7 || tuple.length > 10) {
         throw new TypeError('expandDataset: malformed leg tuple');
       }
       const [id, from, to, mode, routeName, distanceKm, fareType, notes, flatFare, bidirectional] = tuple;
+      if (
+        typeof id !== 'string' ||
+        typeof from !== 'string' ||
+        typeof to !== 'string' ||
+        typeof mode !== 'string' ||
+        !(routeName === null || routeName === false || typeof routeName === 'string') ||
+        typeof distanceKm !== 'number' ||
+        !(fareType === null || fareType === false || typeof fareType === 'string') ||
+        (notes !== undefined && notes !== null && typeof notes !== 'string') ||
+        (flatFare !== undefined && flatFare !== null && typeof flatFare !== 'number') ||
+        (bidirectional !== undefined && bidirectional !== null && typeof bidirectional !== 'boolean')
+      ) {
+        throw new TypeError('expandDataset: malformed leg tuple field types');
+      }
       /** @type {import('./types.js').TransitLeg} */
       const leg = {
-        id: /** @type {string} */ (id),
-        from: /** @type {string} */ (from),
-        to: /** @type {string} */ (to),
+        id,
+        from,
+        to,
         mode: /** @type {import('./types.js').TransportMode} */ (mode),
-        distance_km: /** @type {number} */ (distanceKm)
+        distance_km: distanceKm
       };
       if (routeName !== false) {
         leg.route_name = /** @type {string | null} */ (routeName);
@@ -111,8 +130,8 @@ export function expandDataset(compact) {
       if (typeof flatFare === 'number') {
         leg.flat_fare = flatFare;
       }
-      if (bidirectional === false) {
-        leg.bidirectional = false;
+      if (typeof bidirectional === 'boolean') {
+        leg.bidirectional = bidirectional;
       }
       return leg;
     })

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'rea
 import { Route, AlertTriangle } from 'lucide-react';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
-import { expandDataset } from './utils/compact-dataset';
+import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAMS } from './utils/route-url';
 import { ROUTING_PROFILES } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
@@ -13,7 +13,7 @@ import RouteList from './components/RouteList';
 const RouteMap = lazy(() => import('./components/RouteMap'));
 
 /** @type {string} */
-const DATASET_URL = `${import.meta.env.BASE_URL}assets/dataset.json`;
+const DATASET_URL = `${import.meta.env.BASE_URL}${DATASET_ASSET_PATH}`;
 
 // Stable empty fallbacks while the dataset loads, so memo deps on
 // nodes/legs do not change identity every render.
@@ -23,7 +23,7 @@ const EMPTY_NODES = [];
 const EMPTY_LEGS = [];
 
 /**
- * @param {{startNode: string, destinationNode: string, isDiscounted: boolean, tricycleMode: string, busPreference: string, trainPreference: string, profileId: string}} prefs
+ * @param {import('./utils/persistence.js').PersistedPreferences} prefs
  * @returns {string}
  */
 const prefsKey = (prefs) =>

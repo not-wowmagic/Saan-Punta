@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { compactDataset } from './src/utils/compact-dataset.js';
+import { compactDataset, DATASET_ASSET_PATH } from './src/utils/compact-dataset.js';
 
 // https://vite.dev/config/
 
@@ -12,7 +12,7 @@ import { compactDataset } from './src/utils/compact-dataset.js';
 // layout. ponytail: no preview middleware on purpose — vite preview
 // serves dist/, so e2e against preview genuinely proves the emitted
 // asset (a preview handler here could mask a broken emit).
-const DATASET_ASSET = 'assets/dataset.json';
+const DATASET_ASSET = DATASET_ASSET_PATH;
 
 /**
  * @param {string} root Project root.
@@ -25,20 +25,22 @@ function compactDatasetJson(root) {
 
 function compactDatasetPlugin() {
   let root = process.cwd();
+  let base = '/';
   return {
     name: 'compact-dataset',
     /**
-     * @param {{root: string}} config Resolved Vite config.
+     * @param {{root: string, base: string}} config Resolved Vite config.
      */
     configResolved(config) {
       root = config.root;
+      base = config.base;
     },
     /**
      * @param {{middlewares: {use: (handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: (err?: unknown) => void) => void) => void}}} server Vite dev server.
      */
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if ((req.url ?? '').split('?')[0] !== `/${DATASET_ASSET}`) {
+        if ((req.url ?? '').split('?')[0] !== `${base}${DATASET_ASSET}`) {
           next();
           return;
         }

@@ -27,10 +27,10 @@ const compactText = JSON.stringify(compactDataset(source));
 /**
  * @param {string} label
  * @param {() => unknown} fn
- * @param {number} samples
  * @returns {number} Median milliseconds.
  */
-function benchMedian(label, fn, samples = 200) {
+function benchMedian(label, fn) {
+  const samples = 200;
   for (let i = 0; i < 20; i += 1) fn(); // warmup
   const times = [];
   for (let i = 0; i < samples; i += 1) {
@@ -50,5 +50,5 @@ console.log(`  source minified    raw ${Buffer.byteLength(minified)} B  gzip ${g
 console.log(`  compact asset      raw ${Buffer.byteLength(compactText)} B  gzip ${gzipSync(compactText).length} B  (PR-04 dist/assets/dataset.json)`);
 
 const baseline = benchMedian('baseline: parse minified source (static import)', () => JSON.parse(minified));
-const next = benchMedian('PR-04: parse compact asset + expandDataset', () => expandDataset(JSON.parse(compactText)));
-console.log(`  delta median ${next.toFixed(3)} ms vs ${baseline.toFixed(3)} ms (${(((next - baseline) / baseline) * 100).toFixed(1)}%) — informational only, sub-millisecond either way.`);
+const pr04 = benchMedian('PR-04: parse compact asset + expandDataset', () => expandDataset(JSON.parse(compactText)));
+console.log(`  delta median ${pr04.toFixed(3)} ms vs ${baseline.toFixed(3)} ms (${(((pr04 - baseline) / baseline) * 100).toFixed(1)}%) — informational only, sub-millisecond either way.`);

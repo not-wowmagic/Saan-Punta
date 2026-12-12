@@ -111,8 +111,8 @@ function main() {
   );
 
   let failed = false;
-  if (jsonFiles.length === 0) {
-    console.error('\n✗ FAIL: No .json dataset asset in dist/assets. The compact-dataset Vite plugin must emit assets/dataset.json — run "npm run build".');
+  if (!jsonFiles.some((f) => f.name === 'dataset.json' && f.raw > 0)) {
+    console.error('\n✗ FAIL: No non-empty dataset.json asset in dist/assets. The compact-dataset Vite plugin must emit assets/dataset.json — run "npm run build".');
     failed = true;
   }
   if (cssTotal >= CSS_BUDGET_BYTES) {

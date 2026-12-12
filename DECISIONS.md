@@ -408,9 +408,12 @@ queues behind other sessions; wall times reported in the PR body).
   raw 106,468B / gzip 10,270B (report-only). Matches the PR-03 final
   numbers exactly. The dataset's share of the index chunk, measured the
   same way: minified JSON (`JSON.stringify` of the parsed source, i.e.
-  what Vite embeds in `index-*.js`) = 73,642B raw / 9,385B gzip
-  (73,510B / 9,302B without `_comment`; the comment contributes 132B
-  minified). That embedded minified JSON is the chunk share this PR
+  what Vite embeds in `index-*.js`) = 73,642 raw / 9,385B gzip
+  (73,642 counts UTF-16 code units; as UTF-8 bytes the minified
+  source is 73,677B — the figure the slice-7 bench script reports;
+  gzip is over the UTF-8 bytes either way, and without `_comment`
+  the minified text is 73,510 chars / 9,302B gzip). That embedded
+  minified JSON is the chunk share this PR
   removes from JS; the Wave-0 pre-PR-02 figure was 73,677B minified.
   Expected after: index JS drops by roughly that gzip amount once the
   dataset ships as a separately fetched `.json` asset instead.
@@ -490,19 +493,45 @@ queues behind other sessions; wall times reported in the PR body).
   truth, validate-on-source, build-time compact transform, runtime
   fetch+expand, asset location).
 - **Slice 9 — sizes before/after** (check-bundle-size method, final
-  build): JS total 140,819B → 131,728B gzip (−9,091B; index 93,418B →
-  84,326B, RouteMap 47,401B → 47,402B), CSS 10,742B → 10,742B (PASS,
+  build, after review-wave fixes): JS total 140,819B → 131,836B gzip
+  (−8,983B; index 93,418B → 84,434B, RouteMap 47,401B → 47,402B),
+  CSS 10,742B → 10,742B (PASS,
   unchanged; `index.css` untouched), dataset as emitted asset
   46,817B raw / 8,492B gzip (was: embedded minified 73,677B bytes /
   9,385B gzip inside the index JS; source file 106,468B / 10,270B
   report-only both before and after). Transfer honesty: the bytes are
   still shipped — now as a separately fetched `.json` (JS + dataset
-  gzip 140,220B vs 140,819B JS-only before, i.e. roughly neutral
+  gzip 140,328B vs 140,819B JS-only before, i.e. roughly neutral
   overall, slightly better thanks to tuple key removal). The win
   claimed is the JS-budget reduction above; JS total is still over
   the 100KB budget (REPORT mode per the PR-01 lead decision; PR-08
   re-evaluates, PR-15 flips or waives). Nothing is hidden: the gate
-  prints the dataset asset alongside JS/CSS on every run.
+  prints the dataset asset alongside JS/CSS on every run. Raw JS
+  (same runs, for completeness): index 334,879B → 270,635B, RouteMap
+  161,212B → 161,212B, total 496,091B → 431,847B.
+- **Review wave (sol-loop R1 + code-review Standards/Spec).**
+  Standards: 0 hard violations. Sol-loop R1 CHANGES with 2 shoulds +
+  1 nit, Spec axis 3 latent items — all fixed in one follow-up commit:
+  (1) bundle gate now requires a non-empty asset actually named
+  `dataset.json` (any-`.json` check could pass a renamed/empty emit
+  while the app fetch 404s); (2) `expandDataset` validates every
+  slot's type/domain (node 4 slots, leg 7–10 slots; wrong-typed slots
+  throw `TypeError` instead of casting through or silently dropping
+  to absent) with wrong-type test cases; (3) dev middleware matches
+  the base-prefixed asset path (`config.base`, shared
+  `DATASET_ASSET_PATH` constant now used by the plugin and App fetch);
+  (4) codec preserves `bidirectional: true` explicitly (decoder sets
+  any boolean slot; validator still only emits `false` today) with a
+  synthetic round-trip case; (5) slice-1 minified raw annotated
+  chars-vs-bytes (73,642 chars = 73,677 UTF-8 bytes) and slice-9 raw
+  JS sizes added above. Cheap Standards fixes taken with them:
+  `prefsKey` reuses the `PersistedPreferences` typedef, bench `next`
+  renamed/`samples` param removed. Declined as judgement calls:
+  load-phase discriminated-union refactor and placeholder-component
+  extraction (deferred to the PR-10 UI pass; current branches are
+  e2e-proven and flat), and a positional `LegTuple` typedef (module
+  header documents the layout; decoder casts remain for `unknown`
+  input regardless). Re-gate + sol-loop R2 after the fix commit.
 - **Delivery note — local e2e port:** `127.0.0.1:4173` was occupied
   during this PR by an unrelated DevStack `vite preview` (verified by
   process command line; not killed). Local e2e evidence therefore ran
