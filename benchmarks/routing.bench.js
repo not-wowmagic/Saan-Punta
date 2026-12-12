@@ -1,6 +1,6 @@
 import { bench, describe } from 'vitest';
 import routes from '../src/data/routes.json';
-import { getSortedRoutes } from '../src/utils/graph';
+import { getSortedRoutes } from '../src/utils/__tests__/fixtures/legacy-dfs';
 import { getCheapestRoute } from '../src/utils/dijkstra';
 import { findRouteAlternatives } from '../src/utils/k-shortest';
 import { makeGrid } from './grid-fixture';

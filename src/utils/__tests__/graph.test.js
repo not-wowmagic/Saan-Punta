@@ -1,14 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { findPaths, processPath, getSortedRoutes } from '../graph';
+import { processPath } from '../graph';
+import { findPaths, getSortedRoutes } from './fixtures/legacy-dfs';
 
 /**
  * Graph/routing regression tests.
  *
- * These document the behavior of the CURRENT bounded-DFS implementation
- * (findPaths + processPath + getSortedRoutes) BEFORE it is replaced by a
- * weighted Dijkstra engine in Phase 3. They act as the safety net: the new
- * engine must reproduce the observable contract documented here (sorted
- * cheapest-first results, bidirectional legs, depth cap, fare aggregation).
+ * These document the behavior of the legacy bounded-DFS ORACLE
+ * (findPaths + getSortedRoutes, now in fixtures/legacy-dfs.js) and of the
+ * production processPath aggregator. The oracle is no longer production
+ * routing; it stays as the safety net proving the weighted engine reproduces
+ * the observable contract documented here (sorted cheapest-first results,
+ * bidirectional legs, depth cap, fare aggregation).
  *
  * Fixture convention: every leg is a traditional jeepney so that
  * fare(distance) is deterministic: ₱14 for ≤4km, +₱2/km beyond.

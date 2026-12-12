@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildRoutingGraph } from '../routing-graph';
 import { getCheapestRoute, dijkstraSearch } from '../dijkstra';
 import { findRouteAlternatives } from '../k-shortest';
-import { getSortedRoutes } from '../graph';
+import { getSortedRoutes } from './fixtures/legacy-dfs';
 import routesData from '../../data/routes.json';
 
 function mkLeg(id, from, to, extra = {}) {
