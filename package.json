@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "prerender": "node scripts/prerender.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
@@ -21,8 +20,7 @@
     "validate:data": "node scripts/validate-data.mjs",
     "check:bundle-size": "node scripts/check-bundle-size.mjs",
     "check": "node scripts/pre-pr.mjs --quick",
-    "check:full": "node scripts/pre-pr.mjs --full",
-    "build:vercel": "npm run build && npm run prerender"
+    "check:full": "node scripts/pre-pr.mjs --full"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

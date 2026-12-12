@@ -302,3 +302,13 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
 - **Bundle before** (same capture run, `check-bundle-size.mjs`
   method): JS 140,836B (index 93,434B + RouteMap 47,402B), CSS
   10,742B — matches PR-02 final.
+- **Slice 2 — plain Vercel build.** `vercel.json` `buildCommand`:
+  `npm run build:vercel` → `npm run build`. `package.json` scripts
+  `prerender` and `build:vercel` removed (both existed only for the
+  browser prerender). Pre-removal grep for `prerender|build:vercel`:
+  hits only in `package.json`, `vercel.json`, `scripts/prerender.mjs`
+  itself (slice 3), the `src/main.jsx` comment (slice 5), and
+  historical DECISIONS lines; `.github/workflows/ci.yml`, `TESTING.md`,
+  `README.md`, and the other `scripts/*` files have zero refs. The
+  Vercel preview deployment on this plain build (checked at babysit)
+  is the real-world proof of this slice.
