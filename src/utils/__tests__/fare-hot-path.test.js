@@ -46,7 +46,8 @@ describe('numeric fare split matches display fares', () => {
     // Unknown fare_type on a jeepney: frozen fall-through to modern pricing.
     [{ mode: 'jeepney', fare_type: 'estimate', distance_km: 4 }, false, {}],
     // fare_type null: frozen early return, free even for a paid mode.
-    [{ mode: 'jeepney', fare_type: null, distance_km: 10 }, false, {}],    [{ mode: 'walk', fare_type: null, distance_km: 2 }, true, {}],
+    [{ mode: 'jeepney', fare_type: null, distance_km: 10 }, false, {}],
+    [{ mode: 'walk', fare_type: null, distance_km: 2 }, true, {}],
     [{ mode: 'tricycle', fare_type: 'tricycle', distance_km: 2 }, false, { tricycleMode: 'shared' }],
     // flat_fare 0 is falsy: frozen fall-through to the distance estimate.
     [{ mode: 'tricycle', fare_type: 'tricycle', distance_km: 3, flat_fare: 0 }, false, { tricycleMode: 'special' }],
