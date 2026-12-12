@@ -355,3 +355,12 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   block text frozen). TESTING.md had zero prerender references to
   replace (grep-verified). `README.md` swept for
   `prerender|build:vercel`: zero refs → unchanged, no fake edit.
+- **Delivery gate.** Heavy helper `wait "pr03-checkfull"` attempted;
+  queued behind another session (`phase3-044`) without admission, so
+  `npm run check:full` ran direct per the PR-01/PR-02 precedent:
+  **PASS, 8/8 steps, 180.1s wall** (validate 1.6s, lint 1.1s with
+  exactly the 5 pre-existing `react(set-state-in-effect)` warnings,
+  typecheck 1.7s, unit 291 tests 30.5s, parity 31 tests / 95,480
+  pairs 100.0s diff-empty, build 2.5s, bundle 0.8s, e2e 15/15
+  40.6s). Bundle after = before exactly: JS 140,836B, CSS 10,742B
+  (identical chunk hashes; devDeps-only change as expected).
