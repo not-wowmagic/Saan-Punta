@@ -68,7 +68,12 @@ const results = [];
 for (const step of selected) {
   console.log(`\n=== ${step.label}: npm ${step.args.join(' ')} ===`);
   const startedAt = performance.now();
-  const result = spawnSync('npm', step.args, { cwd: root, shell: true, stdio: 'inherit', env: process.env });
+  // npm is npm.cmd on Windows, which Node refuses to spawn shell-less
+  // (EINVAL), so go through the shell with a single command string.
+  // Step args come only from the hard-coded STEPS table above (never CLI
+  // input), and passing no args array avoids DEP0190.
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const result = spawnSync(`${npmBin} ${step.args.join(' ')}`, { cwd: root, shell: true, stdio: 'inherit', env: process.env });
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
   const ok = result.status === 0;
   results.push({ ...step, status: ok ? 'PASS' : 'FAIL', seconds });
