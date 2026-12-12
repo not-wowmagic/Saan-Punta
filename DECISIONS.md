@@ -318,3 +318,7 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   block) lives in `index.html` since slice 1; the static-server,
   stable-`<h1>` wait, and verify-reload machinery were snapshot
   mechanics with no static counterpart needed.
+- **Slice 4 — `puppeteer-core` removed** (`npm uninstall
+  puppeteer-core`; `package.json` + lockfile in this commit, pure
+  deletions: 1 line + 776 lock lines, its `@puppeteer/*` subtree
+  included; zero other version churn in the diff).
