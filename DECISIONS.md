@@ -564,6 +564,19 @@ two slices (single dispatch table, pricer closure) before delivery.
   the rounded value; the new wrappers format the already-rounded value.
   The two strings are identical for every reachable input (the rounding is
   idempotent) and parity + fares/edge-cost tests enforce it.
+  One input class does change, deliberately: the display wrappers now
+  normalize `isDiscounted` with `=== true` (as the engine and the
+  fingerprint already did), so a non-boolean truthy flag such as `1` no
+  longer discounts `calculateLegFare`/`calcBus`/`calcTrain`/
+  `calcTraditionalJeep` where base discounted it. Every real caller (UI,
+  tests, URL parsing, parity harness) passes booleans, and `RoutingOptions`
+  types the flag as boolean; normalizing is what keeps display and search
+  on one rule. Recorded because the "display text unchanged" invariant is
+  about reachable inputs.
+  Mode dispatch uses an own-property lookup (`ruleFor`), so a leg whose
+  mode is an Object.prototype key (`constructor`, `toString`) keeps the
+  frozen "unsupported modes are free" result instead of crashing on an
+  inherited non-rule; both such modes are in the frozen-quirk test table.
 - **Slice 1 — `fareOptionsFingerprint(options, profile?)`.** JSON tuple of
   the fare-affecting inputs: discount (`=== true`, same normalization as
   the amount path), the three mode preferences (`??` defaults, same as the

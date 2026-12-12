@@ -217,6 +217,19 @@ const FARE_RULES = {
 };
 
 /**
+ * Own-property rule lookup. A plain object property read would inherit
+ * Object.prototype, so a mode named `constructor`/`toString` would resolve to
+ * a non-rule and throw; own-property lookup keeps the frozen "unsupported
+ * modes are free" behavior for every string.
+ *
+ * @param {string} mode
+ * @returns {(typeof FARE_RULES)[keyof typeof FARE_RULES]|undefined}
+ */
+function ruleFor(mode) {
+  return Object.hasOwn(FARE_RULES, mode) ? FARE_RULES[mode] : undefined;
+}
+
+/**
  * Calculates traditional jeepney fare.
  * Formula: ₱14.00 for the first 4km, ₱2.00 per km thereafter.
  * 20% discount applies to student/senior/PWD.
@@ -356,7 +369,7 @@ export function calculateLegFare(leg, isDiscounted = false, options = {}) {
   if (leg.mode === "walk" || leg.fare_type === null) {
     return { fare: 0, isRange: false, text: "Free" };
   }
-  const rule = FARE_RULES[leg.mode];
+  const rule = ruleFor(leg.mode);
   if (rule === undefined) {
     return { fare: 0, isRange: false, text: "Free" };
   }
@@ -379,7 +392,7 @@ export function calcLegFareAmount(leg, isDiscounted = false, options = {}) {
   if (leg.mode === "walk" || leg.fare_type === null) {
     return 0;
   }
-  const rule = FARE_RULES[leg.mode];
+  const rule = ruleFor(leg.mode);
   if (rule === undefined) {
     return 0;
   }
