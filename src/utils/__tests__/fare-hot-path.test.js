@@ -3,6 +3,7 @@ import { calcLegFareAmount, calculateLegFare } from '../fares';
 import { buildRoutingGraph } from '../routing-graph';
 import { calculateEdgeCost, calculateLegFareAmount, fareOptionsFingerprint } from '../edge-cost';
 import { resolveProfile } from '../profiles';
+import { getCheapestRoute } from '../dijkstra';
 
 function edgeFor(leg) {
   return buildRoutingGraph([leg]).get(leg.from)[0];
@@ -146,5 +147,33 @@ describe('per-leg fare cache identity safety (slice 2)', () => {
     expect(calculateLegFareAmount(edge, { busPreference: 'ordinary' })).toBe(27.45);
     expect(calculateLegFareAmount(edge, { busPreference: 'aircon', isDiscounted: true })).toBe(26.32);
     expect(calculateLegFareAmount(edge, { busPreference: 'aircon' })).toBe(32.9);
+  });
+});
+
+describe('per-search memoization (slice 3)', () => {
+  const legs = [
+    { id: 'j1', from: 'A', to: 'B', mode: 'jeepney', route_name: 'J', distance_km: 4, fare_type: 'traditional' },
+    { id: 'j2', from: 'B', to: 'D', mode: 'jeepney', route_name: 'J', distance_km: 4, fare_type: 'traditional' },
+    { id: 'b1', from: 'A', to: 'D', mode: 'bus', route_name: 'Bus', distance_km: 10, fare_type: 'aircon' }
+  ];
+
+  it('constrained search prices each edge once and still enforces maxFare', () => {
+    const unconstrained = getCheapestRoute(legs, 'A', 'D', { profileId: 'recommended' });
+    expect(unconstrained.legs.map((s) => s.leg.id)).toEqual(['j1', 'j2']);
+
+    // Bus-only ceiling breach: direct bus fare 32.9 > 30, jeep pair totals 28.
+    const constrained = getCheapestRoute(legs, 'A', 'D', { profileId: 'recommended', maxFare: 30 });
+    expect(constrained.legs.map((s) => s.leg.id)).toEqual(['j1', 'j2']);
+    expect(constrained.minTotalFare).toBe(28);
+
+    const infeasible = getCheapestRoute(legs, 'A', 'D', { profileId: 'recommended', maxFare: 20 });
+    expect(infeasible).toBeNull();
+  });
+
+  it('repeated searches over the same legs give identical results (cache stability)', () => {
+    const first = getCheapestRoute(legs, 'A', 'D', { profileId: 'pinakamabilis' });
+    const second = getCheapestRoute(legs, 'A', 'D', { profileId: 'pinakamabilis' });
+    expect(second.legs.map((s) => s.leg.id)).toEqual(first.legs.map((s) => s.leg.id));
+    expect(second.minTotalFare).toBe(first.minTotalFare);
   });
 });

@@ -232,11 +232,12 @@ export function calculateLegWalkDistance(edge) {
  * @param {import('./types.js').RoutingEdge} edge Directed edge from buildRoutingGraph.
  * @param {import('./types.js').RoutingOptions} [options] Fare preferences, discount, profileId.
  * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile for search loops.
+ * @param {number} [fareAmount] Precomputed calculateLegFareAmount for this edge under options/profile (search loops memoize it; 0 is honored).
  * @returns {number} Non-negative cost.
  */
-export function calculateEdgeCost(edge, options = {}, profile = undefined) {
+export function calculateEdgeCost(edge, options = {}, profile = undefined, fareAmount = undefined) {
   const { weights } = profile ?? resolveProfile(options.profileId);
-  const fare = calculateLegFareAmount(edge, options, profile);
+  const fare = fareAmount ?? calculateLegFareAmount(edge, options, profile);
 
   const minutes = calculateLegMinutes(edge.mode, edge.distance);
   const cost =
