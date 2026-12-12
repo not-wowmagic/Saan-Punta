@@ -1,4 +1,4 @@
-import { configsForGroup, runParitySuite } from './parity-harness.js';
+import { configsForGroup, runParitySuite } from './parity-harness';
 
 const fixtureModules = import.meta.glob('./fixtures/parity/profile-*.json', {
   eager: true,

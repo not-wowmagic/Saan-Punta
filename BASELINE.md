@@ -56,13 +56,18 @@ uploads its JSON and flags any median >20% slower than this baseline
 
 All-pairs golden harness: 31 configs × 3,080 ordered pairs = 95,480
 signatures, zero unreachable pairs in every config at baseline.
+Times are vitest `Duration` from sequential per-file compare runs on
+2026-12-13 (each incl. its own transform/import); running all files
+together parallelizes Vitest workers (88.8s observed in one run, and
+the `check:full` parity step measured 103.7s under load). Rows sum to
+the sequential total.
 
-| Suite | Configs | Test time |
+| Suite | Configs | Duration |
 | --- | ---: | ---: |
-| default | 1 | ~0.7s |
-| profiles × discount | 14 | ~116s generation (transfer-aware search dominates) |
-| fare preferences × discount | 16 | ~13s |
-| **Total `test:parity`** | **31** | **103.7s compare-mode in `check:full`** |
+| default | 1 | 1.9s |
+| profiles × discount | 14 | 87.9s (transfer-aware search dominates) |
+| fare preferences × discount | 16 | 23.1s |
+| **Total `test:parity` (sequential sum)** | **31** | **112.9s** |
 
 ## Gate status at baseline
 
@@ -72,7 +77,7 @@ signatures, zero unreachable pairs in every config at baseline.
 | `lint` | PASS with 5 pre-existing `react(set-state-in-effect)` warnings |
 | `typecheck` | PASS (strict checkJs) |
 | `npm test` | PASS (291 tests: 284 at base + 7 harness unit tests) |
-| `test:parity` | PASS, 31 configs × 3,080 pairs diff-empty (103.7s) |
+| `test:parity` | PASS, 31 configs × 3,080 pairs diff-empty (timing table above) |
 | `build` + `check-bundle-size` | build PASS; CSS PASS, JS REPORT (above) |
 | `test:e2e` | PASS, 15/15 Playwright vs `vite preview` |
 | CI jobs quality/build/e2e/bench | split `ci.yml` landed in this PR (run results in PR body) |

@@ -28,8 +28,8 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import routesData from '../../data/routes.json';
-import { getCheapestRoute } from '../dijkstra.js';
-import { ROUTING_PROFILES } from '../profiles.js';
+import { getCheapestRoute } from '../dijkstra';
+import { ROUTING_PROFILES } from '../profiles';
 
 const legs = /** @type {import('../types.js').TransitLeg[]} */ (routesData.legs);
 const nodes = /** @type {import('../types.js').TransitNode[]} */ (routesData.nodes);

@@ -31,14 +31,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Same order as scripts/pre-pr.mjs (validate first, fail fast).
+      - name: Validate transit dataset
+        run: npm run validate:data
+
       - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
-
-      - name: Validate transit dataset
-        run: npm run validate:data
 
       - name: Unit tests
         run: npm test

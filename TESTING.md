@@ -14,7 +14,7 @@ every quality gate locally.
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run build` | Production Vite build |
 | `npm run test:parity` | All-pairs golden parity harness (see below) |
-| `npm run check-bundle-size` | Bundle-size gate over `dist/assets` (run after build) |
+| `npm run check:bundle-size` | Bundle-size gate over `dist/assets` (run after build) |
 | `npm run check` | Quick gate: validate, lint, typecheck, test, parity, build, bundle |
 | `npm run check:full` | `check` plus Playwright e2e; writes `PR_CHECK_REPORT.md` |
 

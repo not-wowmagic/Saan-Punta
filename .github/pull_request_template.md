@@ -33,9 +33,7 @@
 ## Screenshots
 
 <!-- Before/after screenshots for visual changes. For non-visual changes
-     write one line on why no screenshot applies. -->
-
-N/A: no screenshot because ...
+     replace this comment with one line: N/A: no screenshot because ... -->
 
 ## Preview
 

@@ -39,7 +39,7 @@ const STEPS = [
   { name: 'test', label: 'Unit tests', args: ['test'], quick: true },
   { name: 'test:parity', label: 'All-pairs parity harness', args: ['run', 'test:parity'], quick: true },
   { name: 'build', label: 'Production build', args: ['run', 'build'], quick: true },
-  { name: 'check-bundle-size', label: 'Bundle-size gate', args: ['run', 'check-bundle-size'], quick: true },
+  { name: 'check:bundle-size', label: 'Bundle-size gate', args: ['run', 'check:bundle-size'], quick: true },
   { name: 'test:e2e', label: 'E2E tests (Playwright, vite preview)', args: ['run', 'test:e2e'], quick: false }
 ];
 
