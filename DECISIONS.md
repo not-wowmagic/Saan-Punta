@@ -393,3 +393,147 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   engine/test code; diagnosed environmental (concurrent sessions —
   gate wall times already varied ~1.8×). No test change made
   (out of PR-03 scope); push retried.
+
+## PR-04 — Dataset compaction (2026-12-13)
+
+Branch `slim/pr04-dataset-compaction` from `origin/main` (`f14099b`).
+Heavy helper: direct runs per the PR-01/PR-02/PR-03 precedent (helper
+queues behind other sessions; wall times reported in the PR body).
+
+- **Slice 1 — baseline measured now** (`npm run build` from a clean
+  `dist/`, then `scripts/check-bundle-size.mjs`, Node zlib `gzipSync`
+  default level — the same pinned method as BASELINE.md and the bundle
+  gate): JS total 140,819B gzip (index 93,418B raw 334,879B + RouteMap
+  47,401B), CSS total 10,742B (PASS, hard gate), `src/data/routes.json`
+  raw 106,468B / gzip 10,270B (report-only). Matches the PR-03 final
+  numbers exactly. The dataset's share of the index chunk, measured the
+  same way: minified JSON (`JSON.stringify` of the parsed source, i.e.
+  what Vite embeds in `index-*.js`) = 73,642 raw / 9,385B gzip
+  (73,642 counts UTF-16 code units; as UTF-8 bytes the minified
+  source is 73,677B — the figure the slice-7 bench script reports;
+  gzip is over the UTF-8 bytes either way, and without `_comment`
+  the minified text is 73,510 chars / 9,302B gzip). That embedded
+  minified JSON is the chunk share this PR
+  removes from JS; the Wave-0 pre-PR-02 figure was 73,677B minified.
+  Expected after: index JS drops by roughly that gzip amount once the
+  dataset ships as a separately fetched `.json` asset instead.
+- **Slice 2 — encoding** (`src/utils/compact-dataset.js`):
+  `{v: 1, nodes, legs}` of tuples — node `[id, name, lat, lng]`; leg
+  `[id, from, to, mode, route_name, distance_km, fare_type, notes,
+  flat_fare, bidirectional]`. Presence preserved exactly via
+  out-of-domain sentinels (absent `route_name`/`fare_type` → `false`,
+  valid domain string|null; absent `notes`/`flat_fare`/`bidirectional`
+  → `null`, valid domains string/number/false), with trailing absent
+  tail slots trimmed. So `fare_type: null` (free), `route_name: null`,
+  `flat_fare: 0`, `bidirectional: false`, and absent optionals all
+  round-trip distinctly; the decoder throws `TypeError` on malformed
+  payloads (version/shape/tuple arity) instead of routing on corrupt
+  data. `_comment` is dropped from the shipped asset and kept in the
+  source (documentation, not data — decided here). Rejected:
+  dictionary/int-index encoding of modes and node references (gzip
+  already collapses the repeats; the saving is ~1–2KB at the cost of
+  decoder coupling to the node table order), and shipping the dataset
+  as a lazy JS chunk via `import()` (still counted as `*.js` by the
+  budget gate — defeats the purpose).
+- **Slice 3 — Vite wiring** (`vite.config.js` compact-dataset plugin):
+  `generateBundle` emits `dist/assets/dataset.json` (fixed unhashed
+  name — the app fetches a stable `BASE_URL`-relative URL with no
+  define/injection machinery; accepted ceiling: no cache-busting on
+  dataset-only changes, upgrade path is hashed emit + injected URL if
+  that ever matters). Dev `configureServer` middleware serves the same
+  path read-fresh per request. Deliberately NO preview middleware:
+  `vite preview` serves `dist/`, so e2e against preview genuinely
+  proves the emitted asset — a preview handler could mask a broken
+  emit. `scripts/check-bundle-size.mjs` now lists `dist/assets/*.json`
+  (raw+gzip, same zlib method), keeps the source measurement line, and
+  hard-fails when no `.json` asset exists (plugin-emit regression
+  guard); JS/CSS gates unchanged — dataset bytes reported, not gated.
+  Proven at slice time: clean-dist build emits the asset; dev and
+  preview both serve HTTP 200 `application/json` (v1, 56 nodes /
+  354 legs); Vitest (which merges this config) unaffected.
+- **Slice 4 — lazy load** (`src/App.jsx`, sole owner, no parallel
+  edits): static `routes.json` import removed; fetch +
+  `expandDataset` with `AbortController`; hydration happens once in
+  the load continuation (persisted prefs validated against loaded ids,
+  valid URL params win, recents filtered by loaded ids,
+  `lastSavedPrefsKey` pre-seeded with the merged prefs). Persistence
+  and URL-sync effects gate on `hydrated`, so mount/loading never
+  overwrites stored prefs and never rewrites a deep link (the first
+  post-hydration URL run is the pre-existing mount-skip). Loading and
+  failure render the same shell (header + disclaimer banner/modal)
+  with existing `status-placeholder`/`glass-card` classes — no
+  `index.css` change, no new deps, no disabled-prop threading into
+  `RouteSearch`/`SearchableDropdown` (controls simply render after
+  load; Playwright auto-waits). Fetch failure decision: honest alert
+  card (`role="alert"`, existing error pattern) + "Reload page"
+  button (`window.location.reload()`, existing `primary-btn`) —
+  straight-line, no in-app retry state machine, no crash.
+  Same-origin fetch is untouched by `e2e/support/network.js` (local
+  hosts continue), and preview serves the dist asset.
+- **Slice 5 — round-trip test** (`compact-dataset.test.js`, 4 tests):
+  `expand(compact(source))` strict-equals source `{nodes, legs}` for
+  the real dataset; `_comment` absent from shipped/expanded forms;
+  synthetic presence cases (absent vs explicit nulls vs `flat_fare: 0`
+  vs `bidirectional: false` vs empty notes, internal-null placeholder);
+  malformed payloads throw. Existing tests still import the source
+  JSON directly, unchanged. Parity goldens untouched (delivery gate
+  re-runs `test:parity` diff-empty against them).
+- **Slice 6 — validate unchanged:** `scripts/validate-data.mjs` and
+  the `validate:data` invocation are untouched; `git diff origin/main`
+  is empty for both that script and `src/data/routes.json`
+  (byte-for-byte frozen, verified at delivery).
+- **Slice 7 — parse-cost bench** (`benchmarks/dataset-load.mjs`,
+  informational): baseline `JSON.parse` of minified source medians
+  0.39–0.45ms vs PR-04 parse-compact + `expandDataset` 0.27–0.45ms
+  (3 runs, n=200; fetch excluded) — no regression, the smaller payload
+  offsets the expand loop; sub-millisecond absolute either way.
+  Routing bench semantics unchanged (`routing.bench.js` still imports
+  the source; CI compares its medians to the PR-01 baseline as before).
+- **Slice 8 — README:** data-pipeline subsection added (source of
+  truth, validate-on-source, build-time compact transform, runtime
+  fetch+expand, asset location).
+- **Slice 9 — sizes before/after** (check-bundle-size method, final
+  build, after review-wave fixes): JS total 140,819B → 131,836B gzip
+  (−8,983B; index 93,418B → 84,434B, RouteMap 47,401B → 47,402B),
+  CSS 10,742B → 10,742B (PASS,
+  unchanged; `index.css` untouched), dataset as emitted asset
+  46,817B raw / 8,492B gzip (was: embedded minified 73,677B bytes /
+  9,385B gzip inside the index JS; source file 106,468B / 10,270B
+  report-only both before and after). Transfer honesty: the bytes are
+  still shipped — now as a separately fetched `.json` (JS + dataset
+  gzip 140,328B vs 140,819B JS-only before, i.e. roughly neutral
+  overall, slightly better thanks to tuple key removal). The win
+  claimed is the JS-budget reduction above; JS total is still over
+  the 100KB budget (REPORT mode per the PR-01 lead decision; PR-08
+  re-evaluates, PR-15 flips or waives). Nothing is hidden: the gate
+  prints the dataset asset alongside JS/CSS on every run. Raw JS
+  (same runs, for completeness): index 334,879B → 270,635B, RouteMap
+  161,212B → 161,212B, total 496,091B → 431,847B.
+- **Review wave (sol-loop R1 + code-review Standards/Spec).**
+  Standards: 0 hard violations. Sol-loop R1 CHANGES with 2 shoulds +
+  1 nit, Spec axis 3 latent items — all fixed in one follow-up commit:
+  (1) bundle gate now requires a non-empty asset actually named
+  `dataset.json` (any-`.json` check could pass a renamed/empty emit
+  while the app fetch 404s); (2) `expandDataset` validates every
+  slot's type/domain (node 4 slots, leg 7–10 slots; wrong-typed slots
+  throw `TypeError` instead of casting through or silently dropping
+  to absent) with wrong-type test cases; (3) dev middleware matches
+  the base-prefixed asset path (`config.base`, shared
+  `DATASET_ASSET_PATH` constant now used by the plugin and App fetch);
+  (4) codec preserves `bidirectional: true` explicitly (decoder sets
+  any boolean slot; validator still only emits `false` today) with a
+  synthetic round-trip case; (5) slice-1 minified raw annotated
+  chars-vs-bytes (73,642 chars = 73,677 UTF-8 bytes) and slice-9 raw
+  JS sizes added above. Cheap Standards fixes taken with them:
+  `prefsKey` reuses the `PersistedPreferences` typedef, bench `next`
+  renamed/`samples` param removed. Declined as judgement calls:
+  load-phase discriminated-union refactor and placeholder-component
+  extraction (deferred to the PR-10 UI pass; current branches are
+  e2e-proven and flat), and a positional `LegTuple` typedef (module
+  header documents the layout; decoder casts remain for `unknown`
+  input regardless). Re-gate + sol-loop R2 after the fix commit.
+- **Delivery note — local e2e port:** `127.0.0.1:4173` was occupied
+  during this PR by an unrelated DevStack `vite preview` (verified by
+  process command line; not killed). Local e2e evidence therefore ran
+  via a temporary alt-port mirror config (41737, deleted uncommitted);
+  CI runs the repo config on the standard port and is authoritative.
