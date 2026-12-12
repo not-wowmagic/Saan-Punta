@@ -630,26 +630,32 @@ two slices (single dispatch table, pricer closure) before delivery.
   with wide ceilings (full label-correcting loop) and Yen `k=5` on the
   real dataset. Existing entries untouched; new keys are ignored by
   `check-bench-regression.mjs` (it iterates the baseline entries).
-  Machine noise was severe (other sessions; base medians within one bench
-  varied 2-3x), so the measurement is interleaved: base (`185d16f` + the
-  new bench file) then head, five consecutive pairs, median of the five.
-  Medians (ms) and per-pair paired deltas:
+  Machine noise was severe (concurrent sessions; base medians within one
+  bench varied 2-3x), so the measurement is interleaved: base (`185d16f`
+  plus the new bench file) then head, back to back, three consecutive
+  pairs on the delivery tree. Medians (ms), the three per-pair paired
+  deltas, and the head spread:
 
   | bench (real dataset) | base | head | per-pair deltas | median |
   | --- | --- | --- | --- | --- |
-  | constrained (maxFare/maxWalk) | 2.589 | 1.217 | -12.0, -53.3, -54.3, -46.3, -56.9 | -53.3% |
-  | yen alternatives (k=5) | 15.941 | 13.030 | -3.0, -17.7, +13.6, -25.6, -39.6 | -17.7% |
-  | astar (recommended, h>0) | 1.162 | 0.903 | -21.6, -3.3, -55.0, -18.8, -23.3 | -21.6% |
-  | dijkstra single best | 0.133 | 0.166 | +55.5, -3.5, -26.2, -28.0, -27.9 | -26.2% |
+  | constrained (maxFare/maxWalk) | 1.579 | 0.657 | -36.6, -57.2, -58.6 | -57.2% |
+  | yen alternatives (k=5) | 11.304 | 6.612 | -10.9, -43.2, -41.5 | -41.5% |
+  | dijkstra single best | 0.131 | 0.065 | -48.9, -50.5, -50.9 | -50.5% |
+  | astar (recommended, h>0) | 0.708 | 0.432 | -29.1, -39.0, -60.6 | -39.0% |
 
-  Claim: the constrained search is ~2.1x faster (median paired -53%), which
-  is exactly where the double fare computation was removed. Yen shows a
-  smaller, noisier gain (median -18%, one pair positive). The
-  unconstrained single-best row is noise-dominated and gets no claim: its
-  paired median is -26.2% while the median-of-medians is +24.8% (the two
-  statistics disagree in sign). Warm-cache repeated queries benefit most;
-  a cold single query pays one fingerprint build. Variance is stated,
-  not hidden.
+  Claim: the constrained search — where the double fare computation was
+  removed — is ~2.4x faster (median -57%); Yen is ~1.7x (median -42%,
+  one pair only -11%); the unconstrained paths roughly halve because the
+  composed edge cost is now computed once per edge per search. An earlier
+  five-pair interleave on the pre-review tree (before the pricer closure)
+  measured -53% constrained / -18% Yen, so the direction is consistent
+  across runs and trees. Head samples still spread (constrained
+  0.650-1.001ms; Yen 6.125-10.720ms), so these are medians of a noisy
+  machine, not tight confidence intervals. Warm-cache repeated queries
+  benefit most; a cold single query pays one fingerprint build. No
+  regression flag: nothing got slower by >20% in the delivery run, and
+  the CI bench job compares against the PR-01 baseline as before.
+
 - **Not in this PR.** `scoreEdgeSequence` re-prices the whole root per
   spur (O(j) per spur) and `cloneGraphWithout` clones per spur — both
   PR-07 scope; recorded, not touched.
