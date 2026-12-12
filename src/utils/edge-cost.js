@@ -276,10 +276,11 @@ export function getEdgeTransition(edge, previousServiceKey = null, transferPenal
  * @param {import('./types.js').RoutingEdge[]} edges
  * @param {import('./types.js').RoutingOptions} [options]
  * @param {import('./types.js').ServiceKey|null} [initialServiceKey]
+ * @param {import('./types.js').RoutingProfile} [resolvedProfile] Already-resolved profile, when the caller has one.
  * @returns {{totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}}
  */
-export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null) {
-  const profile = resolveProfile(options.profileId);
+export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null, resolvedProfile = undefined) {
+  const profile = resolvedProfile ?? resolveProfile(options.profileId);
   let totalCost = 0;
   let lastServiceKey = initialServiceKey;
 
@@ -302,13 +303,15 @@ export function scoreEdgeSequence(edges, options = {}, initialServiceKey = null)
  *
  * @param {import('./types.js').RoutingEdge[]} edges
  * @param {import('./types.js').RoutingOptions} [options]
+ * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile, when the caller has one.
  * @returns {{totalFare: number, totalWalk: number}}
  */
-export function accumulateEdgeResources(edges, options = {}) {
+export function accumulateEdgeResources(edges, options = {}, profile = undefined) {
+  const fingerprint = fareOptionsFingerprint(options, profile);
   let totalFare = 0;
   let totalWalk = 0;
   for (const edge of edges) {
-    totalFare += calculateLegFareAmount(edge, options);
+    totalFare += calculateLegFareAmount(edge, options, profile, fingerprint);
     totalWalk += calculateLegWalkDistance(edge);
   }
   return { totalFare, totalWalk };

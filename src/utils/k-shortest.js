@@ -143,7 +143,7 @@ export function findRouteAlternatives(
   options = {},
   maxRoutes = undefined
 ) {
-  resolveProfile(options.profileId);
+  const profile = resolveProfile(options.profileId);
   resolveAlgorithm(options);
   const constraints = resolveConstraints(options);
   const { limit, explicitK } = resolveMaxRoutes({
@@ -172,7 +172,7 @@ export function findRouteAlternatives(
    * @returns {number}
    */
   const fareBand = (edges) =>
-    Math.round(accumulateEdgeResources(edges, searchOptions).totalFare);
+    Math.round(accumulateEdgeResources(edges, searchOptions, profile).totalFare);
 
   /** @typedef {{edges: import('./types.js').RoutingEdge[], totalCost: number, hops: number}} AcceptedPath */
   // explored drives spur generation (signature duplicates included);
@@ -219,13 +219,13 @@ export function findRouteAlternatives(
       }
 
       const spurGraph = cloneGraphWithout(baseGraph, bannedNodes, bannedEdges);
-      const rootScore = scoreEdgeSequence(rootEdges, searchOptions);
+      const rootScore = scoreEdgeSequence(rootEdges, searchOptions, null, profile);
       // Hard ceilings are whole-path: the spur search only receives whatever
       // budget the root path has not already consumed (Infinity when unset).
       const rootResources =
         constraints.maxFare === Infinity && constraints.maxWalkDistanceKm === Infinity
           ? null
-          : accumulateEdgeResources(rootEdges, searchOptions);
+          : accumulateEdgeResources(rootEdges, searchOptions, profile);
       /** @type {import('./types.js').RoutingOptions} */
       const spurOptions =
         rootResources === null

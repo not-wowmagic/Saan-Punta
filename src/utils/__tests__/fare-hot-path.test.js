@@ -4,6 +4,7 @@ import { buildRoutingGraph } from '../routing-graph';
 import { calculateEdgeCost, calculateLegFareAmount, fareOptionsFingerprint } from '../edge-cost';
 import { resolveProfile } from '../profiles';
 import { getCheapestRoute } from '../dijkstra';
+import { scoreEdgeSequence } from '../edge-cost';
 
 function edgeFor(leg) {
   return buildRoutingGraph([leg]).get(leg.from)[0];
@@ -175,5 +176,34 @@ describe('per-search memoization (slice 3)', () => {
     const second = getCheapestRoute(legs, 'A', 'D', { profileId: 'pinakamabilis' });
     expect(second.legs.map((s) => s.leg.id)).toEqual(first.legs.map((s) => s.leg.id));
     expect(second.minTotalFare).toBe(first.minTotalFare);
+  });
+});
+
+describe('resolved-profile threading (slice 4)', () => {
+  const edges = () => {
+    const legs = [
+      { id: 'a', from: 'A', to: 'B', mode: 'jeepney', route_name: 'L1', distance_km: 4, fare_type: 'traditional' },
+      { id: 'b', from: 'B', to: 'C', mode: 'bus', route_name: 'L2', distance_km: 10, fare_type: 'aircon' }
+    ];
+    const graph = buildRoutingGraph(legs);
+    return [graph.get('A')[0], graph.get('B')[0]];
+  };
+
+  it('scoreEdgeSequence with a pre-resolved profile equals the fallback path', () => {
+    const opts = { profileId: 'recommended' };
+    expect(scoreEdgeSequence(edges(), opts, null, resolveProfile('recommended'))).toEqual(
+      scoreEdgeSequence(edges(), opts)
+    );
+  });
+
+  it('scoreEdgeSequence still rejects an unknown profileId when no profile is supplied', () => {
+    expect(() => scoreEdgeSequence(edges(), { profileId: 'typo' })).toThrow(RangeError);
+  });
+
+  it('findRouteAlternatives still throws the RangeError for an invalid profile (order preserved)', async () => {
+    const { findRouteAlternatives } = await import('../k-shortest');
+    expect(() => findRouteAlternatives([], 'A', 'B', false, { profileId: 'typo' })).toThrow(
+      /Unknown routing profile: typo/
+    );
   });
 });
