@@ -6,23 +6,6 @@ import { Lock, Unlock } from 'lucide-react';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
 
-// Fix Vite asset loader resolving for Leaflet marker icon images
-import iconUrl from 'leaflet/dist/images/marker-icon.png';
-import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
-import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
-
-const DefaultIcon = L.icon({
-  iconUrl,
-  iconRetinaUrl,
-  shadowUrl,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-L.Marker.prototype.options.icon = DefaultIcon;
-
 // Custom SVG Pin Marker Factory (removes green and red circle dots)
 // Start pin (A): Slate-grey background
 // Destination pin (B): Deep Indigo background
