@@ -256,3 +256,49 @@ not taken from Wave-0 alone.
   Parity: `npm run test:parity` PASS inside `check:full` (95,480 pairs,
   diff-empty — the harness asserts fixture-vs-live signatures, and this
   diff touches no engine/fixture/route file).
+
+## PR-03 — Prerender replacement (2026-12-13)
+
+Branch `slim/pr03-prerender-replacement` from `origin/main` (`314e724`).
+Small builds ran directly per the PR-01/PR-02 heavy-helper precedent
+(helper queues behind other sessions; wall times reported): baseline
+capture (plain build + bundle gate + local prerender) 12.4s wall.
+
+- **Slice 1 — static fallback in `index.html`.** `scripts/prerender.mjs`
+  read in full (221 lines): the only content it ever injected was the
+  `<noscript data-prerender-fallback>` "About Saan Punta" block
+  (lines 72-80) into the serialized React DOM; the head (title,
+  description, keywords, author) always came from source `index.html`.
+  There is **no OG/Twitter/JSON-LD anywhere**: grep over `src/` = 0,
+  grep over a fresh locally-prerendered `dist/index.html` (`og:` /
+  `twitter:` / `ld+json`) = 0, and the live production HTML head
+  (fetched 2026-12-13, asset hashes matching this tree) likewise has
+  none. The slice title assumes such tags exist; they do not, so the
+  frozen-function equivalent is the noscript block verbatim as
+  committed source with the head unchanged. Inventing OG/JSON-LD
+  would add new tags/copy (no `og:image` asset exists in `public/`)
+  and break the "no material diff" invariant — deliberately not
+  added; any future OG/JSON-LD is its own PR with its own copy call.
+  The stable-`<h1>` wait in prerender was snapshot timing only (it
+  serialized the DOM once `<h1>Saan Punta</h1>` from `App.jsx` stopped
+  changing); a static file needs no timing equivalent — JS-executing
+  crawlers render the live app, no-JS clients see the noscript block,
+  exactly the prerendered page's noscript semantics.
+- **Slice 1 old-vs-new diff verdict** (programmed compare: local
+  prerendered capture 63,273B vs new plain build 1,816B):
+  meta description/keywords/author and `<title>` strings identical;
+  noscript text identical (raw inner differs only by indentation and
+  CRLF); `og:`/`twitter:`/`ld+json` counts old=0 new=0. Allowed,
+  explained diffs — (1) the serialized React DOM inside `#root` is
+  absent from the plain build (the point of this PR; JS clients still
+  render the identical app live); (2) `<head>` `modulepreload` +
+  RouteMap stylesheet links exist only in the prerendered snapshot
+  (inserted by the browser/React at runtime, then serialized; a plain
+  build's browser inserts them on load — no crawl semantics);
+  (3) the inert noscript marker attribute is renamed
+  `data-prerender-fallback` → `data-static-fallback` (its only
+  consumer was prerender's double-inject guard, deleted in slice 3);
+  (4) HTML-serializer whitespace/entity forms. No other diff.
+- **Bundle before** (same capture run, `check-bundle-size.mjs`
+  method): JS 140,836B (index 93,434B + RouteMap 47,402B), CSS
+  10,742B — matches PR-02 final.
