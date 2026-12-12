@@ -25,7 +25,7 @@ mix methods).
 Budget (assignment §4 constant, see DECISIONS.md lead budget decision):
 JS gzip total < 100KB (102,400B), CSS gzip total < 15KB (15,360B).
 
-- CSS: 11,042B — **PASS** (hard fail in `check-bundle-size`).
+- CSS: 11,042B — **PASS** (hard fail in `check:bundle-size`).
 - JS: 146,326B — 43,926B over budget, known-unreachable parity-locked
   (Wave-0 floor ≈128KB before app growth). Ships in **REPORT mode**
   (prints overage, exit 0) until PR-08 re-evaluates the ladder; PR-15
@@ -78,7 +78,7 @@ the sequential total.
 | `typecheck` | PASS (strict checkJs) |
 | `npm test` | PASS (291 tests: 284 at base + 7 harness unit tests) |
 | `test:parity` | PASS, 31 configs × 3,080 pairs diff-empty (timing table above) |
-| `build` + `check-bundle-size` | build PASS; CSS PASS, JS REPORT (above) |
+| `build` + `check:bundle-size` | build PASS; CSS PASS, JS REPORT (above) |
 | `test:e2e` | PASS, 15/15 Playwright vs `vite preview` |
 | CI jobs quality/build/e2e/bench | split `ci.yml` landed in this PR (run results in PR body) |
 | Branch protection on `main` | APPLIED: requires quality/build/e2e (DECISIONS.md §11) |

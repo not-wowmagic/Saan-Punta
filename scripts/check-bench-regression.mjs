@@ -68,7 +68,6 @@ function main() {
 
 /**
  * @param {string} path
- * @returns {any}
  */
 function readJson(path) {
   try {
