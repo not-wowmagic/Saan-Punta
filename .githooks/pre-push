@@ -1,0 +1,6 @@
+#!/bin/sh
+# Block pushes that fail the quick gate (validate -> bundle, see
+# scripts/pre-pr.mjs). Enable once per clone:
+#   git config core.hooksPath .githooks
+set -e
+exec node scripts/pre-pr.mjs --quick

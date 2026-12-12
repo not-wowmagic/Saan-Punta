@@ -1,0 +1,82 @@
+{
+  "method": "vitest bench median (ms) via --outputJson; CI bench job compares medians, >20% slower flagged, not hard-failed",
+  "benchmarks": [
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
+      "name": "legacy bounded DFS enumeration",
+      "medianMs": 232.372,
+      "hz": 4.59,
+      "samples": 10
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
+      "name": "dijkstra single best route",
+      "medianMs": 0.267,
+      "hz": 2613.16,
+      "samples": 1307
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
+      "name": "astar single best route (recommended, nonzero h)",
+      "medianMs": 1.578,
+      "hz": 532.62,
+      "samples": 267
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
+      "name": "astar single best route (omitted profile, h=0)",
+      "medianMs": 0.227,
+      "hz": 4111.5,
+      "samples": 2056
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on a synthetic 15x15 grid (225 nodes) > near pair (4 hops, within legacy depth cap)",
+      "name": "legacy bounded DFS enumeration",
+      "medianMs": 0.214,
+      "hz": 3921.25,
+      "samples": 1961
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on a synthetic 15x15 grid (225 nodes) > near pair (4 hops, within legacy depth cap)",
+      "name": "dijkstra single best route",
+      "medianMs": 0.041,
+      "hz": 22035.06,
+      "samples": 11018
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on a synthetic 15x15 grid (225 nodes) > deep pair (~28 hops, exceeds legacy depth cap)",
+      "name": "legacy bounded DFS enumeration",
+      "medianMs": 0.136,
+      "hz": 6998.81,
+      "samples": 3500
+    },
+    {
+      "group": "benchmarks/routing.bench.js > routing engines on a synthetic 15x15 grid (225 nodes) > deep pair (~28 hops, exceeds legacy depth cap)",
+      "name": "dijkstra single best route",
+      "medianMs": 1.025,
+      "hz": 942.95,
+      "samples": 472
+    },
+    {
+      "group": "benchmarks/routing.bench.js > dijkstra scalability on a 40x40 grid (1600 nodes)",
+      "name": "dijkstra single best route",
+      "medianMs": 7.418,
+      "hz": 129.98,
+      "samples": 66
+    },
+    {
+      "group": "benchmarks/routing.bench.js > dijkstra scalability on a 40x40 grid (1600 nodes)",
+      "name": "astar single best route (no coordinates, h=0)",
+      "medianMs": 10.018,
+      "hz": 87.47,
+      "samples": 44
+    },
+    {
+      "group": "benchmarks/routing.bench.js > dijkstra scalability on a 40x40 grid (1600 nodes)",
+      "name": "astar single best route (recommended, no coordinates, h=0)",
+      "medianMs": 15.789,
+      "hz": 59.73,
+      "samples": 30
+    }
+  ]
+}

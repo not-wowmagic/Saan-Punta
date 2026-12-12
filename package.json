@@ -10,11 +10,15 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:parity": "vitest run --config vitest.parity.config.js",
     "test:watch": "vitest",
     "bench:routing": "vitest bench --run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "validate:data": "node scripts/validate-data.mjs",
+    "check:bundle-size": "node scripts/check-bundle-size.mjs",
+    "check": "node scripts/pre-pr.mjs --quick",
+    "check:full": "node scripts/pre-pr.mjs --full",
     "build:vercel": "npm run build && npm run prerender"
   },
   "dependencies": {

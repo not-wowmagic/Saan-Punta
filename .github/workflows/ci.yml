@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
-    name: Lint, Validate Data, Test, Build, E2E
+    name: quality
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -27,19 +31,76 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Same order as scripts/pre-pr.mjs (validate first, fail fast).
+      - name: Validate transit dataset
+        run: npm run validate:data
+
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck routing utilities
+      - name: Typecheck
         run: npm run typecheck
-
-      - name: Validate transit dataset
-        run: npm run validate:data
 
       - name: Unit tests
         run: npm test
 
+      - name: Parity harness (all-pairs golden fixtures)
+        run: npm run test:parity
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Build
+        run: npm run build
+
+      # Bundle gate: CSS hard-fails; JS reports overage vs the §4 100KB
+      # budget until PR-08/PR-15 (see DECISIONS.md lead budget decision).
+      # shell: bash gives pipefail so the gate's exit code survives tee.
+      - name: Bundle-size gate
+        shell: bash
+        run: node scripts/check-bundle-size.mjs | tee bundle-report.txt
+
+      - name: Upload bundle report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-report
+          path: bundle-report.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (served by vite preview in the e2e webServer)
         run: npm run build
 
       # E2E runs against the production build (vite preview) with all
@@ -49,3 +110,52 @@ jobs:
 
       - name: E2E tests (mocked network)
         run: npm run test:e2e
+
+      - name: Upload e2e screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  bench:
+    name: bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Routing benchmarks
+        run: npm run bench:routing -- --outputJson=bench-results.json
+
+      # Informational: flags >20% median regression vs the PR-01 baseline
+      # in the job summary + ::warning:: annotation. Regressions never
+      # hard-fail; only unreadable inputs exit 1 (shell: bash pipefail
+      # propagates the script's code through tee). Authors paste this
+      # flag (or "none") in the PR body bench field.
+      - name: Compare against PR-01 baseline (informational)
+        shell: bash
+        run: node scripts/check-bench-regression.mjs bench-results.json benchmarks/baseline.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bench results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: bench-results.json
+          if-no-files-found: warn
+          retention-days: 14

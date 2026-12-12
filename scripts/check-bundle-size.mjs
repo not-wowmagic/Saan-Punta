@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+/**
+ * Bundle-size gate for dist/assets.
+ *
+ * Budget definition (assignment §4, kept literal so later PRs measure
+ * against the same constant): sum of ALL dist/assets/*.js gzip < 100KB
+ * (lazy chunks included), CSS total < 15KB gzip.
+ *
+ * Lead budget decision (PR-01, recorded verbatim in DECISIONS.md): Wave-0
+ * measured JS gzip-9 total 145,808B (index 93,120B + RouteMap 52,688B), CSS
+ * 11,020B (pass). The ladder estimate (~20-28KB saving) cannot reach 100KB
+ * parity-locked (floor ~128KB before app growth), so JS ships in REPORT
+ * mode (prints overage vs 100KB, exits 0) until the PR-08 budget checkpoint
+ * re-evaluates the ladder; PR-15 flips JS_HARD_FAIL to true or records a
+ * waiver with per-chunk numbers. CSS is a hard fail from day one.
+ *
+ * Gzip method is pinned: Node zlib gzipSync at its DEFAULT level, so
+ * BASELINE.md numbers are reproducible with this exact tool on any OS.
+ * (Wave-0 used gzip-9; default-level numbers differ slightly, expected.)
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+// Assignment §4 budget constants. JS flips to hard-fail at PR-15 (or is
+// waived there with per-chunk numbers); see header comment.
+const JS_BUDGET_BYTES = 100 * 1024;
+const CSS_BUDGET_BYTES = 15 * 1024;
+const JS_HARD_FAIL = false;
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const assetsDir = join(root, 'dist', 'assets');
+
+function gzipBytes(filePath) {
+  return gzipSync(readFileSync(filePath)).length;
+}
+
+/**
+ * Lists build assets of one extension sorted by gzip size descending.
+ *
+ * @param {string} ext ".js" or ".css"
+ * @returns {Array<{name: string, raw: number, gzip: number}>}
+ */
+function listAssets(ext) {
+  return readdirSync(assetsDir)
+    .filter((name) => name.endsWith(ext))
+    .map((name) => {
+      const fullPath = join(assetsDir, name);
+      return { name, raw: statSync(fullPath).size, gzip: gzipBytes(fullPath) };
+    })
+    .sort((a, b) => b.gzip - a.gzip);
+}
+
+function main() {
+  if (!existsSync(assetsDir)) {
+    console.error(`✗ No dist/assets at ${assetsDir}. Run "npm run build" first.`);
+    process.exit(1);
+  }
+
+  const jsFiles = listAssets('.js');
+  const cssFiles = listAssets('.css');
+  if (jsFiles.length === 0) {
+    console.error('✗ No .js assets in dist/assets. Run "npm run build" first.');
+    process.exit(1);
+  }
+
+  const datasetPath = join(root, 'src', 'data', 'routes.json');
+  const datasetRaw = statSync(datasetPath).size;
+  const datasetGzip = gzipBytes(datasetPath);
+
+  console.log('Bundle size report (gzip = Node zlib gzipSync, default level)');
+  console.log('='.repeat(64));
+  const printTable = (/** @type {string} */ title, /** @type {ReturnType<typeof listAssets>} */ files) => {
+    console.log(`\n${title}`);
+    for (const file of files) {
+      console.log(
+        `  ${file.name.padEnd(40)} raw ${String(file.raw).padStart(8)} B  gzip ${String(file.gzip).padStart(8)} B`
+      );
+    }
+  };
+  printTable('JavaScript (dist/assets/*.js, lazy chunks included):', jsFiles);
+  printTable('CSS (dist/assets/*.css):', cssFiles);
+
+  const jsTotal = jsFiles.reduce((sum, f) => sum + f.gzip, 0);
+  const cssTotal = cssFiles.reduce((sum, f) => sum + f.gzip, 0);
+  const kb = (/** @type {number} */ bytes) => `${(bytes / 1024).toFixed(2)}KB`;
+
+  console.log('\nDataset (reported alongside, not gated, measured with same method):');
+  console.log(`  ${'src/data/routes.json'.padEnd(40)} raw ${String(datasetRaw).padStart(8)} B  gzip ${String(datasetGzip).padStart(8)} B`);
+  console.log('\nTotals vs budget (assignment §4):');
+  console.log(
+    `  JS  total ${jsTotal} B (${kb(jsTotal)}) vs budget ${JS_BUDGET_BYTES} B (${kb(JS_BUDGET_BYTES)})` +
+      (jsTotal < JS_BUDGET_BYTES ? ' — PASS' : ` — OVER by ${jsTotal - JS_BUDGET_BYTES} B (${kb(jsTotal - JS_BUDGET_BYTES)})`)
+  );
+  console.log(
+    `  CSS total ${cssTotal} B (${kb(cssTotal)}) vs budget ${CSS_BUDGET_BYTES} B (${kb(CSS_BUDGET_BYTES)})` +
+      (cssTotal < CSS_BUDGET_BYTES ? ' — PASS' : ` — OVER by ${cssTotal - CSS_BUDGET_BYTES} B (${kb(cssTotal - CSS_BUDGET_BYTES)})`)
+  );
+
+  let failed = false;
+  if (cssTotal >= CSS_BUDGET_BYTES) {
+    console.error(`\n✗ FAIL: CSS gzip total ${cssTotal}B meets/exceeds ${CSS_BUDGET_BYTES}B budget (hard fail).`);
+    failed = true;
+  }
+  if (jsTotal >= JS_BUDGET_BYTES) {
+    if (JS_HARD_FAIL) {
+      console.error(`\n✗ FAIL: JS gzip total ${jsTotal}B meets/exceeds ${JS_BUDGET_BYTES}B budget (hard fail).`);
+      failed = true;
+    } else {
+      console.log(
+        `\nREPORT (not a failure, PR-01 lead budget decision): JS over 100KB budget by ` +
+          `${jsTotal - JS_BUDGET_BYTES}B. Hard-fail flips at PR-15 after PR-08 re-evaluation. See DECISIONS.md.`
+      );
+    }
+  } else {
+    console.log('\n✓ JS within 100KB budget.');
+  }
+
+  process.exit(failed ? 1 : 0);
+}
+
+main();

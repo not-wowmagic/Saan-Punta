@@ -13,9 +13,14 @@ every quality gate locally.
 | `npm test` | Unit/regression tests via Vitest (single run) |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run build` | Production Vite build |
+| `npm run test:parity` | All-pairs golden parity harness (see below) |
+| `npm run check:bundle-size` | Bundle-size gate over `dist/assets` (run after build) |
+| `npm run check` | Quick gate: validate, lint, typecheck, test, parity, build, bundle |
+| `npm run check:full` | `check` plus Playwright e2e; writes `PR_CHECK_REPORT.md` |
 
-All six must pass before any change is merged. GitHub Actions runs them on
-every push to `main` and every pull request targeting `main`.
+All gates must pass before any change is merged (`npm run check:full`
+locally, `scripts/pre-pr.mjs`). GitHub Actions runs them on every push to
+`main` and every pull request targeting `main`.
 
 ## Type checking strategy
 
@@ -72,6 +77,25 @@ multiple simple paths, parallel legs, bidirectional and one-way traversal,
 depth caps, fare aggregation (including ranged moto-taxi fares), and route
 sorting (fare ascending, then leg count).
 
+### All-pairs parity harness (`test:parity`)
+
+`src/utils/__tests__/parity-harness.js` freezes `getCheapestRoute` for
+**every ordered pair** of the 56 dataset nodes (56 × 55 = 3,080 pairs,
+same-node excluded) across 31 configs: the default (omitted options),
+every routing profile × discount on/off (14), and every fare-preference
+combination (tricycleMode × busPreference × trainPreference × discount,
+16). Each golden signature is `[legIds, minFare, maxFare, fareText,
+distance, minutes, walkDistance, transfers]` with `^` marking a
+reversed leg; fixtures live in
+`src/utils/__tests__/fixtures/parity/` and the harness asserts every
+fixture holds all 3,080 pair keys (no silent skips). Run it with
+`npm run test:parity` (separate Vitest config, excluded from `npm test`
+because the transfer-aware profiles take ~2 minutes locally; see
+BASELINE.md). After any engine PR the diff must be empty: never change
+engine/fare/dataset code to make a fixture pass. Regenerate goldens only
+for intentional, reviewed behavior changes with
+`UPDATE_PARITY=1 npx vitest run --config vitest.parity.config.js <parity-test-file>`.
+
 ## Routing engine
 
 Production routing no longer enumerates every path:
@@ -104,7 +128,7 @@ The legacy DFS stays exported in `src/utils/graph.js` purely as the
 regression oracle used by parity tests.
 
 Benchmarks live in `benchmarks/` and run via `npm run bench:routing`. On the
-real dataset (41 nodes / 316 legs) the single-best Dijkstra query is orders
+real dataset (56 nodes / 354 legs) the single-best Dijkstra query is orders
 of magnitude faster than full DFS enumeration, and it scales to synthetic
 grids of 1600 nodes in about a millisecond.
 
