@@ -537,3 +537,164 @@ queues behind other sessions; wall times reported in the PR body).
   process command line; not killed). Local e2e evidence therefore ran
   via a temporary alt-port mirror config (41737, deleted uncommitted);
   CI runs the repo config on the standard port and is authoritative.
+
+## PR-05 — Fare hot path (2026-12-13)
+
+Branch `slim/pr05-fare-hot-path` from `origin/main` (`185d16f`). Heavy
+helper: direct runs per the PR-01..PR-04 precedent (helper queues behind
+other sessions; wall times in the PR body). Files with a single owner
+(`fares.js`, `edge-cost.js`, `dijkstra.js`, `k-shortest.js`) were edited
+sequentially; no subagents were used. The review wave reshaped the first
+two slices (single dispatch table, pricer closure) before delivery.
+
+- **Slice 5 first (dependency order) — numeric split.** `fares.js` now has
+  ONE mode dispatch table (`FARE_RULES`): each entry pairs a numeric
+  `amount` with its `display` wrapper, and both `calculateLegFare` and the
+  new numeric `calcLegFareAmount(leg, isDiscounted, options)` go through
+  it. A mode added to the table is priced and displayed by both paths, so
+  they cannot drift; the numeric path runs only the amount half (no
+  `toFixed`, no template strings, no result object). The frozen quirks are
+  per-entry comments and are pinned by tests: `fare_type === null` free
+  (even for paid modes), unknown jeepney `fare_type` → modern, tricycle
+  `flat_fare 0` → estimate, ranged moto-taxi uses its minimum. `excessFare`
+  is the shared base+per-km+discount shape for both jeepney classes and
+  both bus classes, with the rate constants named and grouped per class.
+  Formatting quirk noted honestly: the old wrappers formatted
+  `(Math.round(fare*100)/100).toFixed(2)` on the raw value while returning
+  the rounded value; the new wrappers format the already-rounded value.
+  The two strings are identical for every reachable input (the rounding is
+  idempotent) and parity + fares/edge-cost tests enforce it.
+  One input class does change, deliberately: the display wrappers now
+  normalize `isDiscounted` with `=== true` (as the engine and the
+  fingerprint already did), so a non-boolean truthy flag such as `1` no
+  longer discounts `calculateLegFare`/`calcBus`/`calcTrain`/
+  `calcTraditionalJeep` where base discounted it. Every real caller (UI,
+  tests, URL parsing, parity harness) passes booleans, and `RoutingOptions`
+  types the flag as boolean; normalizing is what keeps display and search
+  on one rule. Recorded because the "display text unchanged" invariant is
+  about reachable inputs.
+  Mode dispatch uses an own-property lookup (`ruleFor`), so a leg whose
+  mode is an Object.prototype key (`constructor`, `toString`) keeps the
+  frozen "unsupported modes are free" result instead of crashing on an
+  inherited non-rule; both such modes are in the frozen-quirk test table.
+- **Slice 1 — `fareOptionsFingerprint(options, profile?)`.** JSON tuple of
+  the fare-affecting inputs: discount (`=== true`, same normalization as
+  the amount path), the three mode preferences (`??` defaults, same as the
+  amount path), plus the resolved profile identity/weights/excludedModes
+  when a profile object is supplied (else the `profileId` string — never
+  resolved here, so the fingerprint cannot throw or reorder validation).
+  Today's fare amount does not read the profile; recording it is required
+  by the PR-05 spec and buys forward-compat at a bounded cost (one cache
+  entry per profile instead of one shared entry, and switching profiles
+  re-prices each leg once). `algorithm`, `maxFare`, `maxWalkDistanceKm`,
+  `maxRoutes` are excluded — proven by test. JSON encoding keeps field
+  boundaries unambiguous for arbitrary strings.
+- **Slice 2 — per-leg cache + pricer.** `WeakMap<legObject,
+  Map<fingerprint, amount>>` at module scope in `edge-cost.js`, reached
+  through `makeFarePricer(options, profile)`: the pricer computes the
+  fingerprint and the normalized leg options ONCE, and per-edge work is a
+  WeakMap lookup (no caller-supplied key, so a mismatched fingerprint is
+  impossible; no fresh options object per edge). Identity-keyed, never
+  id-keyed: a test builds two synthetic legs with the same id and
+  different `distance_km` and proves they price independently (18 vs 14).
+  Growth: dataset legs are expanded once and never mutated; entries die
+  with their leg object; each leg's inner map only grows by fingerprints
+  actually used on it, bounded by the profiles/preferences a session can
+  select — it cannot outlive the dataset.
+- **Slice 3 — per-search pricing.** `dijkstraSearch` builds one pricer per
+  search plus a `Map<edge, cost>` memo for the composed edge cost; the
+  constrained, transfer-aware and node-only loops share them through a
+  `pricing` object. `calculateEdgeCost` gained an optional precomputed
+  `fareAmount` (0 honored, so free legs stay free). The constrained
+  variant previously computed each leg's fare twice per relaxation
+  (`calculateLegFareAmount` + `calculateEdgeCost`); now once per leg per
+  search. `getEdgeTransition`, `initialServiceKey` and the penalty stay
+  per-relaxation because they depend on the label's service state.
+- **Slice 4 — resolved-profile threading.** Prod call-site audit
+  (`git grep` over `src`, excluding `__tests__`): every
+  `calculateEdgeCost`, `scoreEdgeSequence`, `calculateLegFareAmount` and
+  `accumulateEdgeResources` call passes a resolved profile.
+  `findRouteAlternatives` keeps its first-statement `resolveProfile`
+  (throw order preserved) and passes the resolved object into
+  `scoreEdgeSequence` (new optional 4th arg), `accumulateEdgeResources`
+  and the per-spur fare band. Decision: `dijkstraSearch` keeps resolving
+  internally instead of taking an 8th positional — each Yen spur resolves
+  once per search (a map lookup, not per edge) and threading it would grow
+  an already-long private signature for no measurable win; the RangeError
+  ordering therefore stays exactly where it was. The `calculateEdgeCost`
+  fallback remains for external/test callers that omit a profile,
+  documented per the assignment's fallback clause.
+- **Slice 8 — zero-caller deletions.** Every exported fare/edge-cost
+  helper was re-grepped over `src`, `e2e`, `benchmarks`, `scripts`.
+  `calculateEdgeFareDetails` had 0 callers after the numeric split (its
+  only two call sites were replaced in slice 5) — deleted in its own
+  commit with the grep in the commit body, together with the now-unused
+  `calculateLegFare` import in `edge-cost.js`. Everything else has a live
+  caller: `calcTraditionalJeep`/`calcModernJeep`/`calcTricycle`/`calcBus`/
+  `calcTaxi`/`calcTrain`/`calcMoveItAngkas`/`calculateLegFare`
+  (fares.test, graph.js processPath), `calcLegFareAmount` (hot-path tests,
+  `calculateLegFare`), `calculateLegFareAmount`/`makeFarePricer` (dijkstra,
+  edge-cost, tests), `calculateEdgeCost`/`scoreEdgeSequence`/
+  `accumulateEdgeResources`/`minCostPerKm`/`haversineKm`/
+  `calculateLegMinutes`/`resolveConstraints`/`getEdgeTransition`/
+  `calculateLegWalkDistance`/`HEURISTIC_SAFETY` (engine + tests).
+- **Slice 6 — bench.** The existing bench had no case for the changed
+  path, so `benchmarks/routing.bench.js` gained two: constrained Dijkstra
+  with wide ceilings (full label-correcting loop) and Yen `k=5` on the
+  real dataset. Existing entries untouched; new keys are ignored by
+  `check-bench-regression.mjs` (it iterates the baseline entries).
+  Machine noise was severe (concurrent sessions; base medians within one
+  bench varied 2-3x), so the measurement is interleaved: base (`185d16f`
+  plus the new bench file) then head, back to back, three consecutive
+  pairs on the delivery tree. Medians (ms), the three per-pair paired
+  deltas, and the head spread:
+
+  | bench (real dataset) | base | head | per-pair deltas | median |
+  | --- | --- | --- | --- | --- |
+  | constrained (maxFare/maxWalk) | 1.579 | 0.657 | -36.6, -57.2, -58.6 | -57.2% |
+  | yen alternatives (k=5) | 11.304 | 6.612 | -10.9, -43.2, -41.5 | -41.5% |
+  | dijkstra single best | 0.131 | 0.065 | -48.9, -50.5, -50.9 | -50.5% |
+  | astar (recommended, h>0) | 0.708 | 0.432 | -29.1, -39.0, -60.6 | -39.0% |
+
+  Claim: the constrained search — where the double fare computation was
+  removed — is ~2.4x faster (median -57%); Yen is ~1.7x (median -42%,
+  one pair only -11%); the unconstrained paths roughly halve because the
+  composed edge cost is now computed once per edge per search. An earlier
+  five-pair interleave on the pre-review tree (before the pricer closure)
+  measured -53% constrained / -18% Yen, so the direction is consistent
+  across runs and trees. Head samples still spread (constrained
+  0.650-1.001ms; Yen 6.125-10.720ms), so these are medians of a noisy
+  machine, not tight confidence intervals. Warm-cache repeated queries
+  benefit most; a cold single query pays one fingerprint build. No
+  regression flag: nothing got slower by >20% in the delivery run, and
+  the CI bench job compares against the PR-01 baseline as before.
+
+- **Not in this PR.** `scoreEdgeSequence` re-prices the whole root per
+  spur (O(j) per spur) and `cloneGraphWithout` clones per spur — both
+  PR-07 scope; recorded, not touched.
+- **Invariants.** Fare amounts and display text unchanged (parity 95,480
+  pairs diff-empty, goldens byte-untouched: `git diff origin/main` on the
+  parity fixtures is empty); transfer counting, ordering, dedupe and
+  RangeErrors unchanged; `routes.json` untouched; no existing test
+  deleted, weakened or edited (new tests live in
+  `fare-hot-path.test.js` and count actual fare evaluations: one per leg
+  on the first search, zero on a repeat, exactly one per leg per
+  constrained search, one per leg across all Yen spurs; plus a sweep over
+  every dataset leg in three preference sets); npm only.
+- **Bundle delta** (same method as every earlier PR, final build): JS total
+  131,836B → 132,204B gzip (+368B; index 84,434 → 84,802, RouteMap
+  47,402 unchanged), CSS 10,742B unchanged (PASS), dataset asset
+  8,492B gzip unchanged. The cache/dispatch code adds a small amount; the
+  numeric split and the deleted helper removed some. Reported, not hidden.
+- **Review wave.** sol-loop R1 APPROVE (4 nits), R2 APPROVE (2 nits),
+  R3 APPROVE (1 formatting nit); rounds 2-3 re-verified base-vs-head
+  equality independently (all dataset legs, every profile/edge/pref
+  combination, 0 diffs; prototype-key modes identical to base). Standards
+  axis: no hard violations after fixes; Spec axis: core behavior correct,
+  gaps were test strength and per-edge fingerprint rebuilding. Fixed in
+  follow-up commits: counted cache tests, dataset-wide fare sweep, single
+  `FARE_RULES` table, `makeFarePricer`, own-property mode lookup, bench
+  median correction, frozen-quirk annotations. Declined with evidence:
+  profile in the fingerprint (spec requirement 1), `dijkstraSearch`
+  resolving per spur (map lookup, not per edge).
+

@@ -12,10 +12,10 @@
 import {
   HEURISTIC_SAFETY,
   calculateEdgeCost,
-  calculateLegFareAmount,
   calculateLegWalkDistance,
   getEdgeTransition,
   haversineKm,
+  makeFarePricer,
   minCostPerKm,
   resolveConstraints
 } from './edge-cost';
@@ -202,6 +202,7 @@ export function buildHeuristic(coordsById, endNodeId, profile) {
  * @param {{poppedNodes: number, relaxedEdges: number}} [stats]
  * @param {import('./types.js').ServiceKey|null} [initialServiceKey]
  * @param {HeuristicFunction} [heuristic] Zero (Dijkstra-ordered labels) unless A* is selected.
+ * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
  * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
  */
 function constrainedSearch(
@@ -212,6 +213,7 @@ function constrainedSearch(
   profile,
   constraints,
   excludedModes,
+  pricing,
   stats,
   initialServiceKey,
   heuristic = () => 0
@@ -318,7 +320,7 @@ function constrainedSearch(
         continue;
       }
       const transition = getEdgeTransition(edge, label.state.serviceKey, transferPenalty);
-      const nextFare = label.fare + calculateLegFareAmount(edge, options);
+      const nextFare = label.fare + pricing.fare(edge);
       if (nextFare > constraints.maxFare) {
         continue;
       }
@@ -329,7 +331,7 @@ function constrainedSearch(
       /** @type {ConstraintLabel} */
       const candidate = {
         state: getState(edge.to, trackService ? transition.nextServiceKey : null),
-        cost: label.cost + calculateEdgeCost(edge, options, profile) + transition.transitionCost,
+        cost: label.cost + pricing.cost(edge) + transition.transitionCost,
         hops: label.hops + 1,
         fare: nextFare,
         walk: nextWalk,
@@ -401,6 +403,25 @@ export function dijkstraSearch(
   /** @type {HeuristicFunction} */
   const heuristic =
     algorithm === 'astar' ? buildHeuristic(coordsById, endNodeId, profile) : () => 0;
+
+  // Per-search pricing: the fare amount comes from the shared leg cache
+  // (makeFarePricer keys it once for this search's options + profile), and
+  // the composed edge cost depends only on edge + options + profile - all
+  // fixed for this search - so it is memoized once per edge. Transfer
+  // pricing (getEdgeTransition) stays per-relaxation: it is state-dependent.
+  const fareAmountFor = makeFarePricer(options, profile);
+  /** @type {Map<import('./types.js').RoutingEdge, number>} */
+  const costByEdge = new Map();
+  /** @type {(edge: import('./types.js').RoutingEdge) => number} */
+  const edgeCostFor = (edge) => {
+    let cost = costByEdge.get(edge);
+    if (cost === undefined) {
+      cost = calculateEdgeCost(edge, options, profile, fareAmountFor(edge));
+      costByEdge.set(edge, cost);
+    }
+    return cost;
+  };
+
   if (constraints.maxFare !== Infinity || constraints.maxWalkDistanceKm !== Infinity) {
     return constrainedSearch(
       graph,
@@ -410,6 +431,7 @@ export function dijkstraSearch(
       profile,
       constraints,
       excludedModes,
+      { fare: fareAmountFor, cost: edgeCostFor },
       stats,
       initialServiceKey,
       heuristic
@@ -481,9 +503,7 @@ export function dijkstraSearch(
         const transition = getEdgeTransition(edge, currentState.serviceKey, transferPenalty);
         const nextState = getState(edge.to, transition.nextServiceKey);
         const nextCost =
-          (current.gCost ?? current.cost) +
-          calculateEdgeCost(edge, options, profile) +
-          transition.transitionCost;
+          (current.gCost ?? current.cost) + edgeCostFor(edge) + transition.transitionCost;
         const nextHops = current.hops + 1;
         const knownCost = bestStateCost.get(nextState);
         const knownHops = bestStateHops.get(nextState);
@@ -561,7 +581,7 @@ export function dijkstraSearch(
       if (excludedModes.has(edge.mode)) {
         continue;
       }
-      const stepCost = calculateEdgeCost(edge, options, profile);
+      const stepCost = edgeCostFor(edge);
       const nextCost = (current.gCost ?? current.cost) + stepCost;
       const nextHops = current.hops + 1;
       const knownCost = bestCost.get(edge.to);

@@ -2,6 +2,7 @@ import { bench, describe } from 'vitest';
 import routes from '../src/data/routes.json';
 import { getSortedRoutes } from '../src/utils/graph';
 import { getCheapestRoute } from '../src/utils/dijkstra';
+import { findRouteAlternatives } from '../src/utils/k-shortest';
 import { makeGrid } from './grid-fixture';
 
 const legs = /** @type {{nodes: any[], legs: any[]}} */ (routes).legs;
@@ -33,6 +34,26 @@ describe('routing engines on the real dataset (56 nodes / 354 legs)', () => {
 
   bench('astar single best route (omitted profile, h=0)', () => {
     getCheapestRoute(legs, 'plv', 'intramuros', { algorithm: 'astar' }, undefined, coordsById);
+  });
+
+  // Constrained label-correcting search: exercises the per-relaxation fare
+  // accounting that the fare cache / numeric split target. Ceilings are set
+  // wide enough not to prune, so the search runs its full relaxation loop.
+  bench('dijkstra constrained (maxFare/maxWalk set)', () => {
+    getCheapestRoute(legs, 'plv', 'intramuros', {
+      profileId: 'recommended',
+      maxFare: 1000,
+      maxWalkDistanceKm: 50
+    });
+  });
+
+  // Yen spur search: repeated dijkstra over cloned graphs, the k-shortest
+  // production path (also exercises per-spur root scoring).
+  bench('yen alternatives (k=5, recommended)', () => {
+    findRouteAlternatives(legs, 'plv', 'intramuros', false, {
+      profileId: 'recommended',
+      maxRoutes: 5
+    });
   });
 });
 
