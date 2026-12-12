@@ -60,9 +60,9 @@ signatures, zero unreachable pairs in every config at baseline.
 | Suite | Configs | Test time |
 | --- | ---: | ---: |
 | default | 1 | ~0.7s |
-| profiles × discount | 14 | ~116s (transfer-aware search dominates) |
+| profiles × discount | 14 | ~116s generation (transfer-aware search dominates) |
 | fare preferences × discount | 16 | ~13s |
-| **Total `test:parity`** | **31** | **~130s** |
+| **Total `test:parity`** | **31** | **103.7s compare-mode in `check:full`** |
 
 ## Gate status at baseline
 
@@ -71,10 +71,10 @@ signatures, zero unreachable pairs in every config at baseline.
 | `validate:data` | PASS (56 nodes / 354 legs) |
 | `lint` | PASS with 5 pre-existing `react(set-state-in-effect)` warnings |
 | `typecheck` | PASS (strict checkJs) |
-| `npm test` | PASS (284 tests at base; count grows as harness tests land) |
-| `test:parity` | all-pairs harness lands later in this PR (see DECISIONS.md) |
+| `npm test` | PASS (291 tests: 284 at base + 7 harness unit tests) |
+| `test:parity` | PASS, 31 configs × 3,080 pairs diff-empty (103.7s) |
 | `build` + `check-bundle-size` | build PASS; CSS PASS, JS REPORT (above) |
-| `test:e2e` | Playwright vs `vite preview` (see PR_CHECK_REPORT.md) |
-| CI jobs quality/build/e2e/bench | land later in this PR (`ci.yml`) |
-| Branch protection on `main` | attempted in this PR (see DECISIONS.md) |
-| Vercel preview-per-PR | verified as far as gh/repo allows (see DECISIONS.md) |
+| `test:e2e` | PASS, 15/15 Playwright vs `vite preview` |
+| CI jobs quality/build/e2e/bench | split `ci.yml` landed in this PR (run results in PR body) |
+| Branch protection on `main` | APPLIED: requires quality/build/e2e (DECISIONS.md §11) |
+| Vercel preview-per-PR | VERIFIED live via gh deployments API (DECISIONS.md §12) |
