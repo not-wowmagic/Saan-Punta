@@ -384,6 +384,27 @@ capture (plain build + bundle gate + local prerender) 12.4s wall.
   CSS 0B. Final plain `dist/index.html` 1,795B; diff-check vs the
   prerendered capture still: meta/title identical, noscript text
   identical, og/twitter/ld+json 0=0.
+## PR-04 — Dataset compaction (2026-12-13)
+
+Branch `slim/pr04-dataset-compaction` from `origin/main` (`f14099b`).
+Heavy helper: direct runs per the PR-01/PR-02/PR-03 precedent (helper
+queues behind other sessions; wall times reported in the PR body).
+
+- **Slice 1 — baseline measured now** (`npm run build` from a clean
+  `dist/`, then `scripts/check-bundle-size.mjs`, Node zlib `gzipSync`
+  default level — the same pinned method as BASELINE.md and the bundle
+  gate): JS total 140,819B gzip (index 93,418B raw 334,879B + RouteMap
+  47,401B), CSS total 10,742B (PASS, hard gate), `src/data/routes.json`
+  raw 106,468B / gzip 10,270B (report-only). Matches the PR-03 final
+  numbers exactly. The dataset's share of the index chunk, measured the
+  same way: minified JSON (`JSON.stringify` of the parsed source, i.e.
+  what Vite embeds in `index-*.js`) = 73,642B raw / 9,385B gzip
+  (73,510B / 9,302B without `_comment`; the comment contributes 132B
+  minified). That embedded minified JSON is the chunk share this PR
+  removes from JS; the Wave-0 pre-PR-02 figure was 73,677B minified.
+  Expected after: index JS drops by roughly that gzip amount once the
+  dataset ships as a separately fetched `.json` asset instead.
+
 - **Pre-push hook flake (push attempt 1).** The `.githooks/pre-push`
   `check` run failed once at `astar-task5.test.js` sampled-triples
   test: Vitest 5,000ms timeout hit at 5,793ms (CPU-bound sampling:
