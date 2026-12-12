@@ -256,3 +256,140 @@ not taken from Wave-0 alone.
   Parity: `npm run test:parity` PASS inside `check:full` (95,480 pairs,
   diff-empty — the harness asserts fixture-vs-live signatures, and this
   diff touches no engine/fixture/route file).
+
+## PR-03 — Prerender replacement (2026-12-13)
+
+Branch `slim/pr03-prerender-replacement` from `origin/main` (`314e724`).
+Small builds ran directly per the PR-01/PR-02 heavy-helper precedent
+(helper queues behind other sessions; wall times reported): baseline
+capture (plain build + bundle gate + local prerender) 12.4s wall.
+
+- **Slice 1 — static fallback in `index.html`.** `scripts/prerender.mjs`
+  read in full (221 lines): the only content it ever injected was the
+  `<noscript data-prerender-fallback>` "About Saan Punta" block
+  (lines 72-80) into the serialized React DOM; the head (title,
+  description, keywords, author) always came from source `index.html`.
+  There is **no OG/Twitter/JSON-LD anywhere**: grep over `src/` = 0,
+  grep over a fresh locally-prerendered `dist/index.html` (`og:` /
+  `twitter:` / `ld+json`) = 0, and the live production HTML head
+  (fetched 2026-12-13, asset hashes matching this tree) likewise has
+  none. The slice title assumes such tags exist; they do not, so the
+  frozen-function equivalent is the noscript block text-identical as
+  committed source with the head unchanged. Inventing OG/JSON-LD
+  would add new tags/copy (no `og:image` asset exists in `public/`)
+  and break the "no material diff" invariant — deliberately not
+  added; any future OG/JSON-LD is its own PR with its own copy call.
+  The stable-`<h1>` wait in prerender was snapshot timing only (it
+  serialized the DOM once `<h1>Saan Punta</h1>` from `App.jsx` stopped
+  changing); a static file needs no timing equivalent — JS-executing
+  crawlers render the live app, no-JS clients see the noscript block,
+  exactly the prerendered page's noscript semantics.
+- **Slice 1 old-vs-new diff verdict** (programmed compare: local
+  prerendered capture 63,273B vs new plain build 1,816B):
+  meta description/keywords/author and `<title>` strings identical;
+  noscript text identical (raw inner differs only by indentation and
+  CRLF); `og:`/`twitter:`/`ld+json` counts old=0 new=0. Allowed,
+  explained diffs — (1) the serialized React DOM inside `#root` is
+  absent from the plain build (the point of this PR; JS clients still
+  render the identical app live); (2) `<head>` `modulepreload` +
+  RouteMap stylesheet links exist only in the prerendered snapshot
+  (inserted by the browser/React at runtime, then serialized; a plain
+  build's browser inserts them on load — no crawl semantics);
+  (3) the inert noscript marker attribute (`data-prerender-fallback`,
+  whose only consumer was prerender's double-inject guard, deleted in
+  slice 3) is not carried over — dropped entirely in the review wave
+  below (initially renamed, then removed as vestigial);
+  (4) HTML-serializer whitespace/entity forms. No other diff.
+- **Bundle before** (same capture run, `check-bundle-size.mjs`
+  method): JS 140,836B (index 93,434B + RouteMap 47,402B), CSS
+  10,742B — matches PR-02 final.
+- **Slice 2 — plain Vercel build.** `vercel.json` `buildCommand`:
+  `npm run build:vercel` → `npm run build`. `package.json` scripts
+  `prerender` and `build:vercel` removed (both existed only for the
+  browser prerender). Pre-removal grep for `prerender|build:vercel`:
+  hits only in `package.json`, `vercel.json`, `scripts/prerender.mjs`
+  itself (slice 3), the `src/main.jsx` comment (slice 5), and
+  historical DECISIONS lines; `.github/workflows/ci.yml`, `TESTING.md`,
+  `README.md`, and the other `scripts/*` files have zero refs. The
+  Vercel preview deployment on this plain build (checked at babysit)
+  is the real-world proof of this slice.
+- **Slice 3 — `scripts/prerender.mjs` deleted** (221 lines;
+  puppeteer-core + `@sparticuz/chromium` linux path + local
+  Chrome/Edge candidates). Its only unique content (the noscript
+  block) lives in `index.html` since slice 1; the static-server,
+  stable-`<h1>` wait, and verify-reload machinery were snapshot
+  mechanics with no static counterpart needed.
+- **Slice 4 — `puppeteer-core` removed** (`npm uninstall
+  puppeteer-core`; `package.json` + lockfile in this commit, pure
+  deletions: 1 line + 776 lock lines, its `@puppeteer/*` subtree
+  included; zero other version churn in the diff).
+- **Slice 5 — `@sparticuz/chromium` removed** (`npm uninstall
+  @sparticuz/chromium`; pure deletions again: 1 line + 251 lock
+  lines). Same commit rewords the now-stale `src/main.jsx` comment
+  ("prerendered snapshot" → "`#root` already has children"); the
+  `replaceChildren()` behavior is unchanged (dead in a plain build
+  where `#root` ships empty, kept as a harmless guard). Post-slice
+  grep for `puppeteer|sparticuz|prerender|build:vercel` over
+  `src/`, `e2e/`, `scripts/`, `benchmarks/`, `.github/`, root configs
+  (`package.json`, lockfile, `vercel.json`, vite/vitest/playwright
+  configs, `index.html`): **zero hits**; repo-wide the only hits are
+  DECISIONS.md historical lines and this PR-03 log (allowed).
+- **Slice 6 — CI build job: verified-no-change, no commit.** The
+  `build` job in `.github/workflows/ci.yml` is already browser-free:
+  checkout → setup-node 22 → `npm ci` → `npm run build` →
+  bundle-size gate → upload report. No browser install, no
+  prerender step exists to remove (the Playwright Chromium install
+  lives only in the separate `e2e` job, untouched). Per slice
+  instructions no fake commit was made for this slice.
+- **Slice 7 — robots/sitemap: verified, no fix.** `public/robots.txt`
+  (`User-agent: *`, `Allow: /`, `Sitemap:
+  https://saan-punta.vercel.app/sitemap.xml`) allows all crawling and
+  points at the canonical prod sitemap; `public/sitemap.xml` lists
+  exactly the root route `https://saan-punta.vercel.app/` (SPA
+  single-route; share-link query variants are not sitemap entries),
+  `lastmod 2026-11-02`, monthly, priority 1.0. Both files match what
+  production serves at those URLs byte-for-byte (fetched
+  2026-12-13). Nothing provably broken → no fix commit.
+- **Slice 8 — docs.** `TESTING.md` gains a "Production build & SEO
+  fallback" section (plain Vite build, no browser anywhere; head meta
+  + noscript block in source `index.html` are the crawlable artifact;
+  block text frozen). TESTING.md had zero prerender references to
+  replace (grep-verified). `README.md` swept for
+  `prerender|build:vercel`: zero refs → unchanged, no fake edit.
+- **Delivery gate.** Heavy helper `wait "pr03-checkfull"` attempted;
+  queued behind another session (`phase3-044`) without admission, so
+  `npm run check:full` ran direct per the PR-01/PR-02 precedent:
+  **PASS, 8/8 steps, 180.1s wall** (validate 1.6s, lint 1.1s with
+  exactly the 5 pre-existing `react(set-state-in-effect)` warnings,
+  typecheck 1.7s, unit 291 tests 30.5s, parity 31 tests / 95,480
+  pairs 100.0s diff-empty, build 2.5s, bundle 0.8s, e2e 15/15
+  40.6s). Bundle after = before exactly: JS 140,836B, CSS 10,742B
+  (identical chunk hashes; devDeps-only change as expected).
+- **Review wave.** Standards axis: no hard violations; two
+  Speculative-Generality smells accepted and fixed — the dead
+  `replaceChildren()` guard in `src/main.jsx` deleted (its only
+  purpose was clearing prerendered snapshots; plain-build `#root`
+  always ships empty) and the vestigial noscript marker attribute
+  dropped (plain `<noscript>`). Spec axis: slice-1 reading judged
+  faithful (zero OG in, zero out); "verbatim" wording softened to
+  text-identical above (attribute/indentation differ, text does
+  not). Sol-loop R1: APPROVE, no findings (full-diff verified,
+  lockfile parse 82 packages removed / 0 added, grep-zero, dist
+  noscript intact after plain build). Re-gate after fixes:
+  `check:full` PASS 8/8 direct, 265.7s wall (validate 1.8s, lint
+  1.4s same 5 pre-existing warnings, typecheck 2.0s, unit 291 tests
+  51.3s, parity 95,480 pairs 156.6s diff-empty, build 4.5s, bundle
+  1.7s, e2e 15/15 44.6s). Final bundle: JS 140,819B (index 93,418B +
+  RouteMap 47,401B), CSS 10,742B — delta vs PR-02 final: JS −17B,
+  CSS 0B. Final plain `dist/index.html` 1,795B; diff-check vs the
+  prerendered capture still: meta/title identical, noscript text
+  identical, og/twitter/ld+json 0=0.
+- **Pre-push hook flake (push attempt 1).** The `.githooks/pre-push`
+  `check` run failed once at `astar-task5.test.js` sampled-triples
+  test: Vitest 5,000ms timeout hit at 5,793ms (CPU-bound sampling:
+  4 profiles × 3 goals × Dijkstra + all-edges consistency), while the
+  same suite passed 291/291 in both `check:full` runs above and the
+  file passes isolated (17/17, tests 4.22s). This PR touches no
+  engine/test code; diagnosed environmental (concurrent sessions —
+  gate wall times already varied ~1.8×). No test change made
+  (out of PR-03 scope); push retried.

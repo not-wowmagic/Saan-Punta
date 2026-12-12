@@ -9,11 +9,6 @@ if (!rootElement) {
   throw new Error('Missing #root element')
 }
 
-// If a prerendered snapshot is present, let React own a clean container.
-if (rootElement.hasChildNodes()) {
-  rootElement.replaceChildren()
-}
-
 createRoot(rootElement).render(
   <StrictMode>
     <App />
