@@ -683,29 +683,6 @@ input:checked + .toggle-slider:before {
   padding: 8px;
 }
 
-/* Custom Marker Styling */
-.custom-map-marker {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 3px solid #ffffff;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.marker-inner-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background-color: white;
-}
-
 .custom-div-icon {
   background: transparent !important;
   border: none !important;
@@ -737,7 +714,6 @@ input:checked + .toggle-slider:before {
   margin-bottom: 4px;
 }
 
-.bg-success { background-color: var(--accent-success); }
 .bg-danger { background-color: var(--accent-danger); }
 .bg-primary { background-color: var(--accent-primary); }
 
