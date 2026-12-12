@@ -19,6 +19,12 @@ It calculates travel paths across multiple transport modes (jeepneys, modern e-j
 
 To add, edit, or customize locations (nodes) and transport connections (legs), modify the [routes.json](file:///src/data/routes.json) file located at `src/data/routes.json`. 
 
+#### Build/runtime data pipeline
+- **Source of truth:** `src/data/routes.json` — edit only this file. `npm run validate:data` validates the source (shape, ids, references, modes, fare types) and fails the gate on defects.
+- **Build time:** a Vite plugin (`vite.config.js`) compacts the source into tuple form (node `[id, name, lat, lng]`; leg `[id, from, to, mode, route_name, distance_km, fare_type, notes, flat_fare, bidirectional]` — see `src/utils/compact-dataset.js`) and emits `dist/assets/dataset.json`. The `_comment` field stays in the source only and is not shipped.
+- **Runtime:** the app fetches `/assets/dataset.json` and expands the tuples back into the same node/leg objects before searching. While loading, the search panel shows a placeholder; if the fetch fails, an error card offers a reload.
+- **Tests/benchmarks** import the source JSON directly, and the parity goldens are computed from it — the compact asset is a transport encoding only, never a second dataset.
+
 ### Nodes (Locations)
 Each node represents a named transit hub or destination, requiring unique IDs and exact coordinate bindings for the map rendering.
 ```json
