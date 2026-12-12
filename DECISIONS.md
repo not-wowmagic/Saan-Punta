@@ -681,4 +681,20 @@ two slices (single dispatch table, pricer closure) before delivery.
   on the first search, zero on a repeat, exactly one per leg per
   constrained search, one per leg across all Yen spurs; plus a sweep over
   every dataset leg in three preference sets); npm only.
+- **Bundle delta** (same method as every earlier PR, final build): JS total
+  131,836B → 132,204B gzip (+368B; index 84,434 → 84,802, RouteMap
+  47,402 unchanged), CSS 10,742B unchanged (PASS), dataset asset
+  8,492B gzip unchanged. The cache/dispatch code adds a small amount; the
+  numeric split and the deleted helper removed some. Reported, not hidden.
+- **Review wave.** sol-loop R1 APPROVE (4 nits), R2 APPROVE (2 nits),
+  R3 APPROVE (1 formatting nit); rounds 2-3 re-verified base-vs-head
+  equality independently (all dataset legs, every profile/edge/pref
+  combination, 0 diffs; prototype-key modes identical to base). Standards
+  axis: no hard violations after fixes; Spec axis: core behavior correct,
+  gaps were test strength and per-edge fingerprint rebuilding. Fixed in
+  follow-up commits: counted cache tests, dataset-wide fare sweep, single
+  `FARE_RULES` table, `makeFarePricer`, own-property mode lookup, bench
+  median correction, frozen-quirk annotations. Declined with evidence:
+  profile in the fingerprint (spec requirement 1), `dijkstraSearch`
+  resolving per spur (map lookup, not per edge).
 
