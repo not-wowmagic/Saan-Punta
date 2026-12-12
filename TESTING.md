@@ -127,7 +127,7 @@ The legacy DFS stays exported in `src/utils/graph.js` purely as the
 regression oracle used by parity tests.
 
 Benchmarks live in `benchmarks/` and run via `npm run bench:routing`. On the
-real dataset (41 nodes / 316 legs) the single-best Dijkstra query is orders
+real dataset (56 nodes / 354 legs) the single-best Dijkstra query is orders
 of magnitude faster than full DFS enumeration, and it scales to synthetic
 grids of 1600 nodes in about a millisecond.
 

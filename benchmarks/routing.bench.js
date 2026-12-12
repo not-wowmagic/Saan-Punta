@@ -9,7 +9,7 @@ const coordsById = new Map(
   (/** @type {{nodes: any[]}} */ (routes).nodes).map((n) => [n.id, { lat: n.lat, lng: n.lng }])
 );
 
-describe('routing engines on the real dataset (41 nodes / 316 legs)', () => {
+describe('routing engines on the real dataset (56 nodes / 354 legs)', () => {
   bench('legacy bounded DFS enumeration', () => {
     getSortedRoutes(legs, 'plv', 'intramuros');
   });

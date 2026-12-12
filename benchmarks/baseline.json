@@ -2,28 +2,28 @@
   "method": "vitest bench median (ms) via --outputJson; CI bench job compares medians, >20% slower flagged, not hard-failed",
   "benchmarks": [
     {
-      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (41 nodes / 316 legs)",
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
       "name": "legacy bounded DFS enumeration",
       "medianMs": 232.372,
       "hz": 4.59,
       "samples": 10
     },
     {
-      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (41 nodes / 316 legs)",
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
       "name": "dijkstra single best route",
       "medianMs": 0.267,
       "hz": 2613.16,
       "samples": 1307
     },
     {
-      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (41 nodes / 316 legs)",
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
       "name": "astar single best route (recommended, nonzero h)",
       "medianMs": 1.578,
       "hz": 532.62,
       "samples": 267
     },
     {
-      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (41 nodes / 316 legs)",
+      "group": "benchmarks/routing.bench.js > routing engines on the real dataset (56 nodes / 354 legs)",
       "name": "astar single best route (omitted profile, h=0)",
       "medianMs": 0.227,
       "hz": 4111.5,
