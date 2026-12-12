@@ -61,10 +61,13 @@ Known quirks are intentionally asserted as-is:
 
 ### Graph & engine regression tests
 
-`src/utils/__tests__/graph.test.js` documents the legacy bounded-DFS engine,
-which now serves solely as a regression oracle — production routing no longer
-enumerates every path. `src/utils/__tests__/dijkstra.test.js` covers the
-weighted Dijkstra engine (`src/utils/dijkstra.js`), including real-dataset
+`src/utils/__tests__/graph.test.js` pins `processPath` and the legacy
+bounded-DFS oracle. The oracle (`findPaths` + `getSortedRoutes`) now lives
+test-only in `src/utils/__tests__/fixtures/legacy-dfs.js` — it was moved
+verbatim out of `src/utils/graph.js` in PR-06 and is imported by the
+regression/parity tests and `benchmarks/routing.bench.js`, never by
+production code. `src/utils/__tests__/dijkstra.test.js` covers the unified
+weighted engine (`src/utils/dijkstra.js`), including real-dataset
 parity against the legacy oracle for representative node pairs, exact
 line-aware transfer penalties, walking between services, and reverse
 traversal. `src/utils/__tests__/edge-cost.test.js` covers pure-fare and named
@@ -110,12 +113,18 @@ Production routing no longer enumerates every path:
 3. `src/utils/edge-cost.js` composes fare, estimated travel time, and walking
    distance under the active profile. It also owns the shared service-transfer
    policy used by both single-route and alternative-route searches.
-4. `src/utils/dijkstra.js` finds the single cheapest route via predecessor
-   reconstruction. Profiles with transfer penalties expand search state to
-   `(node, last transit service)`, so arriving at the same interchange on
-   different lines remains distinct. Walking preserves the last transit
-   service; first boarding and same-service continuation are not transfers.
-   Zero-transfer and omitted profiles retain the original node-only search.
+4. `src/utils/dijkstra.js` runs ONE search loop for every variant. The loop
+   is parameterized by a frontier key and rule: node-only for profiles with
+   no transfer penalty, `(node, last service)` state for transfer-aware
+   profiles, and nondominated `(cost, hops, fare, walk)` labels when
+   `maxFare`/`maxWalkDistanceKm` ceilings are set. Heap order `(cost, gCost,
+   hops)`, the strict improve rule (equal cost + hops never replaces),
+   transfer semantics, stats counters and the single parent-chain
+   reconstruction are shared by all variants. Profiles with transfer
+   penalties keep arriving at the same interchange on different lines
+   distinct; walking preserves the last transit service; first boarding and
+   same-service continuation are not transfers. Node-only searches ignore
+   `initialServiceKey`, as before.
 5. `src/utils/k-shortest.js` applies Yen's algorithm over repeated spur
    searches to return up to five meaningfully-different alternatives.
    Root-path service context is passed into each spur search, and the weighted
@@ -124,8 +133,9 @@ Production routing no longer enumerates every path:
    ordered sequence of transit lines and modes, so equivalent parallel legs
    cannot flood the UI with near-identical routes.
 
-The legacy DFS stays exported in `src/utils/graph.js` purely as the
-regression oracle used by parity tests.
+The legacy DFS oracle is test-only in
+`src/utils/__tests__/fixtures/legacy-dfs.js`; production routing is the
+Dijkstra/Yen engine above.
 
 Benchmarks live in `benchmarks/` and run via `npm run bench:routing`. On the
 real dataset (56 nodes / 354 legs) the single-best Dijkstra query is orders
