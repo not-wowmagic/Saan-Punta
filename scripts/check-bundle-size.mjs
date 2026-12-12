@@ -17,6 +17,14 @@
  * Gzip method is pinned: Node zlib gzipSync at its DEFAULT level, so
  * BASELINE.md numbers are reproducible with this exact tool on any OS.
  * (Wave-0 used gzip-9; default-level numbers differ slightly, expected.)
+ *
+ * PR-04: the transit dataset ships as a separately fetched .json asset
+ * (dist/assets/dataset.json, emitted by the compact-dataset Vite plugin
+ * from src/data/routes.json). The script reports .json assets alongside
+ * JS/CSS with the same gzip method and hard-fails when none exists (a
+ * missing asset means the plugin emit broke), but JS/CSS gates are
+ * unchanged: dataset bytes are reported, never gated. The source file
+ * measurement stays as a cross-check line.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -60,6 +68,7 @@ function main() {
 
   const jsFiles = listAssets('.js');
   const cssFiles = listAssets('.css');
+  const jsonFiles = listAssets('.json');
   if (jsFiles.length === 0) {
     console.error('✗ No .js assets in dist/assets. Run "npm run build" first.');
     process.exit(1);
@@ -81,13 +90,16 @@ function main() {
   };
   printTable('JavaScript (dist/assets/*.js, lazy chunks included):', jsFiles);
   printTable('CSS (dist/assets/*.css):', cssFiles);
+  printTable('Dataset asset (dist/assets/*.json, separately fetched, reported not gated):', jsonFiles);
 
   const jsTotal = jsFiles.reduce((sum, f) => sum + f.gzip, 0);
   const cssTotal = cssFiles.reduce((sum, f) => sum + f.gzip, 0);
+  const jsonTotal = jsonFiles.reduce((sum, f) => sum + f.gzip, 0);
   const kb = (/** @type {number} */ bytes) => `${(bytes / 1024).toFixed(2)}KB`;
 
   console.log('\nDataset (reported alongside, not gated, measured with same method):');
-  console.log(`  ${'src/data/routes.json'.padEnd(40)} raw ${String(datasetRaw).padStart(8)} B  gzip ${String(datasetGzip).padStart(8)} B`);
+  console.log(`  ${'dist/assets/*.json total'.padEnd(40)} raw ${String(jsonFiles.reduce((s, f) => s + f.raw, 0)).padStart(8)} B  gzip ${String(jsonTotal).padStart(8)} B`);
+  console.log(`  ${'src/data/routes.json (source)'.padEnd(40)} raw ${String(datasetRaw).padStart(8)} B  gzip ${String(datasetGzip).padStart(8)} B`);
   console.log('\nTotals vs budget (assignment §4):');
   console.log(
     `  JS  total ${jsTotal} B (${kb(jsTotal)}) vs budget ${JS_BUDGET_BYTES} B (${kb(JS_BUDGET_BYTES)})` +
@@ -99,6 +111,10 @@ function main() {
   );
 
   let failed = false;
+  if (jsonFiles.length === 0) {
+    console.error('\n✗ FAIL: No .json dataset asset in dist/assets. The compact-dataset Vite plugin must emit assets/dataset.json — run "npm run build".');
+    failed = true;
+  }
   if (cssTotal >= CSS_BUDGET_BYTES) {
     console.error(`\n✗ FAIL: CSS gzip total ${cssTotal}B meets/exceeds ${CSS_BUDGET_BYTES}B budget (hard fail).`);
     failed = true;
