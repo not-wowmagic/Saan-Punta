@@ -762,13 +762,21 @@ input:checked + .toggle-slider:before {
   border: 1px solid var(--border-strong);
 }
 
-.profile-options-row {
+.profile-options-row,
+.mode-options-row {
   flex-wrap: wrap;
   gap: var(--space-1);
 }
 
-.profile-options-row > .pref-btn {
+.profile-options-row > .pref-btn,
+.mode-options-row > .pref-btn {
   min-width: max-content;
+}
+
+.pref-note {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .pref-btn {

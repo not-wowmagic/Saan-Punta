@@ -14,7 +14,7 @@
  * by the decoder and fall through to the next source. Empty/unset inputs
  * are omitted from encoded links.
  */
-import { ROUTING_PROFILES } from './profiles';
+import { ROUTING_PROFILES, sanitizeModeList } from './profiles';
 import { MAX_FARE_CAP, MAX_WALK_CAP, normalizeCap, parseCapParam } from './caps';
 
 /** @type {Readonly<{from: string, to: string, profile: string, discount: string}>} */
@@ -46,6 +46,12 @@ export const ROUTE_URL_SELECTION_PARAMS = {
   route: 'route'
 };
 
+/** User mode-exclusion param (PR-12 slice 9), comma-separated. */
+/** @type {Readonly<{exclude: string}>} */
+export const ROUTE_URL_MODE_PARAMS = {
+  exclude: 'exclude'
+};
+
 /**
  * Every param this module encodes, in emission order. App's URL sync uses
  * this list so no param is ever forgotten or left stale in the address bar.
@@ -56,6 +62,7 @@ export const ROUTE_URL_PARAM_NAMES = Object.freeze([
   ...Object.values(ROUTE_URL_PARAMS),
   ...Object.values(ROUTE_URL_CAP_PARAMS),
   ...Object.values(ROUTE_URL_PREF_PARAMS),
+  ...Object.values(ROUTE_URL_MODE_PARAMS),
   ...Object.values(ROUTE_URL_SELECTION_PARAMS)
 ]);
 
@@ -72,6 +79,7 @@ export const ROUTE_URL_PARAM_NAMES = Object.freeze([
  * @property {'shared'|'special'} [tricycleMode] Non-default tricycle fare mode.
  * @property {'aircon'|'ordinary'} [busPreference] Non-default bus class.
  * @property {'svc'|'sjt'} [trainPreference] Non-default train ticket type.
+ * @property {import('./types.js').TransportMode[]} [excludedModes] User-excluded modes.
  * @property {string} [routeSignature] Selected route identity (see routeSignature).
  */
 
@@ -119,6 +127,10 @@ export function encodeRouteParams(params) {
   }
   if (params.trainPreference === 'sjt') {
     search.set(ROUTE_URL_PREF_PARAMS.train, 'sjt');
+  }
+  const excludedModes = sanitizeModeList(params.excludedModes);
+  if (excludedModes.length > 0) {
+    search.set(ROUTE_URL_MODE_PARAMS.exclude, excludedModes.join(','));
   }
   if (params.routeSignature) {
     search.set(ROUTE_URL_SELECTION_PARAMS.route, params.routeSignature);
@@ -212,6 +224,13 @@ export function decodeRouteParams(search, options = {}) {
   const trainPreference = parseAllowed(params.get(ROUTE_URL_PREF_PARAMS.train), ['svc', 'sjt']);
   if (trainPreference !== undefined) {
     decoded.trainPreference = /** @type {'svc'|'sjt'} */ (trainPreference);
+  }
+  const excludeParam = params.get(ROUTE_URL_MODE_PARAMS.exclude);
+  if (excludeParam !== null) {
+    const excludedModes = sanitizeModeList(excludeParam.split(',').map((part) => part.trim()));
+    if (excludedModes.length > 0) {
+      decoded.excludedModes = excludedModes;
+    }
   }
   const routeSignatureParam = params.get(ROUTE_URL_SELECTION_PARAMS.route);
   if (routeSignatureParam) {

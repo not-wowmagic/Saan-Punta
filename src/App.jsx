@@ -4,8 +4,8 @@ import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, routeSignature, findRouteIndexBySignature } from './utils/route-url';
-import { capLimitMessage } from './utils/empty-state';
-import { ROUTING_PROFILES } from './utils/profiles';
+import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
+import { ROUTING_PROFILES, ALL_MODES, sanitizeModeList } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
 import RouteSearch from './components/RouteSearch';
@@ -22,6 +22,8 @@ const DATASET_URL = `${import.meta.env.BASE_URL}${DATASET_ASSET_PATH}`;
 const EMPTY_NODES = [];
 /** @type {import('./utils/types.js').TransitLeg[]} */
 const EMPTY_LEGS = [];
+/** @type {import('./utils/types.js').TransportMode[]} */
+const EMPTY_MODES = [];
 
 /**
  * One reducer for the seven persisted inputs plus the selected route
@@ -80,7 +82,22 @@ const samePrefs = (a, b) =>
   a.trainPreference === b.trainPreference &&
   a.profileId === b.profileId &&
   a.maxFare === b.maxFare &&
-  a.maxWalkDistanceKm === b.maxWalkDistanceKm;
+  a.maxWalkDistanceKm === b.maxWalkDistanceKm &&
+  sameModes(a.excludedModes, b.excludedModes);
+
+/**
+ * Order-insensitive mode-list equality (lists are stored canonically, but
+ * the guard must not persist on an equal set reordered by any caller).
+ *
+ * @param {string[]|undefined} a
+ * @param {string[]|undefined} b
+ * @returns {boolean}
+ */
+function sameModes(a, b) {
+  const left = a ?? EMPTY_MODES;
+  const right = b ?? EMPTY_MODES;
+  return left.length === right.length && left.every((mode) => right.includes(mode));
+}
 
 
 /**
@@ -105,7 +122,9 @@ export default function App() {
     ...DEFAULT_PREFERENCES,
     selectedRouteIndex: 0
   });
-  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, selectedRouteIndex } = prefsState;
+  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, excludedModes: excludedModesPref, selectedRouteIndex } = prefsState;
+  const excludedModes = excludedModesPref ?? EMPTY_MODES;
+  const allModesExcluded = excludedModes.length === ALL_MODES.length;
 
   // Stable setter identities so memoized RouteSearch/RouteList keep
   // bailing out on unrelated renders (dispatch itself is stable).
@@ -127,6 +146,12 @@ export default function App() {
     () => setPrefs({ maxFare: undefined, maxWalkDistanceKm: undefined }),
     [setPrefs]
   );
+  const setExcludedModes = useCallback(
+    (/** @type {import('./utils/types.js').TransportMode[]} */ modes) =>
+      setPrefs({ excludedModes: modes.length === 0 ? undefined : sanitizeModeList(modes) }),
+    [setPrefs]
+  );
+  const clearExcludedModes = useCallback(() => setPrefs({ excludedModes: undefined }), [setPrefs]);
   const setSelectedRouteIndex = useCallback(
     (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index }),
     []
@@ -198,14 +223,15 @@ export default function App() {
       trainPreference,
       profileId,
       maxFare,
-      maxWalkDistanceKm
+      maxWalkDistanceKm,
+      excludedModes
     };
     if (samePrefs(current, lastSavedPrefs.current)) {
       return;
     }
     lastSavedPrefs.current = current;
     savePreferences(current);
-  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm]);
+  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, excludedModes]);
 
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 
@@ -234,9 +260,10 @@ export default function App() {
       maxFare,
       maxWalkDistanceKm,
       maxRoutes: 15,
+      excludedModes,
       coordsById
     });
-  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, maxFare, maxWalkDistanceKm, coordsById]);
+  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, maxFare, maxWalkDistanceKm, excludedModes, coordsById]);
 
   // Record a search only when it actually ran successfully: both endpoints
   // set and distinct, and at least one route computed. Recomputations for
@@ -309,6 +336,7 @@ export default function App() {
         tricycleMode,
         busPreference,
         trainPreference,
+        excludedModes,
         routeSignature: activeSignature
       })
     );
@@ -325,7 +353,7 @@ export default function App() {
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
     );
-  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference, activeSignature]);
+  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference, excludedModes, activeSignature]);
 
 
   // Polite results announcement (PR-11 slices 4+9 review): owned here,
@@ -342,6 +370,8 @@ export default function App() {
       text = '';
     } else if (startNode === destinationNode) {
       text = 'Starting point and destination are the same location.';
+    } else if (allModesExcluded) {
+      text = ALL_MODES_EXCLUDED_MESSAGE;
     } else if (allRoutes.length === 0) {
       text =
         capLimitMessage({ maxFare, maxWalkDistanceKm }) ??
@@ -351,7 +381,7 @@ export default function App() {
     }
     const timer = setTimeout(() => setAnnouncement(text), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm]);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded]);
 
   return (
     <div className="app-container">
@@ -437,6 +467,8 @@ export default function App() {
                 setMaxFare={setMaxFare}
                 maxWalkDistanceKm={maxWalkDistanceKm}
                 setMaxWalkDistanceKm={setMaxWalkDistanceKm}
+                excludedModes={excludedModes}
+                setExcludedModes={setExcludedModes}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });
@@ -453,6 +485,8 @@ export default function App() {
                 maxFare={maxFare}
                 maxWalkDistanceKm={maxWalkDistanceKm}
                 onClearCaps={clearCaps}
+                allModesExcluded={allModesExcluded}
+                onClearExcludedModes={clearExcludedModes}
               />
             </section>
 

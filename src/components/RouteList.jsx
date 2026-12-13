@@ -1,7 +1,7 @@
 import React, { memo, useRef } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
-import { capLimitMessage } from '../utils/empty-state';
+import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE } from '../utils/empty-state';
 
 /**
  * @typedef {Object} Props
@@ -14,6 +14,8 @@ import { capLimitMessage } from '../utils/empty-state';
  * @property {number} [maxFare]
  * @property {number} [maxWalkDistanceKm]
  * @property {() => void} onClearCaps
+ * @property {boolean} allModesExcluded
+ * @property {() => void} onClearExcludedModes
  */
 
 /**
@@ -30,7 +32,9 @@ function RouteList(props) {
     destinationNode,
     maxFare,
     maxWalkDistanceKm,
-    onClearCaps
+    onClearCaps,
+    allModesExcluded,
+    onClearExcludedModes
   } = props;
 
   /** @param {string} id @returns {string} */
@@ -103,6 +107,18 @@ function RouteList(props) {
   }
 
   if (routes.length === 0) {
+    if (allModesExcluded) {
+      return (
+        <div className="status-placeholder glass-card animate-fade-in">
+          <AlertTriangle size={32} className="placeholder-icon text-warning" />
+          <h3>{ALL_MODES_EXCLUDED_TITLE}</h3>
+          <p>{ALL_MODES_EXCLUDED_MESSAGE}</p>
+          <button type="button" className="primary-btn mt-2" onClick={onClearExcludedModes}>
+            Re-enable all modes
+          </button>
+        </div>
+      );
+    }
     const capMessage = capLimitMessage({ maxFare, maxWalkDistanceKm });
     if (capMessage !== null) {
       return (

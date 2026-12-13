@@ -106,6 +106,23 @@ export function resolveExcludedModes(options = {}, profile = undefined) {
   }
   return excluded;
 }
+
+/**
+ * Normalizes an untrusted mode list (persisted prefs, share URL) to known
+ * modes only, de-duplicated and in canonical dataset order. Unknown entries
+ * are dropped rather than thrown: untrusted storage/URL data must never
+ * crash a load, while direct engine callers keep the RangeError contract.
+ *
+ * @param {unknown} value
+ * @returns {import('./types.js').TransportMode[]}
+ */
+export function sanitizeModeList(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const provided = new Set(value);
+  return ALL_MODES.filter((mode) => provided.has(mode));
+}
 /** @type {ReadonlyArray<{id: import('./types.js').RoutingProfileId, label: string}>} */
 export const PROFILE_LIST = Object.values(ROUTING_PROFILES).map(({ id, label }) => ({
   id: /** @type {import('./types.js').RoutingProfileId} */ (id),

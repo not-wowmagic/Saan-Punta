@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo, useCallback, memo } from 'react';
 import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X } from './icons';
-import { PROFILE_LIST } from '../utils/profiles';
+import { PROFILE_LIST, ROUTING_PROFILES, ALL_MODES } from '../utils/profiles';
+import { MODE_LABELS } from '../utils/constants';
 import { buildShareUrl } from '../utils/route-url';
 import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
 import SearchableDropdown from './SearchableDropdown';
@@ -26,6 +27,8 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {(value: number|undefined) => void} setMaxFare
  * @property {number} [maxWalkDistanceKm]
  * @property {(value: number|undefined) => void} setMaxWalkDistanceKm
+ * @property {import('../utils/types.js').TransportMode[]} excludedModes
+ * @property {(value: import('../utils/types.js').TransportMode[]) => void} setExcludedModes
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
  */
@@ -136,6 +139,8 @@ function RouteSearch(props) {
     setMaxFare,
     maxWalkDistanceKm,
     setMaxWalkDistanceKm,
+    excludedModes,
+    setExcludedModes,
     recentSearches = [],
     onSelectRecent
   } = props;
@@ -157,7 +162,8 @@ function RouteSearch(props) {
       maxWalkDistanceKm,
       tricycleMode,
       busPreference,
-      trainPreference
+      trainPreference,
+      excludedModes
     });
     let copied = false;
     try {
@@ -214,6 +220,17 @@ function RouteSearch(props) {
     (id) => nodeNameById[id] ?? id,
     [nodeNameById]
   );
+
+  const activeProfile = ROUTING_PROFILES[profileId];
+  const profileExcludedModes = activeProfile.excludedModes ?? [];
+  /** @param {import('../utils/types.js').TransportMode} mode */
+  const toggleExcludedMode = (mode) => {
+    setExcludedModes(
+      excludedModes.includes(mode)
+        ? excludedModes.filter((entry) => entry !== mode)
+        : [...excludedModes, mode]
+    );
+  };
 
   return (
     <div className="search-container glass-card animate-fade-in" id="route-search-panel">
@@ -416,6 +433,38 @@ function RouteSearch(props) {
                   onChange={setMaxWalkDistanceKm}
                 />
               </div>
+            </div>
+
+            {/* Per-mode exclusion (PR-12 slice 9). Pressed = the user avoids
+                that mode; the engine unions this with profile exclusions. */}
+            <div className="preference-item">
+              <span className="preference-title" id="excluded-modes-label">Modes to avoid:</span>
+              <div
+                className="preference-options-row mode-options-row"
+                role="group"
+                aria-labelledby="excluded-modes-label"
+              >
+                {ALL_MODES.map((mode) => {
+                  const isExcluded = excludedModes.includes(mode);
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`pref-btn ${isExcluded ? 'active' : ''}`}
+                      aria-pressed={isExcluded}
+                      onClick={() => toggleExcludedMode(mode)}
+                    >
+                      {MODE_LABELS[mode]}
+                    </button>
+                  );
+                })}
+              </div>
+              {profileExcludedModes.length > 0 && (
+                <p className="pref-note">
+                  Profile "{activeProfile.label}" already excludes{' '}
+                  {profileExcludedModes.map((mode) => MODE_LABELS[mode]).join(', ')}.
+                </p>
+              )}
             </div>
           </div>
         )}
