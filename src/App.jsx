@@ -183,6 +183,14 @@ export default function App() {
     return Object.fromEntries(nodes.map(n => [n.id, n]));
   }, [nodes]);
 
+  // Node coordinates for the A* heuristic, built once per dataset. Passed
+  // through to findRouteAlternatives as options.coordsById; the default
+  // (Dijkstra) engine ignores it, so routing output is unchanged until an
+  // algorithm:'astar' caller asks for it.
+  const coordsById = useMemo(() => {
+    return new Map(nodes.map((n) => [n.id, { lat: n.lat, lng: n.lng }]));
+  }, [nodes]);
+
   // ponytail: memoize route computation and display list to prevent recalculations on every render
   const allRoutes = useMemo(() => {
     if (!startNode || !destinationNode || startNode === destinationNode) {
@@ -194,9 +202,10 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
-      maxRoutes: 15
+      maxRoutes: 15,
+      coordsById
     });
-  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference]);
+  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, coordsById]);
 
   const routes = allRoutes;
 
