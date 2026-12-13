@@ -1,6 +1,7 @@
 import React, { memo, useRef } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
+import { capLimitMessage } from '../utils/empty-state';
 
 /**
  * @typedef {Object} Props
@@ -10,6 +11,9 @@ import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
  * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
  * @property {string} startNode
  * @property {string} destinationNode
+ * @property {number} [maxFare]
+ * @property {number} [maxWalkDistanceKm]
+ * @property {() => void} onClearCaps
  */
 
 /**
@@ -23,7 +27,10 @@ function RouteList(props) {
     setSelectedRouteIndex,
     nodesById,
     startNode,
-    destinationNode
+    destinationNode,
+    maxFare,
+    maxWalkDistanceKm,
+    onClearCaps
   } = props;
 
   /** @param {string} id @returns {string} */
@@ -96,6 +103,19 @@ function RouteList(props) {
   }
 
   if (routes.length === 0) {
+    const capMessage = capLimitMessage({ maxFare, maxWalkDistanceKm });
+    if (capMessage !== null) {
+      return (
+        <div className="status-placeholder glass-card animate-fade-in">
+          <AlertTriangle size={32} className="placeholder-icon text-warning" />
+          <h3>No Routes Within Limits</h3>
+          <p>{capMessage}</p>
+          <button type="button" className="primary-btn mt-2" onClick={onClearCaps}>
+            Clear fare &amp; walk limits
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="status-placeholder glass-card animate-fade-in">
         <AlertTriangle size={32} className="placeholder-icon text-error" />

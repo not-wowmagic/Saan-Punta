@@ -4,6 +4,7 @@ import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES } from './utils/route-url';
+import { capLimitMessage } from './utils/empty-state';
 import { ROUTING_PROFILES } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
@@ -122,6 +123,10 @@ export default function App() {
   const setProfileId = useCallback((/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value }), [setPrefs]);
   const setMaxFare = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxFare: value }), [setPrefs]);
   const setMaxWalkDistanceKm = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxWalkDistanceKm: value }), [setPrefs]);
+  const clearCaps = useCallback(
+    () => setPrefs({ maxFare: undefined, maxWalkDistanceKm: undefined }),
+    [setPrefs]
+  );
   const setSelectedRouteIndex = useCallback(
     (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index }),
     []
@@ -302,13 +307,15 @@ export default function App() {
     } else if (startNode === destinationNode) {
       text = 'Starting point and destination are the same location.';
     } else if (allRoutes.length === 0) {
-      text = `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
+      text =
+        capLimitMessage({ maxFare, maxWalkDistanceKm }) ??
+        `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
     } else {
       text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
     }
     const timer = setTimeout(() => setAnnouncement(text), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById]);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm]);
 
   return (
     <div className="app-container">
@@ -407,6 +414,9 @@ export default function App() {
                 nodesById={nodesById}
                 startNode={startNode}
                 destinationNode={destinationNode}
+                maxFare={maxFare}
+                maxWalkDistanceKm={maxWalkDistanceKm}
+                onClearCaps={clearCaps}
               />
             </section>
 
