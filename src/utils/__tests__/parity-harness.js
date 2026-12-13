@@ -42,48 +42,6 @@ const nodes = /** @type {import('../types.js').TransitNode[]} */ (routesData.nod
  * @property {import('../types.js').RoutingOptions} options
  */
 
-/** @type {ParityConfig[]} */
-export const PARITY_CONFIGS = [
-  { id: 'default', file: 'default.json', group: 'default', options: {} },
-  ...Object.keys(ROUTING_PROFILES).flatMap((profileId) => [
-    {
-      id: `profile-${profileId}`,
-      file: `profile-${profileId}.json`,
-      group: /** @type {'profiles'} */ ('profiles'),
-      options: { profileId: /** @type {import('../types.js').RoutingProfileId} */ (profileId) }
-    },
-    {
-      id: `profile-${profileId}-discount`,
-      file: `profile-${profileId}-discount.json`,
-      group: /** @type {'profiles'} */ ('profiles'),
-      options: {
-        profileId: /** @type {import('../types.js').RoutingProfileId} */ (profileId),
-        isDiscounted: true
-      }
-    }
-  ]),
-  ...['shared', 'special'].flatMap((tricycleMode) =>
-    ['aircon', 'ordinary'].flatMap((busPreference) =>
-      ['svc', 'sjt'].flatMap((trainPreference) =>
-        [false, true].map((isDiscounted) => {
-          const base = `farepref-${tricycleMode}-${busPreference}-${trainPreference}`;
-          return {
-            id: isDiscounted ? `${base}-discount` : base,
-            file: `${isDiscounted ? `${base}-discount` : base}.json`,
-            group: /** @type {'fareprefs'} */ ('fareprefs'),
-            options: {
-              tricycleMode: /** @type {'shared'|'special'} */ (tricycleMode),
-              busPreference: /** @type {'aircon'|'ordinary'} */ (busPreference),
-              trainPreference: /** @type {'svc'|'sjt'} */ (trainPreference),
-              ...(isDiscounted ? { isDiscounted: true } : {})
-            }
-          };
-        })
-      )
-    )
-  )
-];
-
 /**
  * PR-12 capped-search goldens (NEW files only; the pre-existing default,
  * profile and farepref fixtures stay byte-frozen). Each config exercises a
@@ -126,7 +84,48 @@ const CAP_PARITY_CONFIGS = [
   }
 ];
 
-PARITY_CONFIGS.push(...CAP_PARITY_CONFIGS);
+/** @type {ParityConfig[]} */
+export const PARITY_CONFIGS = [
+  { id: 'default', file: 'default.json', group: 'default', options: {} },
+  ...Object.keys(ROUTING_PROFILES).flatMap((profileId) => [
+    {
+      id: `profile-${profileId}`,
+      file: `profile-${profileId}.json`,
+      group: /** @type {'profiles'} */ ('profiles'),
+      options: { profileId: /** @type {import('../types.js').RoutingProfileId} */ (profileId) }
+    },
+    {
+      id: `profile-${profileId}-discount`,
+      file: `profile-${profileId}-discount.json`,
+      group: /** @type {'profiles'} */ ('profiles'),
+      options: {
+        profileId: /** @type {import('../types.js').RoutingProfileId} */ (profileId),
+        isDiscounted: true
+      }
+    }
+  ]),
+  ...['shared', 'special'].flatMap((tricycleMode) =>
+    ['aircon', 'ordinary'].flatMap((busPreference) =>
+      ['svc', 'sjt'].flatMap((trainPreference) =>
+        [false, true].map((isDiscounted) => {
+          const base = `farepref-${tricycleMode}-${busPreference}-${trainPreference}`;
+          return {
+            id: isDiscounted ? `${base}-discount` : base,
+            file: `${isDiscounted ? `${base}-discount` : base}.json`,
+            group: /** @type {'fareprefs'} */ ('fareprefs'),
+            options: {
+              tricycleMode: /** @type {'shared'|'special'} */ (tricycleMode),
+              busPreference: /** @type {'aircon'|'ordinary'} */ (busPreference),
+              trainPreference: /** @type {'svc'|'sjt'} */ (trainPreference),
+              ...(isDiscounted ? { isDiscounted: true } : {})
+            }
+          };
+        })
+      )
+    )
+  ),
+  ...CAP_PARITY_CONFIGS
+];
 
 /**
  * @param {'default'|'profiles'|'fareprefs'|'caps'} group
