@@ -16,21 +16,21 @@
   .glass-card,
   .map-lock-btn {
     background: var(--bg-card-solid);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .app-header {
     background: var(--bg-primary);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .map-legend,
   .map-notice {
     background: var(--bg-card-solid);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .modal-overlay {

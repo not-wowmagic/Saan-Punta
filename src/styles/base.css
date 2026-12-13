@@ -67,8 +67,10 @@ h1, h2, h3, h4, h5, h6 {
 /* Glassmorphism utility card */
 .glass-card {
   background: var(--bg-card);
-  backdrop-filter: blur(var(--blur-lg));
+  /* -webkit- first, standard second: with the reverse order the CSS
+     minifier drops the standard declaration (verified in built CSS). */
   -webkit-backdrop-filter: blur(var(--blur-lg));
+  backdrop-filter: blur(var(--blur-lg));
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -105,7 +107,7 @@ h1, h2, h3, h4, h5, h6 {
    each owning file (sm 10->4, md 12->6). */
 @media (max-width: 768px) {
   .glass-card {
-    backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
