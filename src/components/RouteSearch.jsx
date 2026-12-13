@@ -124,7 +124,7 @@ function RouteSearch(props) {
 
       <div className="search-inputs">
         <div className="input-group">
-          <label htmlFor="start-node-select" className="input-label">
+          <label htmlFor="start-node-select" className="input-label" id="start-node-select-label">
             Starting Point
           </label>
           <SearchableDropdown
@@ -149,7 +149,7 @@ function RouteSearch(props) {
         </div>
 
         <div className="input-group">
-          <label htmlFor="dest-node-select" className="input-label">
+          <label htmlFor="dest-node-select" className="input-label" id="dest-node-select-label">
             Destination
           </label>
           <SearchableDropdown
