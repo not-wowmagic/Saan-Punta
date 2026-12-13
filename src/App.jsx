@@ -77,7 +77,9 @@ const samePrefs = (a, b) =>
   a.tricycleMode === b.tricycleMode &&
   a.busPreference === b.busPreference &&
   a.trainPreference === b.trainPreference &&
-  a.profileId === b.profileId;
+  a.profileId === b.profileId &&
+  a.maxFare === b.maxFare &&
+  a.maxWalkDistanceKm === b.maxWalkDistanceKm;
 
 
 /**
@@ -102,7 +104,7 @@ export default function App() {
     ...DEFAULT_PREFERENCES,
     selectedRouteIndex: 0
   });
-  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, selectedRouteIndex } = prefsState;
+  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, selectedRouteIndex } = prefsState;
 
   // Stable setter identities so memoized RouteSearch/RouteList keep
   // bailing out on unrelated renders (dispatch itself is stable).
@@ -182,14 +184,16 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
-      profileId
+      profileId,
+      maxFare,
+      maxWalkDistanceKm
     };
     if (samePrefs(current, lastSavedPrefs.current)) {
       return;
     }
     lastSavedPrefs.current = current;
     savePreferences(current);
-  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId]);
+  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm]);
 
   // Keep the URL in sync after user changes (replaceState only — no history
   // spam, back/forward intact). Loading and mount runs are skipped so
