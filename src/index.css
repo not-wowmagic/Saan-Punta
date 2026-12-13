@@ -19,7 +19,36 @@
   --accent-purple: #8b5cf6; /* Train */
   --accent-orange: #f97316; /* Tricycle */
   --accent-cyan: #06b6d4; /* Moto Taxi */
-  
+
+  /* Semantic surfaces and mode colors (PR-10 slice 1: every hardcoded
+     hex below :root now resolves here. Mode colors mirror MODE_COLORS
+     in src/utils/constants.js, the single JS source: jeepney/train/
+     tricycle/moto alias their accent tokens, bus/taxi/walk are the
+     modes with no pre-existing accent token. Badge text tints are
+     the shipped light-on-dark variants, tokenized unchanged.) */
+  --surface-input: #0f172a;
+  --surface-raised: #1e293b;
+  --border-strong: #334155;
+  --bg-deep: #090d16;
+  --text-inverse: #ffffff;
+  --bg-card-solid: var(--surface-input);
+  --overlay-solid: rgba(2, 6, 23, 0.97);
+  --mode-jeepney: var(--accent-primary);
+  --mode-bus: #db2777;
+  --mode-train: var(--accent-purple);
+  --mode-taxi: #dc2626;
+  --mode-moto: var(--accent-cyan);
+  --mode-walk: #9ca3af;
+  --mode-tricycle: var(--accent-orange);
+  --mode-jeepney-text: #93c5fd;
+  --mode-bus-text: #f472b6;
+  --mode-train-text: #c084fc;
+  --mode-taxi-text: #fca5a5;
+  --mode-moto-text: #67e8f9;
+  --mode-walk-text: #d1d5db;
+  --mode-tricycle-text: #fdba74;
+  --warning-moto-text: #a5f3fc;
+
   --font-display: 'Outfit', 'Inter', sans-serif;
   --font-sans: 'Inter', sans-serif;
   
@@ -53,7 +82,7 @@ body {
   background-image: 
     radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.1) 0px, transparent 40%),
     radial-gradient(circle at 80% 80%, rgba(139, 92, 246, 0.08) 0px, transparent 40%),
-    linear-gradient(to bottom, #020617, #090d16);
+    linear-gradient(to bottom, var(--bg-primary), var(--bg-deep));
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -73,11 +102,11 @@ h1, h2, h3, h4, h5, h6 {
   background: var(--bg-primary);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--surface-raised);
   border-radius: var(--radius-sm);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: var(--border-strong);
 }
 
 /* Glassmorphism utility card */
@@ -139,7 +168,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .disclaimer-link:hover {
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 /* Header */
@@ -165,7 +194,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .logo-icon {
-  background: #1e293b;
+  background: var(--surface-raised);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: var(--accent-primary);
   width: 40px;
@@ -182,7 +211,7 @@ h1, h2, h3, h4, h5, h6 {
 .brand-text h1 {
   font-size: 1.5rem;
   font-weight: 800;
-  background: linear-gradient(to right, #fff 30%, var(--text-secondary) 100%);
+  background: linear-gradient(to right, var(--text-inverse) 30%, var(--text-secondary) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -234,7 +263,7 @@ h1, h2, h3, h4, h5, h6 {
 .section-title {
   font-size: 1.2rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .section-subtitle {
@@ -275,8 +304,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .swap-btn {
-  background-color: #1e293b;
-  border: 1px solid #334155;
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-strong);
   color: var(--text-secondary);
   width: 36px;
   height: 36px;
@@ -290,7 +319,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .swap-btn:hover {
   background-color: var(--accent-primary);
-  color: white;
+  color: var(--text-inverse);
   transform: rotate(180deg);
 }
 
@@ -326,7 +355,7 @@ h1, h2, h3, h4, h5, h6 {
 .discount-title {
   font-size: 0.85rem;
   font-weight: 600;
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .discount-subtitle {
@@ -353,7 +382,7 @@ h1, h2, h3, h4, h5, h6 {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #334155;
+  background-color: var(--border-strong);
   transition: .4s;
   border-radius: 24px;
 }
@@ -365,7 +394,7 @@ h1, h2, h3, h4, h5, h6 {
   width: 18px;
   left: 3px;
   bottom: 3px;
-  background-color: white;
+  background-color: var(--text-inverse);
   transition: .4s;
   border-radius: 50%;
 }
@@ -443,7 +472,7 @@ input:checked + .toggle-slider:before {
 .fare-value {
   font-size: 1.4rem;
   font-weight: 800;
-  color: #fff;
+  color: var(--text-inverse);
   font-family: var(--font-display);
 }
 
@@ -481,15 +510,15 @@ input:checked + .toggle-slider:before {
   border-radius: 6px;
   font-size: 0.7rem;
   font-weight: 600;
-  color: #fff;
+  color: var(--text-inverse);
 }
 
-.mode-jeepney { background-color: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3); color: #93c5fd; }
-.mode-train { background-color: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); color: #c084fc; }
-.mode-taxi { background-color: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; }
-.mode-moto_taxi { background-color: rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.3); color: #67e8f9; }
-.mode-walk { background-color: rgba(156, 163, 175, 0.15); border: 1px solid rgba(156, 163, 175, 0.3); color: #d1d5db; }
-.mode-tricycle { background-color: rgba(249, 115, 22, 0.15); border: 1px solid rgba(249, 115, 22, 0.3); color: #fdba74; }
+.mode-jeepney { background-color: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3); color: var(--mode-jeepney-text); }
+.mode-train { background-color: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); color: var(--mode-train-text); }
+.mode-taxi { background-color: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: var(--mode-taxi-text); }
+.mode-moto_taxi { background-color: rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.3); color: var(--mode-moto-text); }
+.mode-walk { background-color: rgba(156, 163, 175, 0.15); border: 1px solid rgba(156, 163, 175, 0.3); color: var(--mode-walk-text); }
+.mode-tricycle { background-color: rgba(249, 115, 22, 0.15); border: 1px solid rgba(249, 115, 22, 0.3); color: var(--mode-tricycle-text); }
 
 .badge-text {
   font-weight: 600;
@@ -541,7 +570,7 @@ input:checked + .toggle-slider:before {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
+  color: var(--text-inverse);
   z-index: 2;
   box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
 }
@@ -549,7 +578,7 @@ input:checked + .toggle-slider:before {
 .step-connector {
   width: 2px;
   flex: 1;
-  background-color: #334155;
+  background-color: var(--border-strong);
   margin: 4px 0;
 }
 
@@ -571,7 +600,7 @@ input:checked + .toggle-slider:before {
 }
 
 .step-mode-title {
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .step-fare {
@@ -626,13 +655,13 @@ input:checked + .toggle-slider:before {
 .warning-taxi {
   background-color: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
+  color: var(--mode-taxi-text);
 }
 
 .warning-mototaxi {
   background-color: rgba(6, 182, 212, 0.08);
   border: 1px solid rgba(6, 182, 212, 0.15);
-  color: #a5f3fc;
+  color: var(--warning-moto-text);
 }
 
 .warning-inline-icon {
@@ -706,7 +735,7 @@ input:checked + .toggle-slider:before {
 
 .map-popup {
   font-family: var(--font-sans);
-  color: #0f172a;
+  color: var(--surface-input);
 }
 
 .map-popup strong {
@@ -717,14 +746,14 @@ input:checked + .toggle-slider:before {
 .node-popup-title {
   font-size: 0.9rem;
   margin-bottom: 4px;
-  color: #0f172a;
+  color: var(--surface-input);
 }
 
 .popup-badge {
   display: inline-block;
   font-size: 0.65rem;
   font-weight: 700;
-  color: white;
+  color: var(--text-inverse);
   padding: 2px 6px;
   border-radius: 4px;
   margin-bottom: 4px;
@@ -756,7 +785,7 @@ input:checked + .toggle-slider:before {
 .legend-title {
   font-size: 0.75rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-inverse);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -781,14 +810,14 @@ input:checked + .toggle-slider:before {
   width: 16px;
   height: 4px;
   border-radius: 2px;
-  background-color: var(--legend-color, #3b82f6);
+  background-color: var(--legend-color, var(--mode-jeepney));
 }
 
 /* Walk swatch: transparent fill with a dashed rule in the mode color
    (color arrives via the per-row --legend-color custom property). */
 .legend-line--dashed {
   background-color: transparent;
-  border-bottom: 2px dashed var(--legend-color, #9ca3af);
+  border-bottom: 2px dashed var(--legend-color, var(--mode-walk));
 }
 
 /* Leaflet theme adjustments */
@@ -805,7 +834,7 @@ input:checked + .toggle-slider:before {
 }
 
 .leaflet-bar a:hover {
-  background-color: #1e293b !important;
+  background-color: var(--surface-raised) !important;
 }
 
 .leaflet-popup-content-wrapper {
@@ -862,7 +891,7 @@ input:checked + .toggle-slider:before {
 
 .modal-title-container h2 {
   font-size: 1.4rem;
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .modal-body {
@@ -872,7 +901,7 @@ input:checked + .toggle-slider:before {
 }
 
 .highlight-text {
-  color: #fff;
+  color: var(--text-inverse);
   font-weight: 500;
   margin-bottom: 16px;
 }
@@ -907,7 +936,7 @@ input:checked + .toggle-slider:before {
 
 .primary-btn {
   background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%);
-  color: white;
+  color: var(--text-inverse);
   border: none;
   font-family: var(--font-display);
   font-weight: 700;
@@ -1028,7 +1057,7 @@ input:checked + .toggle-slider:before {
 .mode-bus { 
   background-color: rgba(219, 39, 119, 0.15); 
   border: 1px solid rgba(219, 39, 119, 0.3); 
-  color: #f472b6; 
+  color: var(--mode-bus-text); 
 }
 
 /* Searchable Dropdown Custom Styles */
@@ -1040,8 +1069,8 @@ input:checked + .toggle-slider:before {
 .searchable-dropdown-control {
   display: flex;
   align-items: center;
-  background-color: #0f172a;
-  border: 1px solid #334155;
+  background-color: var(--surface-input);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   padding: 0 14px;
   height: 50px;
@@ -1065,7 +1094,7 @@ input:checked + .toggle-slider:before {
 .dropdown-search-input {
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--text-inverse);
   font-family: var(--font-sans);
   font-size: 0.9rem;
   outline: none;
@@ -1096,7 +1125,7 @@ input:checked + .toggle-slider:before {
 
 .clear-dropdown-btn:hover {
   background-color: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .dropdown-chevron-icon {
@@ -1111,8 +1140,8 @@ input:checked + .toggle-slider:before {
   top: calc(100% + 6px);
   left: 0;
   right: 0;
-  background: #0b1329;
-  border: 1px solid #334155;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   max-height: 250px;
   overflow-y: auto;
@@ -1127,7 +1156,7 @@ input:checked + .toggle-slider:before {
 }
 
 .dropdown-options-list::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--surface-raised);
   border-radius: 3px;
 }
 
@@ -1144,8 +1173,8 @@ input:checked + .toggle-slider:before {
 
 .dropdown-option-item:hover,
 .dropdown-option-item.highlighted {
-  background-color: #1e293b;
-  color: #fff;
+  background-color: var(--surface-raised);
+  color: var(--text-inverse);
 }
 
 .dropdown-option-item.selected {
@@ -1189,7 +1218,7 @@ input:checked + .toggle-slider:before {
 }
 
 .preferences-toggle-btn:hover {
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .toggle-label-text {
@@ -1227,10 +1256,10 @@ input:checked + .toggle-slider:before {
 
 .preference-options-row {
   display: flex;
-  background: #0f172a;
+  background: var(--surface-input);
   padding: 3px;
   border-radius: var(--radius-sm);
-  border: 1px solid #1e293b;
+  border: 1px solid var(--surface-raised);
 }
 
 .profile-options-row {
@@ -1262,12 +1291,12 @@ input:checked + .toggle-slider:before {
 }
 
 .pref-btn:hover {
-  color: #fff;
+  color: var(--text-inverse);
 }
 
 .pref-btn.active {
   background-color: var(--accent-primary);
-  color: #fff;
+  color: var(--text-inverse);
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
 }
 
@@ -1435,7 +1464,7 @@ input:checked + .toggle-slider:before {
 }
 
 .map-notice-dismiss:hover {
-  color: #fff;
+  color: var(--text-inverse);
   background-color: rgba(255, 255, 255, 0.08);
 }
 
