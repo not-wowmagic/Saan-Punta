@@ -1,7 +1,7 @@
 import React, { useEffect, useState, memo } from 'react';
 import L from 'leaflet';
 import LeafletMap from './LeafletMap';
-import { Lock, Unlock } from 'lucide-react';
+import { Lock, Unlock } from './icons';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
 import { logger } from '../utils/logger';

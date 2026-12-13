@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
-import { Route, AlertTriangle } from 'lucide-react';
+import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';

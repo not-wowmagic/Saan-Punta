@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from 'lucide-react';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from './icons';
 import { PROFILE_LIST } from '../utils/profiles';
 import { buildShareUrl } from '../utils/route-url';
 import SearchableDropdown from './SearchableDropdown';

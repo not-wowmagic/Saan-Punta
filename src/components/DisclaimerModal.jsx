@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from './icons';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
 
 /**

@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from 'lucide-react';
+import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 
 /**

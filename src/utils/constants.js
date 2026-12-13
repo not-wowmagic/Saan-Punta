@@ -1,5 +1,5 @@
 // ponytail: Shared constants for transport modes to prevent duplication and drift.
-import { Bus, Train, Car, Bike, Footprints, Zap } from 'lucide-react';
+import { Bus, Train, Car, Bike, Footprints, Zap } from '../components/icons';
 
 export const MODE_ICONS = {
   jeepney: Bus,
