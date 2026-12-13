@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X, Star } from './icons';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X, Star, LocateFixed } from './icons';
 import { PROFILE_LIST, ROUTING_PROFILES, ALL_MODES } from '../utils/profiles';
 import { MODE_LABELS } from '../utils/constants';
 import { buildShareUrl } from '../utils/route-url';
 import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
 import { MAX_FAVORITES, isFavorite } from '../utils/persistence';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { GeolocationError, geolocationErrorMessage, getCurrentPosition } from '../utils/geolocation';
+import { describeNearestStop, findNearestNode } from '../utils/nearest-node';
 import SearchableDropdown from './SearchableDropdown';
 
 /**
@@ -235,6 +237,7 @@ function RouteSearch(props) {
   // hint AND the polite announcement: the region stays mounted and only its
   // text changes, so a repeated message is still announced reliably.
   const [actionMessage, setActionMessage] = useState('');
+  const [isLocating, setIsLocating] = useState(false);
   const savePairRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
 
   const handleCopyShareLink = async () => {
@@ -317,6 +320,41 @@ function RouteSearch(props) {
     onClearRecents?.();
     setActionMessage('Recent searches cleared.');
     focusStartInput();
+  };
+
+  // "Use my location" (PR-13 slices 6-7+10): resolve one real platform fix,
+  // snap to the nearest shipped stop only inside the 500 m radius, and
+  // otherwise say exactly why nothing was filled. While resolving, the
+  // button is disabled so a second request can't race the first.
+  const handleUseLocation = async () => {
+    setActionMessage('');
+    setIsLocating(true);
+    try {
+      const fix = await getCurrentPosition();
+      const nearest = findNearestNode(nodes, fix);
+      if (nearest === null) {
+        setActionMessage('No transit stops are available yet. Choose a stop manually.');
+        return;
+      }
+      const verdict = describeNearestStop(nearest);
+      if (!verdict.withinThreshold) {
+        setActionMessage(verdict.message);
+        return;
+      }
+      const fillsStart = startNode === '';
+      setActionMessage(`${verdict.message} ${fillsStart ? 'Starting point set.' : 'Destination set.'}`);
+      if (fillsStart) {
+        setStartNode(nearest.node.id);
+      } else {
+        setDestinationNode(nearest.node.id);
+      }
+    } catch (error) {
+      setActionMessage(
+        error instanceof GeolocationError ? error.message : geolocationErrorMessage('unknown')
+      );
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   // Feedback is transient: the hint clears itself so a stale "Saved this
@@ -423,6 +461,14 @@ function RouteSearch(props) {
       </div>
 
       <div className="search-actions">
+        <button
+          type="button"
+          className="pref-btn action-btn"
+          onClick={handleUseLocation}
+          disabled={isLocating}
+        >
+          <LocateFixed size={16} /> {isLocating ? 'Locating…' : 'Use my location'}
+        </button>
         <button
           ref={savePairRef}
           type="button"
