@@ -24,11 +24,12 @@ function mkLeg(id, from, to, extra = {}) {
 }
 
 describe('parity harness config matrix', () => {
-  it('covers default + every profile x discount + fare-pref matrix (31 configs)', () => {
+  it('covers default + every profile x discount + fare-pref matrix + caps (36 configs)', () => {
     expect(configsForGroup('default')).toHaveLength(1);
     expect(configsForGroup('profiles')).toHaveLength(14);
     expect(configsForGroup('fareprefs')).toHaveLength(16);
-    expect(PARITY_CONFIGS).toHaveLength(31);
+    expect(configsForGroup('caps')).toHaveLength(5);
+    expect(PARITY_CONFIGS).toHaveLength(36);
   });
 
   it('has unique config ids and fixture filenames', () => {
