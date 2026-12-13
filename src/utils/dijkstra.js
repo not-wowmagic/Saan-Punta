@@ -460,6 +460,7 @@ function search(
  * @param {import('./types.js').ServiceKey|null} [initialServiceKey] Last service before a spur search.
  * @param {Map<string, {lat: number, lng: number}>} [coordsById] Node coordinates enabling the A* heuristic; absent = h ≡ 0.
  * @param {BannedSearchSpace|null} [banned] Nodes/edges excluded at relaxation time (Yen spurs); null = whole graph.
+ * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} [sharedPricing] Caller-owned pricer/memo for repeated searches with identical fare options (Yen spurs); absent = build one per search.
  * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
  *   Ordered edges origin→destination, or null when unreachable/invalid input.
  */
@@ -471,7 +472,8 @@ export function dijkstraSearch(
   stats = undefined,
   initialServiceKey = null,
   coordsById = undefined,
-  banned = null
+  banned = null,
+  sharedPricing = undefined
 ) {
   const profile = resolveProfile(options.profileId);
   const constraints = resolveConstraints(options);
@@ -494,18 +496,27 @@ export function dijkstraSearch(
   // the composed edge cost depends only on edge + options + profile - all
   // fixed for this search - so it is memoized once per edge. Transfer
   // pricing (getEdgeTransition) stays per-relaxation: it is state-dependent.
-  const fareAmountFor = makeFarePricer(options, profile);
-  /** @type {Map<import('./types.js').RoutingEdge, number>} */
-  const costByEdge = new Map();
-  /** @type {(edge: import('./types.js').RoutingEdge) => number} */
-  const edgeCostFor = (edge) => {
-    let cost = costByEdge.get(edge);
-    if (cost === undefined) {
-      cost = calculateEdgeCost(edge, options, profile, fareAmountFor(edge));
-      costByEdge.set(edge, cost);
-    }
-    return cost;
-  };
+  // A caller repeating searches with identical fare options (Yen spurs) can
+  // pass its own pricer/memo; ceilings do not affect either, so it is safe.
+  /** @type {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} */
+  let pricing;
+  if (sharedPricing !== undefined) {
+    pricing = sharedPricing;
+  } else {
+    const fareAmountFor = makeFarePricer(options, profile);
+    /** @type {Map<import('./types.js').RoutingEdge, number>} */
+    const costByEdge = new Map();
+    /** @type {(edge: import('./types.js').RoutingEdge) => number} */
+    const edgeCostFor = (edge) => {
+      let cost = costByEdge.get(edge);
+      if (cost === undefined) {
+        cost = calculateEdgeCost(edge, options, profile, fareAmountFor(edge));
+        costByEdge.set(edge, cost);
+      }
+      return cost;
+    };
+    pricing = { fare: fareAmountFor, cost: edgeCostFor };
+  }
 
   return search(
     graph,
@@ -513,7 +524,7 @@ export function dijkstraSearch(
     endNodeId,
     transferPenalty,
     excludedModes,
-    { fare: fareAmountFor, cost: edgeCostFor },
+    pricing,
     stats,
     initialServiceKey,
     heuristic,

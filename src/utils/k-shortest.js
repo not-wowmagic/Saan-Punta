@@ -304,7 +304,9 @@ export function findRouteAlternatives(
     searchOptions,
     undefined,
     null,
-    coordsById
+    coordsById,
+    null,
+    pricing
   );
   if (!first) {
     return [];
@@ -420,7 +422,8 @@ export function findRouteAlternatives(
         undefined,
         rootScore.lastServiceKey,
         coordsById,
-        { nodes: bannedNodes, edges: bannedEdges }
+        { nodes: bannedNodes, edges: bannedEdges },
+        pricing
       );
       if (!spur) {
         continue;
