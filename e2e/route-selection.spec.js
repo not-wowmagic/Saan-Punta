@@ -46,6 +46,8 @@ test('an unknown route signature leaves the default first route selected', async
   await expect(page.locator('.route-card').first()).toBeVisible();
   await expect(page.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'false');
+  // A signature that matches nothing is dropped from the address bar.
+  await expect(page).not.toHaveURL(/route=/);
 });
 
 test('changing an input resets selection and the URL route param with it', async ({ page }) => {
@@ -55,12 +57,15 @@ test('changing an input resets selection and the URL route param with it', async
   await expect(cards.first()).toBeVisible();
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute('aria-checked', 'true');
-  const secondSignature = new URL(page.url()).searchParams.get('route');
-  expect(secondSignature).toBeTruthy();
+  const thirdSignature = new URL(page.url()).searchParams.get('route');
+  expect(thirdSignature).toBeTruthy();
 
   await page.getByRole('button', { name: /Fares & Transport Preferences/ }).click();
   await page.getByRole('button', { name: 'Pinakamura', exact: true }).click();
   await expect(page.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'true');
   const afterSignature = new URL(page.url()).searchParams.get('route');
-  expect(afterSignature).not.toBe(secondSignature);
+  // The stale third-route signature must not survive, and the param must
+  // still describe the newly selected (first) route rather than disappear.
+  expect(afterSignature).not.toBeNull();
+  expect(afterSignature).not.toBe(thirdSignature);
 });

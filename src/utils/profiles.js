@@ -123,6 +123,20 @@ export function sanitizeModeList(value) {
   const provided = new Set(value);
   return ALL_MODES.filter((mode) => provided.has(mode));
 }
+
+/**
+ * True when the union of the profile's exclusions and the user's list leaves
+ * no traversable mode. Derived here (next to ALL_MODES) so the UI cannot
+ * re-implement the subset invariant with a length comparison.
+ *
+ * @param {import('./types.js').TransportMode[]|undefined} excludedModes
+ * @param {import('./types.js').RoutingProfile} [profile]
+ * @returns {boolean}
+ */
+export function areAllModesExcluded(excludedModes, profile = undefined) {
+  const effective = new Set([...(profile?.excludedModes ?? []), ...sanitizeModeList(excludedModes)]);
+  return ALL_MODES.every((mode) => effective.has(mode));
+}
 /** @type {ReadonlyArray<{id: import('./types.js').RoutingProfileId, label: string}>} */
 export const PROFILE_LIST = Object.values(ROUTING_PROFILES).map(({ id, label }) => ({
   id: /** @type {import('./types.js').RoutingProfileId} */ (id),

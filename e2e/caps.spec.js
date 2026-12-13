@@ -86,7 +86,7 @@ test('invalid cap input is announced inline, never applied, and keeps the last v
   await expect(fareInput).toHaveAttribute('aria-describedby', 'max-fare-input-error');
   // The invalid draft never reaches the engine: the last valid cap stays applied.
   expect(page.url()).toContain('budget=50');
-  expect(await routeCount(page)).toBe(cappedCount);
+  await expect.poll(() => routeCount(page)).toBe(cappedCount);
 
   await fareInput.fill('0');
   await expect(fareInput).toHaveAttribute('aria-invalid', 'true');
@@ -106,15 +106,47 @@ test('zero-route caps state explains the exact limit and offers a working clear 
 
   await expect(page.getByRole('heading', { name: 'No Routes Within Limits' })).toBeVisible();
   await expect(page.locator('.status-placeholder p').first()).toHaveText(
-    'No routes under ₱1. Raise the limit or clear it.'
+    'No routes within ₱1. Raise the limit or clear it.'
   );
   // The polite live region announces the same honest reason.
-  await expect(page.locator('#routes-live')).toContainText('No routes under ₱1');
+  await expect(page.locator('#routes-live')).toContainText('No routes within ₱1');
 
-  await page.getByRole('button', { name: 'Clear fare & walk limits' }).click();
+  await page.getByRole('button', { name: 'Clear limits' }).click();
   await expect(page.locator('.route-card').first()).toBeVisible();
+  // The action unmounts itself; focus moves to the restored first route.
+  await expect(page.locator('.route-card').first()).toBeFocused();
   await expect(page).not.toHaveURL(/budget=/);
   await expect(page.locator('#routes-live')).toContainText('route option');
+});
+
+test('a valid URL cap wins over persisted prefs; an invalid one falls through', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'saan_punta_preferences',
+      JSON.stringify({ version: 1, maxFare: 30, maxWalkDistanceKm: 2, excludedModes: ['walk'] })
+    );
+  });
+  await page.goto('/?from=plv&to=monumento&profile=pinakamadali&budget=50');
+  await dismissDisclaimer(page);
+  await openPreferences(page);
+  await expect(page.locator('#max-fare-input')).toHaveValue('50');
+
+  // Malformed budget is omitted by the decoder, so the stored 30 applies.
+  await page.goto('/?from=plv&to=monumento&profile=pinakamadali&budget=banana');
+  await dismissDisclaimer(page);
+  await openPreferences(page);
+  await expect(page.locator('#max-fare-input')).toHaveValue('30');
+  await expect(page.locator('#max-walk-input')).toHaveValue('2');
+});
+
+test('mode exclusions are not misattributed to the cap', async ({ page }) => {
+  await page.goto(
+    '/?from=plv&to=monumento&profile=pinakamadali&budget=50&exclude=jeepney,bus,train,taxi,moto_taxi,tricycle'
+  );
+  await dismissDisclaimer(page);
+  await expect(page.getByRole('heading', { name: 'No Routes Found' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No Routes Within Limits' })).toHaveCount(0);
+  await expect(page.locator('#routes-live')).not.toContainText('within ₱50');
 });
 
 test('cap controls meet the 44px target at 390px and stay keyboard usable', async ({ page }) => {

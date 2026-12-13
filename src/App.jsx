@@ -5,7 +5,7 @@ import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearc
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, routeSignature, findRouteIndexBySignature } from './utils/route-url';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
-import { ROUTING_PROFILES, ALL_MODES, sanitizeModeList } from './utils/profiles';
+import { ROUTING_PROFILES, sanitizeModeList, areAllModesExcluded } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
 import RouteSearch from './components/RouteSearch';
@@ -124,7 +124,10 @@ export default function App() {
   });
   const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, excludedModes: excludedModesPref, selectedRouteIndex } = prefsState;
   const excludedModes = excludedModesPref ?? EMPTY_MODES;
-  const allModesExcluded = excludedModes.length === ALL_MODES.length;
+  const activeProfileConfig = ROUTING_PROFILES[profileId];
+  const allModesExcluded = areAllModesExcluded(excludedModes, activeProfileConfig);
+  const hasModeExclusions =
+    excludedModes.length > 0 || (activeProfileConfig.excludedModes?.length ?? 0) > 0;
 
   // Stable setter identities so memoized RouteSearch/RouteList keep
   // bailing out on unrelated renders (dispatch itself is stable).
@@ -294,17 +297,39 @@ export default function App() {
   // signature is consumed exactly once: an unknown route (caps/profile
   // changed it away) leaves the default first-route selection alone.
   useEffect(() => {
-    if (!hydrated || !startNode || !destinationNode) {
+    if (!hydrated) {
       return;
     }
     const pending = pendingRouteSignature.current;
     if (pending === null) {
       return;
     }
+    // Consume the pending signature on the first hydrated render even when
+    // the endpoints are unusable: a later unrelated search must not adopt it.
     pendingRouteSignature.current = null;
+    if (!startNode || !destinationNode) {
+      return;
+    }
     const index = findRouteIndexBySignature(allRoutes, pending);
-    if (index >= 0 && index !== selectedRouteIndex) {
-      setSelectedRouteIndex(index);
+    if (index >= 0) {
+      if (index !== selectedRouteIndex) {
+        setSelectedRouteIndex(index);
+      }
+      return;
+    }
+    // Unknown route: keep the default selection and drop the stale param so
+    // the address bar never advertises a route that is not displayed.
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('route')) {
+        params.delete('route');
+        const query = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+        );
+      }
     }
   }, [hydrated, startNode, destinationNode, allRoutes, selectedRouteIndex, setSelectedRouteIndex]);
 
@@ -374,14 +399,14 @@ export default function App() {
       text = ALL_MODES_EXCLUDED_MESSAGE;
     } else if (allRoutes.length === 0) {
       text =
-        capLimitMessage({ maxFare, maxWalkDistanceKm }) ??
+        (hasModeExclusions ? null : capLimitMessage({ maxFare, maxWalkDistanceKm })) ??
         `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
     } else {
       text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
     }
     const timer = setTimeout(() => setAnnouncement(text), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded]);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, hasModeExclusions]);
 
   return (
     <div className="app-container">
@@ -487,6 +512,7 @@ export default function App() {
                 maxWalkDistanceKm={maxWalkDistanceKm}
                 onClearCaps={clearCaps}
                 allModesExcluded={allModesExcluded}
+                hasModeExclusions={hasModeExclusions}
                 onClearExcludedModes={clearExcludedModes}
               />
             </section>

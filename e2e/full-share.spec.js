@@ -50,6 +50,8 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   await page.locator('#max-fare-input').fill('50');
   await page.locator('#max-walk-input').fill('0.5');
   await page.getByRole('group', { name: 'Modes to avoid:' }).getByRole('button', { name: 'Taxi', exact: true }).click();
+  await expect(page).toHaveURL(/budget=50/);
+  await expect(page).toHaveURL(/walk=0.5/);
   await expect(page.locator('.route-card').first()).toBeVisible();
   await page.locator('.route-card').nth(1).click();
   await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
@@ -76,9 +78,9 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   await dismissDisclaimer(sharedPage);
   await expect(sharedPage.locator('.route-card').first()).toBeVisible();
   await openPreferences(sharedPage);
-  await expect(sharedPage.getByRole('button', { name: 'Special (Solo)', exact: true })).toHaveClass(/active/);
-  await expect(sharedPage.getByRole('button', { name: 'Ordinary Bus', exact: true })).toHaveClass(/active/);
-  await expect(sharedPage.getByRole('button', { name: 'Single Ticket', exact: true })).toHaveClass(/active/);
+  await expect(sharedPage.getByRole('button', { name: 'Special (Solo)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sharedPage.getByRole('button', { name: 'Ordinary Bus', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sharedPage.getByRole('button', { name: 'Single Ticket', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(sharedPage.locator('#max-fare-input')).toHaveValue('50');
   await expect(sharedPage.locator('#max-walk-input')).toHaveValue('0.5');
   await expect(
@@ -95,9 +97,9 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   await dismissDisclaimer(legacyPage);
   await expect(legacyPage.locator('.route-card').first()).toBeVisible();
   await openPreferences(legacyPage);
-  await expect(legacyPage.getByRole('button', { name: 'Shared (Regular)', exact: true })).toHaveClass(/active/);
-  await expect(legacyPage.getByRole('button', { name: 'Aircon Bus', exact: true })).toHaveClass(/active/);
-  await expect(legacyPage.getByRole('button', { name: 'SVC / Beep Card', exact: true })).toHaveClass(/active/);
+  await expect(legacyPage.getByRole('button', { name: 'Shared (Regular)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(legacyPage.getByRole('button', { name: 'Aircon Bus', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(legacyPage.getByRole('button', { name: 'SVC / Beep Card', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(legacyPage.locator('#max-fare-input')).toHaveValue('');
   await expect(legacyPage.locator('#max-walk-input')).toHaveValue('');
   await expect(legacyPage.locator('.caps-error')).toHaveCount(0);

@@ -1,4 +1,4 @@
-import React, { memo, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE } from '../utils/empty-state';
@@ -15,6 +15,7 @@ import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE }
  * @property {number} [maxWalkDistanceKm]
  * @property {() => void} onClearCaps
  * @property {boolean} allModesExcluded
+ * @property {boolean} hasModeExclusions
  * @property {() => void} onClearExcludedModes
  */
 
@@ -34,6 +35,7 @@ function RouteList(props) {
     maxWalkDistanceKm,
     onClearCaps,
     allModesExcluded,
+    hasModeExclusions,
     onClearExcludedModes
   } = props;
 
@@ -86,6 +88,16 @@ function RouteList(props) {
     cardRefs.current[next]?.focus();
   };
 
+  // Empty-state actions unmount themselves when they succeed. Move focus to
+  // the first restored route card so keyboard users are not dropped on body.
+  const restoreFocusRef = useRef(false);
+  useEffect(() => {
+    if (restoreFocusRef.current && routes.length > 0) {
+      restoreFocusRef.current = false;
+      cardRefs.current[0]?.focus();
+    }
+  }, [routes.length]);
+
   if (!startNode || !destinationNode) {
     return (
       <div className="status-placeholder glass-card animate-fade-in">
@@ -113,21 +125,21 @@ function RouteList(props) {
           <AlertTriangle size={32} className="placeholder-icon text-warning" />
           <h3>{ALL_MODES_EXCLUDED_TITLE}</h3>
           <p>{ALL_MODES_EXCLUDED_MESSAGE}</p>
-          <button type="button" className="primary-btn mt-2" onClick={onClearExcludedModes}>
+          <button type="button" className="primary-btn mt-2" onClick={() => { restoreFocusRef.current = true; onClearExcludedModes(); }}>
             Re-enable all modes
           </button>
         </div>
       );
     }
-    const capMessage = capLimitMessage({ maxFare, maxWalkDistanceKm });
+    const capMessage = hasModeExclusions ? null : capLimitMessage({ maxFare, maxWalkDistanceKm });
     if (capMessage !== null) {
       return (
         <div className="status-placeholder glass-card animate-fade-in">
           <AlertTriangle size={32} className="placeholder-icon text-warning" />
           <h3>No Routes Within Limits</h3>
           <p>{capMessage}</p>
-          <button type="button" className="primary-btn mt-2" onClick={onClearCaps}>
-            Clear fare &amp; walk limits
+          <button type="button" className="primary-btn mt-2" onClick={() => { restoreFocusRef.current = true; onClearCaps(); }}>
+            Clear limits
           </button>
         </div>
       );

@@ -44,13 +44,20 @@ test('excluding a mode filters routes, is exposed as aria-pressed, and persists'
   await expect.poll(async () => page.locator('.route-card').count()).toBeLessThan(before);
   expect(await page.locator('.route-card .mode-taxi').count()).toBe(0);
 
-  await page.reload();
+  // Persistence is proven without the URL param: navigate to the clean search
+  // URL and let stored preferences hydrate the exclusion.
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('saan_punta_preferences') ?? '{}').excludedModes)
+    )
+    .toEqual(['taxi']);
+  await page.goto(SEARCH);
   await dismissDisclaimer(page);
   await openPreferences(page);
   await expect(
     page.getByRole('group', { name: 'Modes to avoid:' }).getByRole('button', { name: 'Taxi', exact: true })
   ).toHaveAttribute('aria-pressed', 'true');
-  expect(page.url()).toContain('exclude=taxi');
+  expect(page.url()).not.toContain('exclude=');
 });
 
 test('all modes excluded shows the specific empty state and re-enable restores routes', async ({ page }) => {
@@ -67,7 +74,7 @@ test('all modes excluded shows the specific empty state and re-enable restores r
 
   await expect(page.getByRole('heading', { name: 'All Modes Excluded' })).toBeVisible();
   await expect(page.locator('.status-placeholder p').first()).toHaveText(
-    'Every transport mode is excluded, so no route can be built. Re-enable at least one mode in Fares & Transport Preferences.'
+    'Every transport mode is excluded, so no route can be built. Re-enable the modes you can use.'
   );
   await expect(page.locator('#routes-live')).toContainText('Every transport mode is excluded');
   await expect(page.locator('.route-card')).toHaveCount(0);
@@ -82,6 +89,22 @@ test('all modes excluded shows the specific empty state and re-enable restores r
   await expect(page).not.toHaveURL(/exclude=/);
 });
 
+test('profile exclusions count toward the all-modes empty state', async ({ page }) => {
+  await page.goto(SEARCH);
+  await dismissDisclaimer(page);
+  await openPreferences(page);
+  await page.getByRole('button', { name: 'No Taxi / No Moto-Taxi', exact: true }).click();
+  const group = page.getByRole('group', { name: 'Modes to avoid:' });
+  for (const label of ['Jeepney', 'Public Bus', 'LRT/MRT Train', 'Walk', 'Tricycle']) {
+    await group.getByRole('button', { name: label, exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'All Modes Excluded' })).toBeVisible();
+  await expect(page.locator('.route-card')).toHaveCount(0);
+  // The effective state is honest: profile modes are pressed AND disabled.
+  await expect(group.getByRole('button', { name: 'Taxi', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.getByRole('button', { name: 'Taxi', exact: true })).toBeDisabled();
+});
+
 test('the profile note is honest about exclusions the profile already applies', async ({ page }) => {
   await page.goto(SEARCH);
   await dismissDisclaimer(page);
@@ -92,9 +115,13 @@ test('the profile note is honest about exclusions the profile already applies', 
   await expect(page.locator('.pref-note')).toHaveText(
     'Profile "No Taxi / No Moto-Taxi" already excludes Taxi, Motorcycle Taxi.'
   );
-  // Profile exclusions are not rewritten into the user's own toggles.
+  // Profile exclusions show up as effective, disabled state; they are not
+  // rewritten into the user's persisted list (no exclude= param).
   const group = page.getByRole('group', { name: 'Modes to avoid:' });
-  await expect(group.getByRole('button', { name: 'Taxi', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  const taxi = group.getByRole('button', { name: 'Taxi', exact: true });
+  await expect(taxi).toHaveAttribute('aria-pressed', 'true');
+  await expect(taxi).toBeDisabled();
+  await expect(group.getByRole('button', { name: 'Motorcycle Taxi', exact: true })).toBeDisabled();
   expect(page.url()).not.toContain('exclude=taxi');
 });
 

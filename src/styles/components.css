@@ -800,6 +800,10 @@ input:checked + .toggle-slider:before {
   color: var(--text-inverse);
 }
 
+.pref-btn:disabled {
+  cursor: not-allowed;
+}
+
 .pref-btn.active {
   /* PR-11 slice 5: white on --accent-primary was 3.68:1 at 12px; the
      hover blue step passes AA (5.17:1) for the same white text. */
@@ -850,6 +854,12 @@ input:checked + .toggle-slider:before {
   border-color: var(--accent-danger);
 }
 
+/* Invalid keeps its red ring even while focused (the blue glow would win). */
+.caps-input-wrap.is-invalid:focus-within {
+  border-color: var(--accent-danger);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+}
+
 .caps-input {
   flex: 1;
   min-width: 0;
@@ -892,7 +902,8 @@ input:checked + .toggle-slider:before {
   color: var(--accent-danger);
 }
 
-/* Recent searches + share link (were inline styles in RouteSearch) */.recent-searches {
+/* Recent searches + share link (were inline styles in RouteSearch) */
+.recent-searches {
   margin-top: var(--space-3);
 }
 
