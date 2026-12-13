@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X } from './icons';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X, Star } from './icons';
 import { PROFILE_LIST, ROUTING_PROFILES, ALL_MODES } from '../utils/profiles';
 import { MODE_LABELS } from '../utils/constants';
 import { buildShareUrl } from '../utils/route-url';
 import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
+import { MAX_FAVORITES, isFavorite } from '../utils/persistence';
+import { copyTextToClipboard } from '../utils/clipboard';
 import SearchableDropdown from './SearchableDropdown';
 
 /**
@@ -32,6 +34,10 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
+ * @property {import('../utils/persistence.js').FavoriteEntry[]} [favorites]
+ * @property {() => void} [onToggleFavorite]
+ * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onRemoveFavorite]
+ * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onSelectFavorite]
  */
 
 /**
@@ -208,7 +214,11 @@ function RouteSearch(props) {
     setExcludedModes,
     routeSignature,
     recentSearches = [],
-    onSelectRecent
+    onSelectRecent,
+    favorites = [],
+    onToggleFavorite,
+    onRemoveFavorite,
+    onSelectFavorite
   } = props;
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -217,6 +227,11 @@ function RouteSearch(props) {
   // announced here instead of via aria-live on the button itself.
   const [copyStatus, setCopyStatus] = useState('');
   const copiedTimer = useRef(/** @type {number | null} */ (null));
+  // Favorites feedback (PR-13 slice 2). One message serves as the visible
+  // hint AND the polite announcement: the region stays mounted and only its
+  // text changes, so a repeated message is still announced reliably.
+  const [actionMessage, setActionMessage] = useState('');
+  const savePairRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
 
   const handleCopyShareLink = async () => {
     const url = buildShareUrl(`${window.location.origin}${window.location.pathname}`, {
@@ -232,29 +247,7 @@ function RouteSearch(props) {
       excludedModes,
       routeSignature
     });
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    if (!copied) {
-      // Fallback for browsers/contexts without the async clipboard API.
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.className = 'clipboard-textarea';
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextToClipboard(url);
     setLinkCopied(copied);
     setCopyStatus(copied ? 'Link copied to clipboard' : 'Copy failed. The share link could not be copied automatically.');
     if (copiedTimer.current) {
@@ -262,6 +255,63 @@ function RouteSearch(props) {
     }
     copiedTimer.current = setTimeout(() => { setLinkCopied(false); setCopyStatus(''); }, 2500);
   };
+
+  const pairComplete = startNode !== '' && destinationNode !== '' && startNode !== destinationNode;
+  const pairSaved = pairComplete && isFavorite(favorites, { from: startNode, to: destinationNode });
+
+  // Toggle the current pair. A full list is refused in the data layer, so
+  // the copy here says why instead of pretending the save worked (PR-13
+  // decision: reject the 11th, never silently evict a saved trip).
+  const handleToggleFavorite = () => {
+    if (!pairComplete) {
+      return;
+    }
+    if (pairSaved) {
+      onToggleFavorite?.();
+      setActionMessage('Removed from saved trips.');
+      return;
+    }
+    if (favorites.length >= MAX_FAVORITES) {
+      setActionMessage(`Saved trips are full (${MAX_FAVORITES}). Remove one to save another.`);
+      return;
+    }
+    onToggleFavorite?.();
+    setActionMessage('Saved this trip.');
+  };
+
+  const handleRemoveFavorite = (/** @type {import('../utils/persistence.js').FavoriteEntry} */ entry) => {
+    onRemoveFavorite?.(entry);
+    setActionMessage('Removed from saved trips.');
+    // The removed chip (and possibly the whole row) unmounts; move focus to
+    // a control that always exists rather than dropping it on <body>.
+    window.setTimeout(() => {
+      if (savePairRef.current && !savePairRef.current.disabled) {
+        savePairRef.current.focus();
+      } else {
+        document.getElementById('start-node-select')?.focus();
+      }
+    }, 0);
+  };
+
+  // Feedback is transient: the hint clears itself so a stale "Saved this
+  // trip." cannot be mistaken for the current state. The live region keeps
+  // its node across clears, so the next message is announced again.
+  const actionTimer = useRef(/** @type {number | null} */ (null));
+  useEffect(() => {
+    if (actionMessage === '') {
+      return;
+    }
+    if (actionTimer.current !== null) {
+      clearTimeout(actionTimer.current);
+    }
+    actionTimer.current = window.setTimeout(() => setActionMessage(''), 6000);
+    return () => {
+      if (actionTimer.current !== null) {
+        clearTimeout(actionTimer.current);
+        actionTimer.current = null;
+      }
+    };
+  }, [actionMessage]);
 
   const handleSwap = () => {
     const temp = startNode;
@@ -345,6 +395,58 @@ function RouteSearch(props) {
           />
         </div>
       </div>
+
+      <div className="search-actions">
+        <button
+          ref={savePairRef}
+          type="button"
+          className={`pref-btn action-btn ${pairSaved ? 'active' : ''}`}
+          aria-pressed={pairSaved}
+          disabled={!pairComplete}
+          title={pairComplete ? 'Save this trip for one-tap reuse' : 'Choose two different stops first'}
+          onClick={handleToggleFavorite}
+        >
+          <Star size={16} /> Save this trip
+        </button>
+      </div>
+
+      {favorites.length > 0 && (
+        <div id="favorites-row" className="recent-searches" role="group" aria-labelledby="favorites-label">
+          <span className="input-label" id="favorites-label">Saved trips</span>
+          <div className="recent-searches-row">
+            {favorites.map((entry) => (
+              <div className="search-chip" key={`${entry.from}->${entry.to}`}>
+                <button
+                  type="button"
+                  className="pref-btn search-chip-main"
+                  onClick={() => onSelectFavorite?.(entry)}
+                  aria-label={`Run saved trip from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
+                >
+                  <Star size={12} className="chip-star" />
+                  <span className="recent-search-chip-text">
+                    {recentName(entry.from)} → {recentName(entry.to)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="chip-remove-btn"
+                  onClick={() => handleRemoveFavorite(entry)}
+                  aria-label={`Remove saved trip from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title="Remove from saved trips"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {actionMessage !== '' && <p className="search-hint">{actionMessage}</p>}
+      <span className="sr-only" role="status" aria-live="polite">
+        {actionMessage}
+      </span>
 
       {recentSearches.length > 0 && (
         <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">

@@ -938,6 +938,88 @@ input:checked + .toggle-slider:before {
   white-space: nowrap;
 }
 
+/* Search actions and saved-trip chips (PR-13). Buttons reuse the shared
+   44px control height, the global focus ring and the pressed-state
+   accent; the chip keeps its remove control as a sibling button so no
+   nested interactive element is ever created. */
+.search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.action-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  min-width: max-content;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+}
+
+.action-btn:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.search-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 85%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  overflow: hidden;
+}
+
+.search-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: 0;
+  text-align: left;
+}
+
+.chip-star {
+  flex: 0 0 auto;
+  color: var(--accent-warning);
+}
+
+.chip-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border-light);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.chip-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--text-inverse);
+}
+
+.search-hint {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
 .share-link-btn {
   display: flex;
   align-items: center;

@@ -2,7 +2,7 @@ import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, l
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { getCheapestRoute } from './utils/dijkstra';
-import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
+import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, loadFavorites, saveFavorites, addFavorite, removeFavorite, isFavorite, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, ROUTE_URL_FIELD_BY_PARAM, routeSignature, findRouteIndexBySignature } from './utils/route-url';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
@@ -210,6 +210,9 @@ export default function App() {
   const [recentSearches, setRecentSearches] = useState(
     /** @type {import('./utils/persistence.js').RecentSearchEntry[]} */ ([])
   );
+  const [favorites, setFavorites] = useState(
+    /** @type {import('./utils/persistence.js').FavoriteEntry[]} */ ([])
+  );
   const recordedPairRef = useRef(/** @type {string | null} */ (null));
   const lastSavedPrefs = useRef({ ...DEFAULT_PREFERENCES });
   // Route selection requested by a share link, applied once results settle
@@ -245,6 +248,7 @@ export default function App() {
         setDataset(expanded);
         dispatchPrefs({ type: 'HYDRATE', prefs: merged });
         setRecentSearches(loadRecentSearches(undefined, ids));
+        setFavorites(loadFavorites(undefined, ids));
         setHydrated(true);
       })
       .catch(() => {
@@ -379,6 +383,31 @@ export default function App() {
       recordRecentSearch({ from: startNode, to: destinationNode }, undefined, validNodeIds)
     );
   }, [startNode, destinationNode, allRoutes.length, validNodeIds]);
+
+  // Favorite pairs (PR-13 slice 2): the saved unit is one ordered journey,
+  // so unpinning is keyed by the pair and cannot erase another trip that
+  // shares an endpoint. Every mutation writes the same sanitized payload the
+  // hook will reload, so the storage key never drifts from the UI.
+  const toggleFavorite = useCallback(() => {
+    if (!startNode || !destinationNode || startNode === destinationNode) {
+      return;
+    }
+    const pair = { from: startNode, to: destinationNode };
+    const next = isFavorite(favorites, pair)
+      ? removeFavorite(favorites, pair)
+      : addFavorite(favorites, pair, validNodeIds);
+    saveFavorites(next);
+    setFavorites(next);
+  }, [favorites, startNode, destinationNode, validNodeIds]);
+
+  const removeFavoritePair = useCallback(
+    (/** @type {import('./utils/persistence.js').FavoriteEntry} */ entry) => {
+      const next = removeFavorite(favorites, entry);
+      saveFavorites(next);
+      setFavorites(next);
+    },
+    [favorites]
+  );
 
   const activeRoute = allRoutes[selectedRouteIndex] || null;
   const activeSignature = activeRoute ? routeSignature(activeRoute) : undefined;
@@ -577,6 +606,12 @@ export default function App() {
                 routeSignature={activeSignature}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
+                  setPrefs({ startNode: entry.from, destinationNode: entry.to });
+                }}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                onRemoveFavorite={removeFavoritePair}
+                onSelectFavorite={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });
                 }}
               />
