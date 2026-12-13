@@ -1,0 +1,189 @@
+/* PR-10 slice 5 split of index.css. Import order in index.css
+   (tokens, base, layout, components, map, modal) preserves the
+   pre-split cascade; breakpoint rules moved to their owning file. */
+/* Layout container */
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Disclaimer Footer */
+.disclaimer-footer {
+  padding: var(--space-3) var(--space-6);
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  z-index: 1000;
+  position: relative;
+}
+
+.disclaimer-text {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.disclaimer-link {
+  background: transparent;
+  border: none;
+  color: var(--accent-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  transition: color var(--transition-fast);
+}
+
+.disclaimer-link:hover {
+  color: var(--text-inverse);
+}
+
+/* Header */
+.app-header {
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--border-light);
+  background: rgba(2, 6, 23, 0.5);
+  backdrop-filter: blur(10px);
+}
+
+.header-content {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.logo-icon {
+  background: var(--surface-raised);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--accent-primary);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: var(--text-lg);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.brand-text h1 {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  background: linear-gradient(to right, var(--text-inverse) 30%, var(--text-secondary) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.brand-text p {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Dashboard Grid (Desktop & Tablet) */
+.main-content {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 420px 1fr;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  height: 100%;
+  overflow: hidden;
+  padding-right: var(--space-1);
+}
+
+.map-panel {
+  height: 100%;
+  position: relative;
+}
+
+/* Responsive layout rules (tablet/mobile, formerly the combined
+   breakpoint blocks after the modal rules; declarations unchanged). */
+@media (max-width: 1024px) {
+  .main-content {
+    grid-template-columns: 360px 1fr;
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+  
+  .sidebar-panel {
+    height: 100%;
+  }
+  
+  .map-panel {
+    height: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  html, body {
+    overflow: hidden;
+  }
+
+  .main-content {
+    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: var(--space-3);
+    gap: var(--space-3);
+    overflow: hidden;
+  }
+
+  .map-panel {
+    height: 40%;
+    order: 1; /* Map stacks above cards on mobile */
+  }
+
+  .sidebar-panel {
+    height: 60%;
+    order: 2; /* Controls and cards stack below map */
+    overflow-y: auto;
+    padding-right: 0;
+    padding-bottom: 72px;
+  }
+  
+  .app-header {
+    padding: var(--space-4) var(--space-3);
+  }
+  
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    font-size: var(--text-md);
+  }
+  
+  .brand-text h1 {
+    font-size: var(--text-lg);
+  }
+}
