@@ -208,11 +208,12 @@ export default function SearchableDropdown(props) {
         </span>
       </div>
 
-      {isOpen && filteredOptions.length === 0 && (
-        <div className="sr-only" role="status" aria-live="polite">
-          No locations match your search
-        </div>
-      )}
+      {/* Always mounted, text toggled only (sol-loop R1 S1): a live
+          region that mounts together with its text is not reliably
+          announced by several SR/browser combinations. */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {isOpen && filteredOptions.length === 0 ? 'No locations match your search' : ''}
+      </div>
 
       {isOpen && (
         <ul

@@ -308,9 +308,10 @@ function RouteSearch(props) {
             <div className="discount-text-wrapper">
               <span className="discount-title">Concessionary Discount</span>
               <span className="discount-subtitle">20% off for Students, Seniors & PWDs</span>
-              {/* Accessible name carries the state (PR-11 slice 8); the
-                  native checkbox checked state announces it too. */}
-              <span className="sr-only">{isDiscounted ? 'Discount on' : 'Discount off'}</span>
+              {/* State is carried by the native checkbox checked state
+                  itself; an sr-only on/off span was tried in slice 8 and
+                  removed in review (sol-loop R1 S2): it renamed the
+                  control on every toggle for no information gain. */}
             </div>
           </div>
           <div className="toggle-switch">

@@ -163,6 +163,13 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   await expect(startInput).toHaveAttribute('aria-activedescendant', await optionIdAt(0));
   await shot(page, 'keyboard-1440-combobox.png');
 
+  // Empty state: the pre-mounted polite status announces no matches.
+  await page.keyboard.type('zzzzqq');
+  await expect(page.locator('.dropdown-option-item')).toHaveCount(0);
+  await expect(page.locator('#combobox-container-start-node-select [role="status"]')).toHaveText(
+    'No locations match your search'
+  );
+
   await page.keyboard.press('Escape');
   await expect(startInput).toHaveAttribute('aria-expanded', 'false');
 
@@ -320,6 +327,22 @@ test('reduced motion: CSS motion collapses and the JS preference is seen', async
   expect(probe.media).toBe(true);
   expect(probe.swapTransition).toBeLessThanOrEqual(0.001);
   expect(probe.cardAnimation).toBeLessThanOrEqual(0.001);
+
+  // JS side (sol-loop R1 S3): selecting another route must fit the map
+  // instantly, not fly for 1.2s. The start marker's screen transform is
+  // final immediately after the fit and identical after a settle wait;
+  // under animate:true it would still be moving between the samples.
+  await expect
+    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
+    .toBeGreaterThanOrEqual(2);
+  await page.locator('.route-card').nth(1).locator('.fare-value').dispatchEvent('click');
+  await expect(page.locator('.route-card').nth(1)).toHaveClass(/active-route-card/);
+  const markerTransform = () =>
+    page.evaluate(() => document.querySelector('.leaflet-marker-icon')?.style.transform ?? '');
+  const firstSample = await markerTransform();
+  expect(firstSample).not.toBe('');
+  await page.waitForTimeout(700);
+  expect(await markerTransform()).toBe(firstSample);
 });
 
 test('target sizes at 390px: every control is at least 44px effective', async ({ page }) => {

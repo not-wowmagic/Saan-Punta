@@ -1811,8 +1811,10 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   `aria-label` inside a labelled group); preferences toggle (visible
   text + `aria-expanded/controls`); Routing Profile + Tricycle/Bus/
   Train pills (visible text + group label + `aria-pressed`);
-  discount checkbox (wrapping label incl. sr-only on/off state +
-  native checked); share button (visible text + sibling status);
+  discount checkbox (wrapping label + native checked state — an
+  sr-only on/off span was tried and removed in the sol-loop R1 review:
+  it renamed the control on toggle while the native checked state
+  already announces it); share button (visible text + sibling status);
   route radios (group label + checked/posinset, name from content);
   map lock (visible action text + `aria-pressed`); notice dismiss
   (`aria-label`); Leaflet zoom/popup-close (explicit `aria-label`s
