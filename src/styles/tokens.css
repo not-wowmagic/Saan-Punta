@@ -85,6 +85,13 @@
   --text-xl: 1.4rem;
   --text-2xl: 1.5rem;
 
+  /* Control-height scale (PR-10 slice 6): primary controls sit on
+     --control-h (44px touch-ready), secondary/small controls on
+     --control-h-sm (36px). PR-11 enforces target sizes; this slice
+     only puts every control on the one scale. */
+  --control-h: 44px;
+  --control-h-sm: 36px;
+
   --radius-lg: 16px;
   --radius-md: 12px;
   --radius-sm: 8px;
