@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { compactDataset, DATASET_ASSET_PATH } from './src/utils/compact-dataset.js';
+import { buildServiceWorker } from './scripts/sw-build.mjs';
 
 // https://vite.dev/config/
 
@@ -59,6 +60,61 @@ function compactDatasetPlugin() {
   };
 }
 
+/**
+ * Writes /sw.js after the build (PR-14 slice 2). The worker source is
+ * hand-written (`src/sw.js`); this hook fills its version + precache tokens
+ * from the files that were actually written, so install caches exactly this
+ * build. closeBundle, not generateBundle: the extracted CSS assets appear
+ * after user generateBundle hooks run, so only the emitted directory is a
+ * complete list.
+ * Dev has no sw.js on purpose: main.jsx only registers in production.
+ */
+function serviceWorkerPlugin() {
+  let root = process.cwd();
+  let base = '/';
+  let outDir = 'dist';
+  return {
+    name: 'service-worker',
+    /**
+     * @param {{root: string, base: string, build: {outDir: string}}} config Resolved Vite config.
+     */
+    configResolved(config) {
+      root = config.root;
+      base = config.base;
+      outDir = config.build.outDir;
+    },
+    closeBundle() {
+      const dir = join(root, outDir);
+      const assetNames = readdirSync(join(dir, 'assets'))
+        .filter((name) => name.endsWith('.js') || name.endsWith('.css'))
+        .sort();
+      const precache = [
+        `${base}index.html`,
+        `${base}manifest.webmanifest`,
+        `${base}favicon.svg`,
+        `${base}${DATASET_ASSET}`,
+        ...assetNames.map((name) => `${base}assets/${name}`)
+      ];
+      // Hash the emitted bytes, not just the filenames: a dataset or
+      // manifest change keeps its filename and must still bump the version.
+      const versionSeed = [
+        ...assetNames.map((name) => readFileSync(join(dir, 'assets', name), 'utf8')),
+        readFileSync(join(dir, 'index.html'), 'utf8'),
+        readFileSync(join(dir, DATASET_ASSET), 'utf8'),
+        readFileSync(join(dir, 'manifest.webmanifest'), 'utf8'),
+        readFileSync(join(dir, 'favicon.svg'), 'utf8')
+      ].join('\n');
+      const { source } = buildServiceWorker({
+        source: readFileSync(join(root, 'src', 'sw.js'), 'utf8'),
+        base,
+        precache,
+        versionSeed
+      });
+      writeFileSync(join(dir, 'sw.js'), source);
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), compactDatasetPlugin()],
+  plugins: [react(), compactDatasetPlugin(), serviceWorkerPlugin()],
 });
