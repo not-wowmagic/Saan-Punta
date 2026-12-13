@@ -469,6 +469,7 @@ export default function App() {
                 setMaxWalkDistanceKm={setMaxWalkDistanceKm}
                 excludedModes={excludedModes}
                 setExcludedModes={setExcludedModes}
+                routeSignature={activeSignature}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });

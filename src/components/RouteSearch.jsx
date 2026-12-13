@@ -29,6 +29,7 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {(value: number|undefined) => void} setMaxWalkDistanceKm
  * @property {import('../utils/types.js').TransportMode[]} excludedModes
  * @property {(value: import('../utils/types.js').TransportMode[]) => void} setExcludedModes
+ * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
  */
@@ -141,6 +142,7 @@ function RouteSearch(props) {
     setMaxWalkDistanceKm,
     excludedModes,
     setExcludedModes,
+    routeSignature,
     recentSearches = [],
     onSelectRecent
   } = props;
@@ -163,7 +165,8 @@ function RouteSearch(props) {
       tricycleMode,
       busPreference,
       trainPreference,
-      excludedModes
+      excludedModes,
+      routeSignature
     });
     let copied = false;
     try {
