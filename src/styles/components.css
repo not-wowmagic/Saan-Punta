@@ -800,8 +800,91 @@ input:checked + .toggle-slider:before {
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
 }
 
-/* Recent searches + share link (were inline styles in RouteSearch) */
-.recent-searches {
+/* Fare/walk cap inputs (PR-12 slice 3). Grouped in one row on wide
+   panels and stacked when the panel narrows; the wrapper owns the 44px
+   control height and its focus/invalid rings. */
+.caps-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.caps-field {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.caps-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.caps-input-wrap {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.caps-input-wrap:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+}
+
+.caps-input-wrap.is-invalid {
+  border-color: var(--accent-danger);
+}
+
+.caps-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.caps-input::placeholder {
+  color: var(--text-muted);
+}
+
+.caps-clear-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.caps-clear-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--text-inverse);
+}
+
+.caps-error {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--accent-danger);
+}
+
+/* Recent searches + share link (were inline styles in RouteSearch) */.recent-searches {
   margin-top: var(--space-3);
 }
 

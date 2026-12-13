@@ -53,3 +53,40 @@ export function parseCapParam(value, max) {
   }
   return normalizeCap(Number(text), max);
 }
+
+/**
+ * Validates one cap input field's draft text for the preferences UI.
+ * Empty text is a deliberate "no cap". A valid value is rounded to two
+ * decimals; a value that rounds to 0 (e.g. 0.004) is invalid, because the UI
+ * domain is positive caps only.
+ *
+ * @param {string} text
+ * @param {number} max
+ * @returns {{status: 'empty'} | {status: 'valid', value: number} | {status: 'invalid'}}
+ */
+export function validateCapInput(text, max) {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (trimmed === '') {
+    return { status: 'empty' };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) {
+    return { status: 'invalid' };
+  }
+  const value = Math.round(parsed * 100) / 100;
+  if (value <= 0 || value > max) {
+    return { status: 'invalid' };
+  }
+  return { status: 'valid', value };
+}
+
+/**
+ * Renders a stored cap for an input field ('' when unset).
+ *
+ * @param {number|undefined} value
+ * @returns {string}
+ */
+export function formatCap(value) {
+  return value === undefined ? '' : String(value);
+}
+

@@ -1,7 +1,8 @@
 import React, { useState, useRef, useMemo, useCallback, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from './icons';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X } from './icons';
 import { PROFILE_LIST } from '../utils/profiles';
 import { buildShareUrl } from '../utils/route-url';
+import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
 import SearchableDropdown from './SearchableDropdown';
 
 /**
@@ -21,9 +22,94 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {(value: 'svc'|'sjt') => void} setTrainPreference
  * @property {import('../utils/types.js').RoutingProfileId} profileId
  * @property {(value: import('../utils/types.js').RoutingProfileId) => void} setProfileId
+ * @property {number} [maxFare]
+ * @property {(value: number|undefined) => void} setMaxFare
+ * @property {number} [maxWalkDistanceKm]
+ * @property {(value: number|undefined) => void} setMaxWalkDistanceKm
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
  */
+
+/**
+ * One validated cap input. Keeps the user's draft text (so invalid input is
+ * visible and explained, never silently swallowed) while committing only
+ * empty or valid values upward. The draft re-syncs when the stored value
+ * changes from outside (share-link restore, empty-state clear).
+ *
+ * @param {{id: string, label: string, unit: string, value: number|undefined, max: number, errorText: string, onChange: (value: number|undefined) => void}} props
+ * @returns {import('react').JSX.Element}
+ */
+function CapField({ id, label, unit, value, max, errorText, onChange }) {
+  const [draft, setDraft] = useState(() => formatCap(value));
+  const [syncedValue, setSyncedValue] = useState(value);
+  // Adjust the draft during render when the stored cap changes from outside
+  // (share-link restore, empty-state clear). Typing commits the same value it
+  // already shows, so no adjustment fires mid-edit.
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    setDraft(formatCap(value));
+  }
+  const result = validateCapInput(draft, max);
+  const invalid = result.status === 'invalid';
+  const errorId = `${id}-error`;
+
+  /** @param {string} text */
+  const handleChange = (text) => {
+    setDraft(text);
+    // Re-validate the new text; the render-time result is one keystroke old.
+    const next = validateCapInput(text, max);
+    if (next.status === 'empty') {
+      if (value !== undefined) {
+        onChange(undefined);
+      }
+    } else if (next.status === 'valid' && next.value !== value) {
+      onChange(next.value);
+    }
+  };
+
+  return (
+    <div className="caps-field">
+      <label className="caps-label" htmlFor={id}>
+        {label} ({unit})
+      </label>
+      <div className={`caps-input-wrap ${invalid ? 'is-invalid' : ''}`}>
+        <input
+          id={id}
+          className="caps-input"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="No limit"
+          value={draft}
+          aria-invalid={invalid ? 'true' : undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          onChange={(e) => handleChange(e.target.value)}
+        />
+        {draft !== '' && (
+          <button
+            type="button"
+            className="caps-clear-btn"
+            aria-label={`Clear ${label.toLowerCase()} limit`}
+            title="Clear limit"
+            onClick={() => {
+              setDraft('');
+              if (value !== undefined) {
+                onChange(undefined);
+              }
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {invalid && (
+        <p className="caps-error" id={errorId}>
+          {errorText}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * @param {Props} props
@@ -46,6 +132,10 @@ function RouteSearch(props) {
     setTrainPreference,
     profileId,
     setProfileId,
+    maxFare,
+    setMaxFare,
+    maxWalkDistanceKm,
+    setMaxWalkDistanceKm,
     recentSearches = [],
     onSelectRecent
   } = props;
@@ -295,6 +385,31 @@ function RouteSearch(props) {
                 >
                   Single Ticket
                 </button>
+              </div>
+            </div>
+
+            {/* Hard ceilings (PR-12 slice 3): optional, validated inline. */}
+            <div className="preference-item">
+              <span className="preference-title" id="limits-label">Fare & Walk Limits:</span>
+              <div className="caps-fields" role="group" aria-labelledby="limits-label">
+                <CapField
+                  id="max-fare-input"
+                  label="Maximum fare"
+                  unit="₱"
+                  value={maxFare}
+                  max={MAX_FARE_CAP}
+                  errorText="Enter a fare above ₱0 and up to ₱100,000."
+                  onChange={setMaxFare}
+                />
+                <CapField
+                  id="max-walk-input"
+                  label="Maximum walking"
+                  unit="km"
+                  value={maxWalkDistanceKm}
+                  max={MAX_WALK_CAP}
+                  errorText="Enter a distance above 0 and up to 1,000 km."
+                  onChange={setMaxWalkDistanceKm}
+                />
               </div>
             </div>
           </div>

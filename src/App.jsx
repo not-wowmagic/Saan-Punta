@@ -120,6 +120,8 @@ export default function App() {
   const setBusPreference = useCallback((/** @type {'aircon'|'ordinary'} */ value) => setPrefs({ busPreference: value }), [setPrefs]);
   const setTrainPreference = useCallback((/** @type {'svc'|'sjt'} */ value) => setPrefs({ trainPreference: value }), [setPrefs]);
   const setProfileId = useCallback((/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value }), [setPrefs]);
+  const setMaxFare = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxFare: value }), [setPrefs]);
+  const setMaxWalkDistanceKm = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxWalkDistanceKm: value }), [setPrefs]);
   const setSelectedRouteIndex = useCallback(
     (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index }),
     []
@@ -254,10 +256,12 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
+      maxFare,
+      maxWalkDistanceKm,
       maxRoutes: 15,
       coordsById
     });
-  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, coordsById]);
+  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, maxFare, maxWalkDistanceKm, coordsById]);
 
   // Record a search only when it actually ran successfully: both endpoints
   // set and distinct, and at least one route computed. Recomputations for
@@ -386,6 +390,10 @@ export default function App() {
                 setTrainPreference={setTrainPreference}
                 profileId={profileId}
                 setProfileId={setProfileId}
+                maxFare={maxFare}
+                setMaxFare={setMaxFare}
+                maxWalkDistanceKm={maxWalkDistanceKm}
+                setMaxWalkDistanceKm={setMaxWalkDistanceKm}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });
