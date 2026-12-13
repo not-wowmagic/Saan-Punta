@@ -41,12 +41,16 @@ export default function SearchableDropdown(props) {
   );
 
   // Close resets query + highlight in the event handlers that close,
-  // instead of effects reacting to state after the fact.
+  // instead of effects reacting to state after the fact. Highlight
+  // resets only when the query actually changes ('' -> '' kept the old
+  // highlight index across reopen, exactly as the old effect did).
   const closeDropdown = useCallback(() => {
     setIsOpen(false);
-    setSearchQuery('');
-    setHighlightedIndex(0);
-  }, []);
+    if (searchQuery !== '') {
+      setSearchQuery('');
+      setHighlightedIndex(0);
+    }
+  }, [searchQuery]);
 
   // Close dropdown when clicking outside
   useEffect(() => {

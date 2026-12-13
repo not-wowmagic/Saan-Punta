@@ -41,6 +41,10 @@ export default function LeafletMap(props) {
   const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const mapRef = useRef(/** @type {import('leaflet').Map | null} */ (null));
   const groupRef = useRef(/** @type {import('leaflet').LayerGroup | null} */ (null));
+  // Live layers keyed for in-place reconciliation (segments by index,
+  // markers by id), so updates never discard layers or close popups.
+  const segmentLayers = useRef(new Map());
+  const markerLayers = useRef(new Map());
 
   // Init once; teardown removes the map (Leaflet cleans its DOM/listeners).
   useEffect(() => {
@@ -60,27 +64,63 @@ export default function LeafletMap(props) {
     };
   }, []);
 
-  // Data layers: rebuild the group whenever segments/markers change.
+  // Data layers: reconcile in place, keyed like react-leaflet's children
+  // were (segment order, marker id), so position/style/content updates
+  // keep layer instances - and any open popup - alive across lock
+  // toggles, rerenders, and OSRM coordinate arrivals.
   useEffect(() => {
     const group = groupRef.current;
     if (!group) {
       return;
     }
-    group.clearLayers();
-    for (const segment of segments) {
-      L.polyline(segment.positions, {
+    const seenSegments = new Set();
+    segments.forEach((segment, idx) => {
+      seenSegments.add(idx);
+      const style = {
         color: segment.color,
         weight: 5,
         opacity: 0.85,
         dashArray: segment.dashArray ?? undefined
-      })
-        .bindPopup(segment.popupHtml)
-        .addTo(group);
+      };
+      const existing = segmentLayers.current.get(idx);
+      if (!existing) {
+        segmentLayers.current.set(
+          idx,
+          L.polyline(segment.positions, style).bindPopup(segment.popupHtml).addTo(group)
+        );
+      } else {
+        existing.setLatLngs(segment.positions);
+        existing.setStyle(style);
+        existing.bindPopup(segment.popupHtml);
+      }
+    });
+    for (const [idx, layer] of segmentLayers.current) {
+      if (!seenSegments.has(idx)) {
+        group.removeLayer(layer);
+        segmentLayers.current.delete(idx);
+      }
     }
+
+    const seenMarkers = new Set();
     for (const marker of markers) {
-      L.marker(marker.position, { icon: marker.icon })
-        .bindPopup(marker.popupHtml)
-        .addTo(group);
+      seenMarkers.add(marker.id);
+      const existing = markerLayers.current.get(marker.id);
+      if (!existing) {
+        markerLayers.current.set(
+          marker.id,
+          L.marker(marker.position, { icon: marker.icon }).bindPopup(marker.popupHtml).addTo(group)
+        );
+      } else {
+        existing.setLatLng(marker.position);
+        existing.setIcon(marker.icon);
+        existing.bindPopup(marker.popupHtml);
+      }
+    }
+    for (const [id, layer] of markerLayers.current) {
+      if (!seenMarkers.has(id)) {
+        group.removeLayer(layer);
+        markerLayers.current.delete(id);
+      }
     }
   }, [segments, markers]);
 
@@ -121,9 +161,9 @@ export default function LeafletMap(props) {
         duration: 1.2
       });
     }
-    // boundsKey is the value-identity of `bounds`; bounds itself is read
+    // boundsKey is the value-identity of `bounds`; `bounds` is read
     // through it on purpose.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey]);
 
   return <div ref={containerRef} className="leaflet-map-container" />;

@@ -1,4 +1,4 @@
-import React, { useState, useReducer, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
@@ -44,8 +44,17 @@ function prefsReducer(state, action) {
   switch (action.type) {
     case 'HYDRATE':
       return { ...action.prefs, selectedRouteIndex: 0 };
-    case 'SET_PREFS':
-      return { ...state, ...action.prefs, selectedRouteIndex: 0 };
+    case 'SET_PREFS': {
+      // No-op dispatches (re-clicking the active pill/value) keep state -
+      // and the selection - exactly as the old useState bailout did.
+      const prefs = action.prefs;
+      const changed = (Object.keys(prefs)).some(
+        (key) =>
+          prefs[/** @type {keyof import('./utils/persistence.js').PersistedPreferences} */ (key)] !==
+          state[/** @type {keyof PrefsState} */ (key)]
+      );
+      return changed ? { ...state, ...prefs, selectedRouteIndex: 0 } : state;
+    }
     case 'SELECT_ROUTE':
       return { ...state, selectedRouteIndex: action.index };
     default:
@@ -95,16 +104,24 @@ export default function App() {
   });
   const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, selectedRouteIndex } = prefsState;
 
-  /** @param {Partial<import('./utils/persistence.js').PersistedPreferences>} prefs */
-  const setPrefs = (prefs) => dispatchPrefs({ type: 'SET_PREFS', prefs });
-  const setStartNode = (/** @type {string} */ value) => setPrefs({ startNode: value });
-  const setDestinationNode = (/** @type {string} */ value) => setPrefs({ destinationNode: value });
-  const setIsDiscounted = (/** @type {boolean} */ value) => setPrefs({ isDiscounted: value });
-  const setTricycleMode = (/** @type {'shared'|'special'} */ value) => setPrefs({ tricycleMode: value });
-  const setBusPreference = (/** @type {'aircon'|'ordinary'} */ value) => setPrefs({ busPreference: value });
-  const setTrainPreference = (/** @type {'svc'|'sjt'} */ value) => setPrefs({ trainPreference: value });
-  const setProfileId = (/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value });
-  const setSelectedRouteIndex = (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index });
+  // Stable setter identities so memoized RouteSearch/RouteList keep
+  // bailing out on unrelated renders (dispatch itself is stable).
+  const setPrefs = useCallback(
+    /** @param {Partial<import('./utils/persistence.js').PersistedPreferences>} prefs */
+    (prefs) => dispatchPrefs({ type: 'SET_PREFS', prefs }),
+    []
+  );
+  const setStartNode = useCallback((/** @type {string} */ value) => setPrefs({ startNode: value }), [setPrefs]);
+  const setDestinationNode = useCallback((/** @type {string} */ value) => setPrefs({ destinationNode: value }), [setPrefs]);
+  const setIsDiscounted = useCallback((/** @type {boolean} */ value) => setPrefs({ isDiscounted: value }), [setPrefs]);
+  const setTricycleMode = useCallback((/** @type {'shared'|'special'} */ value) => setPrefs({ tricycleMode: value }), [setPrefs]);
+  const setBusPreference = useCallback((/** @type {'aircon'|'ordinary'} */ value) => setPrefs({ busPreference: value }), [setPrefs]);
+  const setTrainPreference = useCallback((/** @type {'svc'|'sjt'} */ value) => setPrefs({ trainPreference: value }), [setPrefs]);
+  const setProfileId = useCallback((/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value }), [setPrefs]);
+  const setSelectedRouteIndex = useCallback(
+    (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index }),
+    []
+  );
 
   const [recentSearches, setRecentSearches] = useState(
     /** @type {import('./utils/persistence.js').RecentSearchEntry[]} */ ([])

@@ -312,10 +312,19 @@ function RouteMap(props) {
   }));
 
   const mapMarkers = displayedNodes.map((node) => {
+    // One branch per node type: icon and popup badge together.
     let markerIcon = GENERIC_MARKER_ICON;
-    if (node.type === 'start') markerIcon = START_MARKER_ICON;
-    else if (node.type === 'end') markerIcon = DEST_MARKER_ICON;
-    else if (node.type === 'transfer') markerIcon = TRANSFER_MARKER_ICON;
+    let badgeHtml = '';
+    if (node.type === 'start') {
+      markerIcon = START_MARKER_ICON;
+      badgeHtml = '<span class="popup-badge bg-primary">Starting Point (A)</span>';
+    } else if (node.type === 'end') {
+      markerIcon = DEST_MARKER_ICON;
+      badgeHtml = '<span class="popup-badge bg-danger">Destination (B)</span>';
+    } else if (node.type === 'transfer') {
+      markerIcon = TRANSFER_MARKER_ICON;
+      badgeHtml = '<span class="popup-badge bg-primary">Transfer (T)</span>';
+    }
 
     const legsInfo =
       activeRoute && activeRoute.legs.length > 0
@@ -331,9 +340,7 @@ function RouteMap(props) {
 
     const popupHtml =
       `<div class="map-popup"><strong class="node-popup-title">${escapeHtml(node.name)}</strong>` +
-      (node.type === 'start' ? '<span class="popup-badge bg-primary">Starting Point (A)</span>' : '') +
-      (node.type === 'end' ? '<span class="popup-badge bg-danger">Destination (B)</span>' : '') +
-      (node.type === 'transfer' ? '<span class="popup-badge bg-primary">Transfer (T)</span>' : '') +
+      badgeHtml +
       legsInfo +
       '</div>';
 

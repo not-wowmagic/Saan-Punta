@@ -17,7 +17,9 @@ export default function DisclaimerModal(props) {
   // Derived, not effect-synced: a manual override (banner reopen) wins,
   // otherwise the modal is open until accepted (persisted in storage).
   const [dismissed, setDismissed] = useState(
-    () => readStorageValue('saan_punta_disclaimer_accepted') === 'true'
+    // Same truthiness as the old effect: any non-empty stored value
+    // counts as accepted (the app only ever writes 'true').
+    () => Boolean(readStorageValue('saan_punta_disclaimer_accepted'))
   );
   const isOpen = isOpenOverride !== undefined ? isOpenOverride : !dismissed;
 
