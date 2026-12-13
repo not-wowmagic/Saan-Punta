@@ -1732,7 +1732,8 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   page top, and a non-consent modal's departure needs no next action
   hint. Scroll lock is the native modal inertness over the whole
   background (wheel/keyboard cannot reach the now-scrollable sidebar
-  behind the dialog; asserted by wheel probe in e2e), with the app
+  behind the dialog; asserted by sidebar-coordinate wheel + inert
+  background-focus probes in e2e), with the app
   shell's own `overflow:hidden` body behind it.
   Screenshot review caught the UA `fit-content` shrink-to-fit
   top-left placement (slice 9 fix: explicit `width/height:auto`).

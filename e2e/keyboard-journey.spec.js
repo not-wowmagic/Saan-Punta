@@ -142,18 +142,31 @@ test('modal: initial focus, Esc is session-only, trap holds, focus returns, Acce
   await page.keyboard.press('Tab');
   await expect.poll(async () => (await focused(page)).id).toBe('btn-accept-disclaimer');
 
-  // Scroll lock: wheeling over the backdrop cannot scroll the inert
-  // background sidebar (Spec review-wave add).
+  // Scroll lock + modality: while the dialog is open the background is
+  // inert, so a wheel over the backdrop cannot scroll the sidebar and a
+  // programmatic focus on a background control cannot land (the modal
+  // owns the active element). Probed at the sidebar's own coordinates
+  // rather than the dialog edge (sol-loop R3 S5).
+  const sidebarPoint = await page.evaluate(() => {
+    const r = document.querySelector('.sidebar-panel')?.getBoundingClientRect();
+    return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+  });
+  expect(sidebarPoint).not.toBeNull();
   const sidebarScrollBefore = await page.evaluate(
     () => document.querySelector('.sidebar-panel')?.scrollTop ?? -1
   );
-  await page.mouse.move(8, 8);
+  await page.mouse.move(sidebarPoint?.x ?? 0, sidebarPoint?.y ?? 0);
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(300);
   const sidebarScrollAfter = await page.evaluate(
     () => document.querySelector('.sidebar-panel')?.scrollTop ?? -1
   );
   expect(sidebarScrollAfter).toBe(sidebarScrollBefore);
+  const backgroundFocusLanded = await page.evaluate(() => {
+    /** @type {HTMLElement | null} */ (document.querySelector('#start-node-select'))?.focus();
+    return document.activeElement?.id ?? '';
+  });
+  expect(backgroundFocusLanded).toBe('btn-accept-disclaimer');
 
   // Backdrop click dismisses like Esc (session-only, no consent
   // recorded) and focus returns to the opener (the banner button).
@@ -507,7 +520,9 @@ test('motion control: without the preference the same fit animates (spy positive
   await expect.poll(() => fitCallCount(page), { timeout: 15000 }).toBeGreaterThan(0);
   const lastFit = await lastFitCall(page);
   expect(lastFit.animate).toBe(true);
-  expect(lastFit.duration).toBe(1.2);
+  // Tunable on purpose: the shipped flight is 1.2s, but retuning it is
+  // not a regression; the test only needs it to be animated at all.
+  expect(lastFit.duration).toBeGreaterThan(0);
 });
 
 test('target sizes at 390px: every control is at least 44px effective', async ({ page }) => {
