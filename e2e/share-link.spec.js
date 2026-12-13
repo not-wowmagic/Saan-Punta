@@ -122,14 +122,18 @@ test('copy-link button copies the shareable URL (mobile width, no layout break)'
     origin: new URL(page.url()).origin
   });
 
-  const copyButton = page.getByRole('button', { name: 'Copy shareable route link' });
+  // Accessible name is the visible text (PR-11 slice 4: the static
+  // aria-label + button aria-live were removed; the outcome is announced
+  // by the adjacent polite status instead).
+  const copyButton = page.getByRole('button', { name: 'Copy share link' });
   await expect(copyButton).toBeVisible();
   const box = await copyButton.boundingBox();
   expect(box).not.toBeNull();
   expect(box.width).toBeLessThanOrEqual(390);
 
   await copyButton.click();
-  await expect(copyButton).toContainText('Link copied!');
+  await expect(page.locator('.share-link-btn')).toContainText('Link copied!');
+  await expect(page.locator('.share-link-btn + span[role="status"]')).toHaveText('Link copied to clipboard');
 
   const clipboard = await page.evaluate(async () => {
     try {

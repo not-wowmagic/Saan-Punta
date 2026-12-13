@@ -1674,3 +1674,200 @@ geometry, 1x1 tiles; fonts live for the before set).
   in scroll regions, footer never covered), timeline axis is
   code-verified (no matrix frame expands a card at 390 —
   route-cards-scrolled crops at the mode strip in both sets).
+
+## PR-11 — Accessibility & semantics (2026-12-13)
+
+Branch `slim/pr11-a11y` from `origin/main` (`5065fe3`, PR-10 merged).
+Single-owner sequential slices (App.jsx/index.css/components); no
+parallel file edits. Skills loaded: sol-loop (mandatory pre-push),
+ponytail (native dialog/combobox patterns over JS machinery),
+antislop core + human + layoutmobile, accessibility-audit,
+playwright-best-practices, file-pr, babysit-pr, code-review.
+
+- **Antislop mode:** no saved preference exists on this machine
+  (`%APPDATA%\antislop\settings.json` absent). The assignment is
+  fully unattended (never ask), so the mode defaults to DURING for
+  this PR and is logged here instead of asked. No design direction
+  was needed: PR-10 tokens/identity are preserved; this PR changes
+  semantics, contrast steps, target sizes, and focus visibility only.
+- **accessibility-audit method:** the audit skill delegates to
+  `accessibility-scan` / `accessibility-inspect` sub-skills, which are
+  not installed in this environment (missing skill -> manual per
+  assignment). No axe dependency was added (no-new-deps invariant;
+  declined and logged here). Evidence instead: programmatic WCAG
+  luminance computation over every text/background pair on actual
+  (composited) surfaces, keyboard traces in the new e2e spec, DOM
+  semantics inspection, and rendered-size probes at 1440/390. The
+  per-criterion WCAG 2.2 AA report is in the PR body.
+- **Wave-0 re-audit verdicts vs PR-10 main:** DisclaimerModal (no
+  dialog semantics) CONFIRMED unfixed; combobox ARIA CONFIRMED
+  absent; route-card keyboard access CONFIRMED absent; copy-button
+  aria-live misuse CONFIRMED; pref-group labels CONFIRMED partial
+  (only Routing Profile labelled); contrast tokens CONFIRMED
+  unchanged (`--text-muted #64748b`); target sizes PARTIALLY fixed by
+  PR-10 (`--control-h` existed but most controls still used the 36px
+  step, disclaimer link ~14px, Leaflet zoom 30px); reduced motion
+  PARTIALLY fixed by PR-10 (global CSS kill-switch present in
+  `index.css`; the JS-driven Leaflet flight remained).
+- **Slice 1 — route radios.** Radiogroup container, roving-tabindex
+  radio cards (chosen over `<button>` because cards contain block
+  detail markup; role=radio on the existing div keeps markup valid
+  and mouse selection behavior unchanged — click additionally moves
+  focus to the card, which Safari needs since it does not focus divs
+  on click; Standards review corrected the earlier stronger claim).
+  Arrows wrap and move selection
+  with focus; Home/End; Enter/Space select. PR-10 inset-bar selected
+  cue kept.
+- **Slice 2 — modal.** Native `<dialog>` + `showModal()` chosen over a
+  hand-rolled trap (top layer, `::backdrop`, inert background, focus
+  restore are native). Esc/backdrop-click dismiss for the SESSION
+  only (`sessionDismissed` state) and never write the acceptance key:
+  consent remains the explicit Accept click, so an unaccepted visitor
+  is prompted again next load (honest semantics, verified by storage
+  assertion in e2e). Initial focus on Accept; opener recorded with a
+  fallback restore. First load has no opener element: focus lands at
+  the page top. The a11y review suggested moving it to the start
+  field; declined after probing — focusing a combobox opens its
+  option list over the destination field, which is worse than the
+  page top, and a non-consent modal's departure needs no next action
+  hint. Scroll lock is the native modal inertness over the whole
+  background (wheel/keyboard cannot reach the now-scrollable sidebar
+  behind the dialog; asserted by sidebar-coordinate wheel + inert
+  background-focus probes in e2e), with the app
+  shell's own `overflow:hidden` body behind it.
+  Screenshot review caught the UA `fit-content` shrink-to-fit
+  top-left placement (slice 9 fix: explicit `width/height:auto`).
+- **Slice 3 — combobox.** Full APG combobox/listbox wiring
+  (activedescendant + stable option ids, listbox labelled by the
+  visible field label via new label ids, Home/End/PageUp/PageDown,
+  `scrollIntoView({block:'nearest'})`, instant in all cases (smooth
+  made hover-highlight jump; instant is trivially reduced-motion
+  safe), polite empty-state status on an always-mounted region).
+  Mouse/typing paths untouched.
+- **Slice 4 — live regions.** Debounced (300ms) sr-only status owned
+  by App (always mounted, so zero-results and same-location branches
+  announce too — hoisted from RouteList in review) announces count +
+  endpoints + selected route (endpoint names included so same-count
+  re-searches re-announce). Copy button
+  loses `aria-live` and its static aria-label (visible text is now
+  the name; fixes label-in-name); a sibling polite status announces
+  copied/failed. Existing share e2e locator updated to the visible
+  name + status assertion (intent preserved).
+- **Slice 5 — contrast.** WCAG relative-luminance computation over
+  composited actual surfaces (card rgba over page gradient ends,
+  input, raised, list, meta wash, popup on white, legend 0.88 over
+  white tile). Script kept ephemeral; numbers below are the record.
+
+  | pair (text on surface) | before | after |
+  | --- | --- | --- |
+  | `--text-muted` on page `#020617` | 4.24 FAIL | 6.54 |
+  | `--text-muted` on page deep `#090d16` | 4.08 FAIL | 6.30 |
+  | `--text-muted` on card composite (worst) | 3.87 FAIL | 5.96 |
+  | `--text-muted` on input `#0f172a` | 3.75 FAIL | 5.79 |
+  | `--text-muted` on raised `#1e293b` | 3.07 FAIL | 4.74 |
+  | `--text-muted` on dropdown list `#0b1329` | 3.87 FAIL | 5.97 |
+  | `--text-muted` on preferences wash | 4.00 FAIL | 6.17 |
+  | `--text-muted` on meta-item wash | 3.62 FAIL | 5.58 |
+  | popup muted line on white | 4.76 (old token) | 7.58 (`--text-on-light`) |
+  | white on active pill `#3b82f6` | 3.68 FAIL | 5.17 (`#2563eb` step) |
+  | white on primary button light end | 3.68 FAIL | 5.17 / 6.70 (deep end) |
+  | white on popup badge blue | 3.68 FAIL | 5.17 |
+  | white on popup badge red | 3.76 FAIL | 4.83 (`#dc2626` step) |
+  | selected option blue on tint wash | 4.16 FAIL | 8.49 (light tint text) |
+  | `--border-strong` vs card/input/raised (1.4.11) | 1.78/1.72/1.41 FAIL | 3.87/3.75/3.07 (all edges pass) |
+  | white toggle knob on checked track (1.4.11) | 2.54 FAIL | 3.77 (deep green step) |
+  | popup moto warning amber on white | 2.15 FAIL | 5.02 (`--warning-on-light`, review-wave fix) |
+
+  `--text-muted #64748b -> #8494ab`: no single value passes both the
+  darkest raised surface and the white popup (luminance windows are
+  disjoint), so the popup line uses the new `--text-on-light #475569`.
+  Already-passing pairs re-verified unchanged: secondary text
+  (5.71-7.18), accent link on page (5.28-5.48), step fares (7.50),
+  all seven mode-badge tints (5.94-10.02), taxi/moto warnings
+  (9.46/13.75), legend over worst-case tile (4.92), focus ring vs
+  surfaces (3.68-5.00, non-text). The `--border-strong` token first
+  landed at #52657d (outside edges ~3:1, inside edges 2.45-2.99); the
+  review wave raised it to #64748b so every adjacent pair clears 3:1
+  (raised 3.07 / input 3.75 / card 3.87), closing 1.4.11 for control
+  boundaries. Remaining 1.4.11 undetermineds are recorded in the PR
+  report (scrollbar thumb, map polyline/pin graphics over tiles).
+- **Slice 6 — targets.** Before values are code-derived from PR-10
+  CSS (36px step = `--control-h-sm`); after values are measured with
+  a Playwright probe at 1440 and 390 (every row identical at both
+  widths except full-width rows):
+
+  | control | before (h) | after measured |
+  | --- | --- | --- |
+  | swap button | 36 | 44x44 |
+  | clear (x) button | 36 | 44x44 |
+  | dropdown option | 36 | 44 (h) |
+  | preferences toggle | 36 | 44 (h) |
+  | pref pills (all groups) | 36 | 44 (h) |
+  | View Details link | ~14 | 44 (h) x 90.6 |
+  | Leaflet zoom in/out | 30 | 44x44 |
+  | Leaflet popup close | ~18 | 44x44 |
+  | map lock | 44 | 44 (107.9-122.3 w) |
+  | discount switch | label 44, visual 44x24 | unchanged (label is the target; visual clears 24px minimum) |
+  | recent chip / share / search control / modal Accept / notice dismiss | 44 | 44 (unchanged, verified) |
+
+  The 36px `--control-h-sm` token had no remaining users after the
+  pass and is deleted. Exceptions with rationale: map pins (34px)
+  clear the WCAG 2.5.8 24px minimum and are spaced map objects;
+  Leaflet attribution is inline text (inline-link exception);
+  non-interactive badges/chips are not targets.
+- **Slice 7 — reduced motion.** PR-10 CSS kill-switch verified to
+  cover fades/slides/rotate/translate/stagger/pin-scale (e2e
+  emulation asserts computed durations collapse). `fitBounds` now
+  fits instantly under `prefers-reduced-motion` via a live
+  matchMedia ref that never refits on toggle alone. Dropdown
+  `scrollIntoView` behavior is motion-aware (slice 3).
+- **Slice 8 — names audit.** Every control's accessible name:
+  start/destination comboboxes (visible `<label for>`); clear-x
+  (`aria-label`); swap (`aria-label`); recent chips (descriptive
+  `aria-label` inside a labelled group); preferences toggle (visible
+  text + `aria-expanded/controls`); Routing Profile + Tricycle/Bus/
+  Train pills (visible text + group label + `aria-pressed`);
+  discount checkbox (wrapping label + native checked state — an
+  sr-only on/off span was tried and removed in the sol-loop R1 review:
+  it renamed the control on toggle while the native checked state
+  already announces it); share button (visible text + sibling status);
+  route radios (group label + checked/posinset, name from content);
+  map lock (visible action text + `aria-pressed`); notice dismiss
+  (`aria-label`); Leaflet zoom/popup-close (explicit `aria-label`s
+  set by LeafletMap); View Details (`aria-label`); modal Accept
+  (visible text); icon factory hides all decorative SVGs in one
+  place. No control is left name-less.
+- **Slice 9 — keyboard e2e + screenshot finds.** New
+  `e2e/keyboard-journey.spec.js` (modal lifecycle, tab-order
+  subsequence header->controls->cards->map->footer, combobox keys,
+  pills, radios, share, reduced-motion emulation, 390px target
+  probe) with focus-state screenshots at 1440/390. Screenshot review
+  caught two real defects fixed in-slice: dialog shrink-to-fit
+  placement, and keyboard-focused route cards off-screen when
+  preferences are expanded (sidebar scrolls as one column on desktop
+  as it already did on mobile; card stack keeps a 240px floor +
+  internal scroll). Chrome modal Tab cycling includes the dialog
+  element as a stop (button -> dialog stop -> button; background
+  never focused) — the trap assertion encodes exactly that.
+- **Local e2e port:** `127.0.0.1:4173` is occupied by a foreign
+  `node scripts/preview-headers.mjs` (PID verified, script absent
+  from this repo; NOT killed). Local e2e evidence therefore ran via
+  a temporary alt-port mirror config (41737, deleted uncommitted)
+  per the PR-04 precedent; CI runs the repo config on the standard
+  port and is authoritative.
+- **Bundle delta** (`check-bundle-size.mjs` method, final build):
+  JS total 130,318B -> 131,399B gzip (+1,081B; index 83,736B +
+  RouteMap 47,663B), CSS total 12,121B -> 12,277B gzip (+156B;
+  index 5,906B + Leaflet 6,371B) PASS (< 15,360B hard gate), dataset
+  asset unchanged 8,492B gzip. JS remains in REPORT-mode waiver
+  (PR-01 lead decision; PR-15 hard-fail-or-waive call).
+- **Invariants:** `routes.json` byte-untouched, parity goldens
+  untouched (no engine/fixture diff), no test weakened (two locator/
+  assertion updates where markup semantics changed: share-button
+  name, closed-dialog visibility), no new runtime or dev dependencies,
+  lint zero. Intended screenshot diffs are limited to: muted-text and
+  border lightening, darker active-pill/primary-button/badge fills,
+  selected-option text tint, taller pref rows/swap/clear/View
+  Details footer, larger Leaflet zoom buttons, visible focus rings
+  (new on cards), and the sidebar scroll container change. Everything
+  else is layout-identical.

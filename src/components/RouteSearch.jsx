@@ -51,6 +51,10 @@ function RouteSearch(props) {
   } = props;
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  // Separate polite status for the copy outcome (PR-11 slice 4): the
+  // button keeps its visible text as its accessible name; the result is
+  // announced here instead of via aria-live on the button itself.
+  const [copyStatus, setCopyStatus] = useState('');
   const copiedTimer = useRef(/** @type {number | null} */ (null));
 
   const handleCopyShareLink = async () => {
@@ -84,10 +88,11 @@ function RouteSearch(props) {
       }
     }
     setLinkCopied(copied);
+    setCopyStatus(copied ? 'Link copied to clipboard' : 'Copy failed. The share link could not be copied automatically.');
     if (copiedTimer.current) {
       clearTimeout(copiedTimer.current);
     }
-    copiedTimer.current = setTimeout(() => setLinkCopied(false), 2500);
+    copiedTimer.current = setTimeout(() => { setLinkCopied(false); setCopyStatus(''); }, 2500);
   };
 
   const handleSwap = () => {
@@ -124,7 +129,7 @@ function RouteSearch(props) {
 
       <div className="search-inputs">
         <div className="input-group">
-          <label htmlFor="start-node-select" className="input-label">
+          <label htmlFor="start-node-select" className="input-label" id="start-node-select-label">
             Starting Point
           </label>
           <SearchableDropdown
@@ -149,7 +154,7 @@ function RouteSearch(props) {
         </div>
 
         <div className="input-group">
-          <label htmlFor="dest-node-select" className="input-label">
+          <label htmlFor="dest-node-select" className="input-label" id="dest-node-select-label">
             Destination
           </label>
           <SearchableDropdown
@@ -163,8 +168,8 @@ function RouteSearch(props) {
       </div>
 
       {recentSearches.length > 0 && (
-        <div id="recent-searches" className="recent-searches">
-          <span className="input-label">Recent searches</span>
+        <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">
+          <span className="input-label" id="recent-searches-label">Recent searches</span>
           <div className="recent-searches-row">
             {recentSearches.map((entry) => (
               <button
@@ -223,14 +228,16 @@ function RouteSearch(props) {
               </div>
             </div>
 
-            {/* Tricycle preference */}
+            {/* Tricycle preference (PR-11 slice 8: group label + pressed
+                state, matching the Routing Profile pattern above) */}
             <div className="preference-item">
-              <span className="preference-title">Tricycle Fare Mode:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="tricycle-mode-label">Tricycle Fare Mode:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="tricycle-mode-label">
                 <button
                   type="button"
                   className={`pref-btn ${tricycleMode === 'shared' ? 'active' : ''}`}
                   onClick={() => setTricycleMode('shared')}
+                  aria-pressed={tricycleMode === 'shared'}
                 >
                   Shared (Regular)
                 </button>
@@ -238,6 +245,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${tricycleMode === 'special' ? 'active' : ''}`}
                   onClick={() => setTricycleMode('special')}
+                  aria-pressed={tricycleMode === 'special'}
                 >
                   Special (Solo)
                 </button>
@@ -246,12 +254,13 @@ function RouteSearch(props) {
 
             {/* Bus preference */}
             <div className="preference-item">
-              <span className="preference-title">Bus Class:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="bus-preference-label">Bus Class:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="bus-preference-label">
                 <button
                   type="button"
                   className={`pref-btn ${busPreference === 'aircon' ? 'active' : ''}`}
                   onClick={() => setBusPreference('aircon')}
+                  aria-pressed={busPreference === 'aircon'}
                 >
                   Aircon Bus
                 </button>
@@ -259,6 +268,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${busPreference === 'ordinary' ? 'active' : ''}`}
                   onClick={() => setBusPreference('ordinary')}
+                  aria-pressed={busPreference === 'ordinary'}
                 >
                   Ordinary Bus
                 </button>
@@ -267,12 +277,13 @@ function RouteSearch(props) {
 
             {/* Train preference */}
             <div className="preference-item">
-              <span className="preference-title">Train Ticket Type:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="train-preference-label">Train Ticket Type:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="train-preference-label">
                 <button
                   type="button"
                   className={`pref-btn ${trainPreference === 'svc' ? 'active' : ''}`}
                   onClick={() => setTrainPreference('svc')}
+                  aria-pressed={trainPreference === 'svc'}
                 >
                   SVC / Beep Card
                 </button>
@@ -280,6 +291,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${trainPreference === 'sjt' ? 'active' : ''}`}
                   onClick={() => setTrainPreference('sjt')}
+                  aria-pressed={trainPreference === 'sjt'}
                 >
                   Single Ticket
                 </button>
@@ -296,6 +308,10 @@ function RouteSearch(props) {
             <div className="discount-text-wrapper">
               <span className="discount-title">Concessionary Discount</span>
               <span className="discount-subtitle">20% off for Students, Seniors & PWDs</span>
+              {/* State is carried by the native checkbox checked state
+                  itself; an sr-only on/off span was tried in slice 8 and
+                  removed in review (sol-loop R1 S2): it renamed the
+                  control on every toggle for no information gain. */}
             </div>
           </div>
           <div className="toggle-switch">
@@ -317,11 +333,12 @@ function RouteSearch(props) {
         type="button"
         className={`pref-btn share-link-btn ${linkCopied ? 'active' : ''}`}
         onClick={handleCopyShareLink}
-        aria-label="Copy shareable route link"
-        aria-live="polite"
       >
         {linkCopied ? <Check size={16} /> : <Link2 size={16} />} {linkCopied ? 'Link copied!' : 'Copy share link'}
       </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copyStatus}
+      </span>
     </div>
   );
 }

@@ -61,6 +61,15 @@ export default function LeafletMap(props) {
       return;
     }
     const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    // Accessible names for Leaflet's own controls (PR-11 slice 8): the
+    // zoom +/- anchors rely on title alone, and the popup close glyph
+    // announces as a bare multiplication sign. Name both explicitly;
+    // the popup close arrives later, so name it on popupopen.
+    containerRef.current.querySelector('.leaflet-control-zoom-in')?.setAttribute('aria-label', 'Zoom in');
+    containerRef.current.querySelector('.leaflet-control-zoom-out')?.setAttribute('aria-label', 'Zoom out');
+    map.on('popupopen', () => {
+      containerRef.current?.querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', 'Close popup');
+    });
     const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
@@ -179,6 +188,21 @@ export default function LeafletMap(props) {
     }
   }, [isLocked]);
 
+  // Reduced motion (PR-11 slice 7): CSS motion is already killed by the
+  // global PR-10 media rule; the JS-driven fitBounds flight is the one
+  // motion source CSS cannot reach. Track the preference in a ref (with
+  // a live listener) so toggling the OS setting applies to the next fit
+  // without refitting on toggle.
+  const reducedMotionRef = useRef(false);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotionRef.current = query.matches;
+    /** @param {MediaQueryListEvent} event */
+    const onChange = (event) => { reducedMotionRef.current = event.matches; };
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
   // fitBounds only when the bounds VALUES change (the old updater refit on
   // every render because `bounds` was a fresh array identity each time;
   // same animation params, no repeated re-animation).
@@ -186,11 +210,12 @@ export default function LeafletMap(props) {
   useEffect(() => {
     const map = mapRef.current;
     if (map && bounds.length > 0) {
+      const reduced = reducedMotionRef.current;
       map.fitBounds(bounds, {
         padding: [50, 50],
         maxZoom: 15,
-        animate: true,
-        duration: 1.2
+        animate: !reduced,
+        duration: reduced ? 0 : 1.2
       });
     }
     // boundsKey is the value-identity of `bounds`; `bounds` is read

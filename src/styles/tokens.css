@@ -10,11 +10,21 @@
   
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  
+  /* PR-11 slice 5: #64748b measured 3.07-4.24:1 on the dark surfaces it
+     actually sits on (AA fail). #8494ab passes >=4.5 on every dark
+     surface and stays a step below --text-secondary. The one light
+     surface (map popup) uses --text-on-light instead; see map.css. */
+  --text-muted: #8494ab;
+
   --accent-primary: #3b82f6; /* Blue */
   --accent-primary-hover: #2563eb;
+  /* Darker blue step for white-text fills (PR-11 slice 5): white on
+     #3b82f6 is 3.68:1; on #2563eb 5.17:1, on this deep step 6.70:1. */
+  --accent-primary-deep: #1d4ed8;
   --accent-success: #10b981; /* Emerald Green */
+  /* Checked-track step (PR-11 slice 5): the white toggle knob sat at
+     2.54:1 on --accent-success; on this step it measures 3.77:1. */
+  --accent-success-deep: #059669;
   --accent-danger: #ef4444; /* Red */
   --accent-warning: #f59e0b; /* Amber */
   --accent-purple: #8b5cf6; /* Train */
@@ -29,7 +39,16 @@
      the shipped light-on-dark variants, tokenized unchanged.) */
   --surface-input: #0f172a;
   --surface-raised: #1e293b;
-  --border-strong: #334155;
+  /* PR-11 slice 5: at #334155 every control boundary measured
+     1.41-1.78:1 against its surface (WCAG 1.4.11 needs 3:1). #64748b
+     clears 3:1 on every adjacent surface (raised 3.07, input 3.75,
+     card 3.87); the intermediate #52657d step left inside edges at
+     2.45-2.99 and was raised in the review wave. */
+  --border-strong: #64748b;
+  --text-on-light: #475569;
+  /* Amber warning text step for the light map popup (PR-11 review
+     wave): --accent-warning #f59e0b on white is ~2.2:1. */
+  --warning-on-light: #b45309;
   --bg-deep: #090d16;
   --text-inverse: #ffffff;
   --bg-card-solid: var(--surface-input);
@@ -91,12 +110,11 @@
   --blur-md: 12px;
   --blur-sm: 10px;
 
-  /* Control-height scale (PR-10 slice 6): primary controls sit on
-     --control-h (44px touch-ready), secondary/small controls on
-     --control-h-sm (36px). PR-11 enforces target sizes; this slice
-     only puts every control on the one scale. */
+  /* Control-height scale (PR-10 slice 6; completed by PR-11 slice 6):
+     every interactive control sits on --control-h (44px). The former
+     36px --control-h-sm step had no remaining users after the target
+     pass and is deleted. */
   --control-h: 44px;
-  --control-h-sm: 36px;
 
   --radius-lg: 16px;
   --radius-md: 12px;

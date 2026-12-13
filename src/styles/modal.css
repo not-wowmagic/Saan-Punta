@@ -2,19 +2,39 @@
    (tokens, base, layout, components, map, modal) preserves the
    pre-split cascade; breakpoint rules moved to their owning file. */
 /* MODAL OVERLAY AND DIALOG */
+/* Native <dialog> (PR-11 slice 2): the element itself is the centered
+   flex overlay while open; the dim/blur lives on ::backdrop. UA dialog
+   defaults (centered auto margins, padding, border, size caps) are
+   reset so the shipped layout is unchanged. display:flex must be gated
+   on [open]: an ungated author display would override the UA
+   dialog:not([open]) display:none and leave an invisible closed dialog
+   intercepting layout. */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(2, 6, 23, 0.85);
-  backdrop-filter: blur(var(--blur-md));
+  inset: 0;
+  margin: 0;
+  /* Explicit auto sizing beats the UA dialog fit-content shrink-to-fit;
+     with inset:0 the box then stretches over the viewport and the
+     [open] flex centering applies (probed: without this the dialog
+     hugs its content at the top-left corner). */
+  width: auto;
+  height: auto;
+  padding: var(--space-6);
+  border: none;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+}
+
+.modal-overlay[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
-  padding: var(--space-6);
+}
+
+.modal-overlay::backdrop {
+  background-color: rgba(2, 6, 23, 0.85);
+  backdrop-filter: blur(var(--blur-md));
 }
 
 .modal-content {
@@ -92,7 +112,9 @@
 }
 
 .primary-btn {
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%);
+  /* PR-11 slice 5: gradient shifted one step darker so white text
+     passes AA at both ends (5.17:1 / 6.70:1; was 3.68:1 at the light end). */
+  background: linear-gradient(135deg, var(--accent-primary-hover) 0%, var(--accent-primary-deep) 100%);
   color: var(--text-inverse);
   border: none;
   font-family: var(--font-display);
@@ -123,7 +145,7 @@
   }
 
   /* Mobile blur reduction (PR-10 slice 13): md 12px -> 6px. */
-  .modal-overlay {
+  .modal-overlay::backdrop {
     backdrop-filter: blur(6px);
   }
 }

@@ -57,8 +57,17 @@
   margin-bottom: var(--space-1);
 }
 
-.bg-danger { background-color: var(--accent-danger); }
-.bg-primary { background-color: var(--accent-primary); }
+/* PR-11 slice 5: white badge text at 0.65rem was 3.68:1 on accent blue
+   and 3.76:1 on danger red. One step darker each passes AA; the red
+   reuses the taxi mode token (same hex family, already a token). */
+.bg-danger { background-color: var(--mode-taxi); }
+.bg-primary { background-color: var(--accent-primary-hover); }
+
+/* Popup legs summary: .text-muted now resolves to the dark-surface
+   muted step, which fails on the light popup; the on-light step keeps
+   this line AA on white (PR-11 slice 5). */
+.map-popup .text-muted { color: var(--text-on-light); }
+.map-popup .text-warning { color: var(--warning-on-light); }
 
 /* Map legend control. Background alpha raised from --bg-card's 0.65
    to 0.88 in the PR-09 review wave: #94a3b8 label text over light
@@ -139,6 +148,28 @@
 
 .leaflet-bar a:hover {
   background-color: var(--surface-raised) !important;
+}
+
+/* PR-11 slice 6: Leaflet zoom +/- ship at 30x30; grow to the 44px
+   control scale (line-height centers the glyph at the new size). */
+.leaflet-control-zoom a {
+  width: var(--control-h) !important;
+  height: var(--control-h) !important;
+  line-height: var(--control-h) !important;
+  font-size: 20px;
+}
+
+/* Popup close ships ~18px; the transparent extension to 44px is the
+   tap target (glyph centered, same visual spot in the popup corner).
+   Color moves to the on-light step so the glyph passes AA on white. */
+.leaflet-popup-close-button {
+  min-width: var(--control-h) !important;
+  min-height: var(--control-h) !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: var(--text-on-light) !important;
 }
 
 .leaflet-popup-content-wrapper {

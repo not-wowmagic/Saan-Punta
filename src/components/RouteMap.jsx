@@ -373,6 +373,7 @@ function RouteMap(props) {
         ref={lockButtonRef}
         className="map-lock-btn"
         onClick={() => setUserLockOverride(!isMapLocked)}
+        aria-pressed={isMapLocked}
         title={isMapLocked ? "Unlock map dragging & zoom" : "Lock map dragging & zoom"}
       >
         {isMapLocked ? <Lock size={14} /> : <Unlock size={14} />}

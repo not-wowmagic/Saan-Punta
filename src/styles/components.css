@@ -59,8 +59,8 @@
   background-color: var(--surface-raised);
   border: 1px solid var(--border-strong);
   color: var(--text-secondary);
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
+  width: var(--control-h);
+  height: var(--control-h);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -153,7 +153,7 @@
 }
 
 input:checked + .toggle-slider {
-  background-color: var(--accent-success);
+  background-color: var(--accent-success-deep);
 }
 
 input:checked + .toggle-slider:before {
@@ -184,6 +184,11 @@ input:checked + .toggle-slider:before {
   display: flex;
   flex-direction: column;
   flex: 1;
+  /* PR-11 slice 9: a 240px floor guarantees the card stack always has a
+     visible slice to scroll within (the panel scrolls the rest into
+     view); without a floor, expanded preferences could squeeze the
+     stack to zero height and hide keyboard focus entirely. */
+  min-height: 15rem;
   overflow: hidden;
 }
 
@@ -200,6 +205,7 @@ input:checked + .toggle-slider:before {
   flex-direction: column;
   gap: var(--space-3);
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: var(--space-1);
 }
@@ -595,8 +601,8 @@ input:checked + .toggle-slider:before {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--control-h-sm);
-  min-height: var(--control-h-sm);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
   padding: var(--space-1);
   margin-right: var(--space-2);
   border-radius: 50%;
@@ -644,7 +650,7 @@ input:checked + .toggle-slider:before {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
   color: var(--text-secondary);
@@ -660,7 +666,9 @@ input:checked + .toggle-slider:before {
 
 .dropdown-option-item.selected {
   background-color: rgba(59, 130, 246, 0.15);
-  color: var(--accent-primary);
+  /* PR-11 slice 5: accent blue text here was 4.16:1; the light jeepney
+     text tint on the same tinted wash measures 8.49:1. */
+  color: var(--mode-jeepney-text);
   font-weight: 600;
 }
 
@@ -702,7 +710,7 @@ input:checked + .toggle-slider:before {
   justify-content: space-between;
   width: 100%;
   cursor: pointer;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) 0;
   transition: color var(--transition-fast);
 }
@@ -749,7 +757,9 @@ input:checked + .toggle-slider:before {
   background: var(--surface-input);
   padding: var(--space-1);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--surface-raised);
+  /* PR-11 slice 5: was --surface-raised (1.28:1 vs the card outside);
+     --border-strong reaches ~3:1 against the card. */
+  border: 1px solid var(--border-strong);
 }
 
 .profile-options-row {
@@ -768,7 +778,7 @@ input:checked + .toggle-slider:before {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: 600;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) var(--space-1);
   border-radius: calc(var(--radius-sm) - 2px);
   cursor: pointer;
@@ -783,7 +793,9 @@ input:checked + .toggle-slider:before {
 }
 
 .pref-btn.active {
-  background-color: var(--accent-primary);
+  /* PR-11 slice 5: white on --accent-primary was 3.68:1 at 12px; the
+     hover blue step passes AA (5.17:1) for the same white text. */
+  background-color: var(--accent-primary-hover);
   color: var(--text-inverse);
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
 }

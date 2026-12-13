@@ -64,6 +64,17 @@ export default function SearchableDropdown(props) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [closeDropdown]);
 
+  // Keep the active descendant visible (PR-11 slice 3). Instant
+  // ('auto') in all cases: smooth scrolling made mouse-hover highlight
+  // changes visibly jump the list, and instant is trivially
+  // reduced-motion safe (a11y rerun nit).
+  useEffect(() => {
+    if (!isOpen || highlightedIndex < 0) {
+      return;
+    }
+    document.getElementById(`${id}-option-${highlightedIndex}`)?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, highlightedIndex, id]);
+
   const handleSelect = useCallback(
     /** @param {string} optionValue */
     (optionValue) => {
@@ -76,7 +87,7 @@ export default function SearchableDropdown(props) {
   /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
   const handleKeyDown = (e) => {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
         setIsOpen(true);
         e.preventDefault();
       }
@@ -91,9 +102,33 @@ export default function SearchableDropdown(props) {
         e.preventDefault();
         break;
       case 'ArrowUp':
-        setHighlightedIndex(prev => 
+        setHighlightedIndex(prev =>
           prev > 0 ? prev - 1 : filteredOptions.length - 1
         );
+        e.preventDefault();
+        break;
+      case 'Home':
+        if (filteredOptions.length > 0) {
+          setHighlightedIndex(0);
+        }
+        e.preventDefault();
+        break;
+      case 'End':
+        if (filteredOptions.length > 0) {
+          setHighlightedIndex(filteredOptions.length - 1);
+        }
+        e.preventDefault();
+        break;
+      case 'PageDown':
+        if (filteredOptions.length > 0) {
+          setHighlightedIndex(prev => Math.min(filteredOptions.length - 1, Math.max(prev, 0) + 10));
+        }
+        e.preventDefault();
+        break;
+      case 'PageUp':
+        if (filteredOptions.length > 0) {
+          setHighlightedIndex(prev => Math.max(0, prev - 10));
+        }
         e.preventDefault();
         break;
       case 'Enter':
@@ -131,6 +166,16 @@ export default function SearchableDropdown(props) {
           ref={inputRef}
           type="text"
           id={id}
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? `${id}-listbox` : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            isOpen && filteredOptions[highlightedIndex]
+              ? `${id}-option-${highlightedIndex}`
+              : undefined
+          }
           className="dropdown-search-input"
           placeholder={selectedOption ? selectedOption.label : placeholder}
           value={isOpen ? searchQuery : (selectedOption ? selectedOption.label : '')}
@@ -163,8 +208,20 @@ export default function SearchableDropdown(props) {
         </span>
       </div>
 
+      {/* Always mounted, text toggled only (sol-loop R1 S1): a live
+          region that mounts together with its text is not reliably
+          announced by several SR/browser combinations. */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {isOpen && filteredOptions.length === 0 ? 'No locations match your search' : ''}
+      </div>
+
       {isOpen && (
-        <ul className="dropdown-options-list" role="listbox">
+        <ul
+          className="dropdown-options-list"
+          role="listbox"
+          id={`${id}-listbox`}
+          aria-labelledby={`${id}-label`}
+        >
           {filteredOptions.length > 0 ? (
             filteredOptions.map((option, index) => {
               const isSelected = option.value === value;
@@ -172,6 +229,7 @@ export default function SearchableDropdown(props) {
               return (
                 <li
                   key={option.value}
+                  id={`${id}-option-${index}`}
                   className={`dropdown-option-item ${isSelected ? 'selected' : ''} ${isHighlighted ? 'highlighted' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -182,12 +240,12 @@ export default function SearchableDropdown(props) {
                   aria-selected={isSelected}
                 >
                   <span className="option-label">{option.label}</span>
-                  {isSelected && <span className="option-checkmark">✓</span>}
+                  {isSelected && <span className="option-checkmark" aria-hidden="true">✓</span>}
                 </li>
               );
             })
           ) : (
-            <li className="dropdown-no-results">No locations match your search</li>
+            <li className="dropdown-no-results" role="presentation">No locations match your search</li>
           )}
         </ul>
       )}
