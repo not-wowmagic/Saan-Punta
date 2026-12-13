@@ -65,8 +65,8 @@ Known quirks are intentionally asserted as-is:
 bounded-DFS oracle. The oracle (`findPaths` + `getSortedRoutes`) now lives
 test-only in `src/utils/__tests__/fixtures/legacy-dfs.js` — it was moved
 verbatim out of `src/utils/graph.js` in PR-06 and is imported by the
-regression/parity tests and `benchmarks/routing.bench.js`, never by
-production code. `src/utils/__tests__/dijkstra.test.js` covers the unified
+regression tests and `benchmarks/routing.bench.js`, never by production
+code. `src/utils/__tests__/dijkstra.test.js` covers the unified
 weighted engine (`src/utils/dijkstra.js`), including real-dataset
 parity against the legacy oracle for representative node pairs, exact
 line-aware transfer penalties, walking between services, and reverse

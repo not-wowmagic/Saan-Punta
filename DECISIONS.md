@@ -709,14 +709,17 @@ other sessions): gates and benches ran directly, wall times in the PR body.
 
 - **Slices 1-3 — legacy oracle out of production.** `graph.js` now exports
   only `processPath` (prod-live through `dijkstra.js` and `k-shortest.js`).
-  `findPaths` + `getSortedRoutes` moved verbatim to
-  `src/utils/__tests__/fixtures/legacy-dfs.js`: the compared bodies are
-  identical to `065c9ed:src/utils/graph.js` modulo
-  `import('./types.js')` → `import('../../types.js')` and trailing
-  whitespace. All seven test importers and `benchmarks/routing.bench.js`
-  point at the fixture; no assertion line changed
-  (`git diff ... | grep '^[+-].*expect'` is empty) and benchmark group/name
-  keys are unchanged, so `benchmarks/baseline.json` still matches.
+  `findPaths` + `getSortedRoutes` moved to
+  `src/utils/__tests__/fixtures/legacy-dfs.js`. The executable bodies are
+  unchanged from `065c9ed:src/utils/graph.js` (scripted comparison is
+  identical); the fixture adds a module header, re-roots the JSDoc
+  `import('./types.js')` paths to `'../../types.js'`, and the writer stripped
+  trailing whitespace on three JSDoc lines. `graph.test.js`'s header was
+  reworded to describe the fixture (no assertion lines changed), and its
+  `processPath` cases still import `../graph`. All seven test importers and
+  `benchmarks/routing.bench.js` point at the fixture; no assertion line
+  changed (`git diff ... | grep '^[+-].*expect'` is empty) and benchmark
+  group/name keys are unchanged, so `benchmarks/baseline.json` still matches.
 - **Slices 4-7 — one parameterized loop.** `dijkstra.js` has one `search()`
   loop. A state encoder supplies the frontier key (node id, or interned
   `(node, last service)`); the frontier rule is best `(cost, hops)` per state
@@ -736,7 +739,16 @@ other sessions): gates and benches ran directly, wall times in the PR body.
   (label `parent`+`edge` fields, `previousState` Map, `prevEdge` Map); the
   three reconstruction walks; the two `getState` closures; and constrained
   search's separate label + heap-entry pair (the admitted node is the heap
-  entry).
+  entry). One representation means one mutable object plays both label and
+  heap entry, so `SearchNode.cost` is documented as HEAP PRIORITY ONLY:
+  admission, dominance and improve checks read `gCost`, and `cost` is
+  assigned only at acceptance. A future dominance read of `.cost` would
+  silently break optimality; the typedef says so explicitly.
+- **Commit coherence.** Slices 4-7 are one mechanical rewrite and landed as
+  one commit; splitting them would leave intermediate trees with duplicated
+  loops and no reviewable final state. Slices 8-9 are evidence and
+  measurement, recorded here and in the PR body rather than code commits.
+  Slices 1-3 and 10-11 are their own commits.
 - **Deliberately separate.** `processPath` stays the single pricing/
   display aggregator (the oracle imports it). The constrained admit rule
   stays a small closure because it is a different algorithm, not a duplicate.
@@ -779,22 +791,29 @@ other sessions): gates and benches ran directly, wall times in the PR body.
   | 40x40 astar (h=0) | 5.632 | 3.705 | -34.2% | 3.439-6.925 | 3.368-6.886 |
   | 40x40 astar (recommended) | 10.294 | 8.273 | -19.6% | 6.698-15.587 | 6.754-11.534 |
 
-  The host was noisy (concurrent sessions; spread overlaps in every row), so
-  the >20% entries were investigated with an in-process A/B that imports the
+  The table above is the FINAL head (measured after the fix below), 6
+  A/B/B/A pairs. The host was noisy — spreads overlap in every row — so the
+  >20% rows were investigated with an in-process A/B that imports the
   `065c9ed` engine beside the head engine and alternates them. It found one
-  real overhead: the A* heuristic was evaluated for rejected candidates
-  rather than only accepted ones; the priority is now computed at acceptance
-  time. After that fix the best-of-8 deltas are neutral (40x40 -1.8%, real
-  dijkstra +6%, recommended -5%/+13%, A* recommended 0%/0%). Constrained
-  remained noisy in-process, so it was measured again as 14 alternating
-  one-engine processes: min +2.2%, 10-trimmed mean +5.0%, median +15% with
-  host outliers; no reproducible >20% regression. Absolute head numbers are
-  still well below the PR-01 baseline (constrained 1.578ms, 40x40 7.418ms,
-  40x40 A* 15.789ms), so CI's >20%-vs-baseline flag is not expected.
-- **Line counts.** `dijkstra.js` 666 → 540 (-126, -18.9%); `graph.js`
-  187 → 100 (-87, -46.5%); production engine total 853 → 640 (-213). The
-  relocated oracle adds 107 test-only lines. PR diff: 321 insertions /
-  425 deletions.
+  real overhead this PR had introduced: the shared candidate computed the A*
+  heuristic for rejected candidates, not only accepted ones; priority is now
+  computed at acceptance. After that fix, two in-process runs give medians:
+  40x40 dijkstra 0/+8%, 40x40 A* +13/-15%, real dijkstra +8/+5%, real
+  recommended -6/+5%, A* recommended -3/-5%. Constrained is the one
+  consistent residual: in-process medians +42/+19%; a cleaner 14-process
+  one-engine probe gives min +2.2%, 10-trimmed mean +5.0%, median +15%.
+  Plausible cause (not isolated): every accepted arrival, unconstrained too,
+  is now a full `SearchNode` (`parent`/`edge`/`fare`/`walk`/`alive`) instead
+  of the old small per-variant heap payload, so constrained's larger heaps
+  touch more memory per sift. Splitting payload shapes again would undo the
+  single-representation requirement (slices 6-7), so it stays, documented.
+  Absolute head numbers are still well below the PR-01 baseline (constrained
+  1.578ms, 40x40 7.418ms, 40x40 A* 15.789ms), so CI's
+  >20%-vs-baseline flag is not expected.
+- **Line counts.** `dijkstra.js` 666 → 541 (-125, -18.8%); `graph.js`
+  187 → 100 (-87, -46.5%); production engine total 853 → 641 (-212). The
+  relocated oracle adds 109 test-only lines; whole PR diff including docs
+  and tests: 502 insertions / 437 deletions.
 - **Bundle delta.** JS total 132,204B → 131,773B gzip (-431B; index
   84,802 → 84,373, RouteMap 47,402 → 47,400), CSS 10,742B unchanged (PASS),
   dataset 8,492B unchanged. The dedupe removes JS as expected.
@@ -809,8 +828,29 @@ other sessions): gates and benches ran directly, wall times in the PR body.
   weakened or edited (only import paths + graph.test.js header); no new
   dependency (npm only); stats shape unchanged; RangeError precedence
   unchanged; bundle measured with the repo script.
-- **Review wave.** Results recorded in the follow-up docs commit after the
-  sol-loop and two-axis review on `065c9ed..HEAD`.
+- **Review wave.** sol-loop R1 on `065c9ed..HEAD` (single reviewer, session
+  default model): APPROVE, no findings. Two-axis code review on the same
+  diff: Standards found two documentation inaccuracies (the parity harness
+  does not import the oracle; the review-wave slot was a placeholder) and one
+  trailing blank line at EOF — all fixed. Its judgement nits were declined
+  with reasons: `search()` keeps ten positional parameters (single internal
+  caller; types distinguish `stats` from `initialServiceKey`, so typecheck
+  catches transposition; the old constrained loop had eleven) and
+  `SearchNode` deliberately carries `nodeId`/`serviceKey`/`state` (one
+  monomorphic representation is slice 6; the duplication is the cost of not
+  branching on state shape per access). Spec axis confirmed the slices and
+  preservation. Actionable points: (a) commit granularity — rationale
+  recorded above; (b) the raw dump was a one-off verification, not a
+  committed script — method recorded here and in the PR body, same precedent
+  as PR-05's review sweeps, with the byte-frozen goldens remaining the gate;
+  (c) the parity goldens do not forward ceilings/A*/`initialServiceKey`
+  (true at base) — the raw dump covers those options and adding all-pairs
+  constrained/A* golden configs is a follow-up (goldens are byte-frozen
+  here); (d) the bench table is post-fix and the residual constrained delta
+  is explained above. Post-approval fixes are comments/docs/EOF only — no
+  behavior change, so no extra sol-loop round.
 - **Not in this PR.** `cloneGraphWithout` per-spur cloning and
   `scoreEdgeSequence` root re-pricing stay PR-07; `processPath` extraction
-  stays; no further splitting of the single loop without measured need.
+  stays; no further splitting of the single loop without measured need. The
+  parity harness forwarding constrained/A* options would add golden configs
+  (a fixture rewrite) and is a later test-infra change, not this dedupe.

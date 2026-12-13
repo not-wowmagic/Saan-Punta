@@ -1,12 +1,14 @@
 /**
  * Legacy bounded-DFS oracle — TEST-ONLY, not production code.
  *
- * Moved verbatim from src/utils/graph.js in PR-06 (engine dedupe) so the
- * production graph module keeps only processPath. findPaths + getSortedRoutes
- * stay byte-identical to the pre-move implementation; only the processPath
- * import was added here. Callers are the regression/parity tests in this
- * directory and benchmarks/routing.bench.js. Production routing is Dijkstra /
- * Yen (src/utils/dijkstra.js, src/utils/k-shortest.js).
+ * Moved from src/utils/graph.js in PR-06 (engine dedupe) so the production
+ * graph module keeps only processPath. The executable bodies of findPaths +
+ * getSortedRoutes are unchanged from the pre-move implementation; this file
+ * adds the module header and re-roots the JSDoc type-import paths, and adds
+ * the processPath import. Callers are the regression tests in this directory
+ * and benchmarks/routing.bench.js (the parity harness does not import it).
+ * Production routing is Dijkstra / Yen (src/utils/dijkstra.js,
+ * src/utils/k-shortest.js).
  */
 import { processPath } from '../../graph';
 

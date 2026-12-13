@@ -40,9 +40,11 @@ import { resolveProfile } from './profiles';
  * One accepted arrival in the search tree. `state` is the frontier key (the
  * node id for node-only searches, or an interned (node, last service) object
  * for transfer-aware searches). `parent` chains the winning prefix, so all
- * variants share one reconstruction. `fare`/`walk` are constraint resources
- * (zero when unconstrained); `alive` is the label-correcting liveness flag
- * (always true for best-per-state frontiers).
+ * variants share one reconstruction. `cost` is the HEAP PRIORITY only
+ * (gCost + heuristic), assigned when the arrival is accepted; dominance and
+ * improve checks always use `gCost`, never `cost`. `fare`/`walk` are
+ * constraint resources (zero when unconstrained); `alive` is the
+ * label-correcting liveness flag (always true for best-per-state frontiers).
  *
  * @typedef {{nodeId: string, serviceKey: import('./types.js').ServiceKey|null, state: string|SearchState, cost: number, gCost: number, hops: number, fare: number, walk: number, parent: SearchNode|null, edge: import('./types.js').RoutingEdge|null, alive: boolean}} SearchNode
  */
@@ -537,4 +539,3 @@ export function getCheapestRoute(
   }));
   return processPath(path, options.isDiscounted === true, options);
 }
-
