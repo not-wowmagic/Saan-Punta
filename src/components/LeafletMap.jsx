@@ -61,6 +61,10 @@ export default function LeafletMap(props) {
       map.remove();
       mapRef.current = null;
       groupRef.current = null;
+      // Layers belonged to the removed map; a StrictMode remount must
+      // re-create them in the new group, not reconcile detached ones.
+      segmentLayers.current.clear();
+      markerLayers.current.clear();
     };
   }, []);
 

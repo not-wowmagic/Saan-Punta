@@ -22,7 +22,7 @@
  * RouteMap 46,054B), still OVER the 100KB budget by 26,495B. Per the §6
  * waiver recorded in DECISIONS.md, JS stays in explicit REPORT mode
  * (JS_HARD_FAIL=false) until PR-15 makes the final hard-fail-or-waiver
- * call. The index chunk alone (82,783B) is under 100KB; the lazy
+ * call. The index chunk alone (82,841B) is under 100KB; the lazy
  * Leaflet chunk carries the total over. CSS hard-fail unchanged.
  *
  * Gzip method is pinned: Node zlib gzipSync at its DEFAULT level, so
