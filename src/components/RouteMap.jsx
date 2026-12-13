@@ -354,12 +354,16 @@ function RouteMap(props) {
   });
 
   const noticeText = noticeTextFor(tileFailed, osrmFailed);
+  // Derived current failure route (never the stale stored one): a
+  // tile-only dismissal during a pending route must compare equal
+  // to that route's successful settle (settledRoute=null).
+  const currentFailureRoute = osrmFailed ? activeRoute : null;
   const noticeVisible =
     noticeText !== '' &&
     !(
       dismissedNotice &&
       dismissedNotice.text === noticeText &&
-      dismissedNotice.route === osrmFailureRoute
+      dismissedNotice.route === currentFailureRoute
     );
 
   return (
@@ -414,7 +418,7 @@ function RouteMap(props) {
               className="map-notice-dismiss"
               aria-label="Dismiss map notice"
               onClick={() => {
-                setDismissedNotice({ text: noticeText, route: osrmFailureRoute });
+                setDismissedNotice({ text: noticeText, route: currentFailureRoute });
                 lockButtonRef.current?.focus();
               }}
             >

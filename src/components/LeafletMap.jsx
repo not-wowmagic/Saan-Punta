@@ -64,7 +64,20 @@ export default function LeafletMap(props) {
     const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
-    tiles.on('tileerror', () => tileCallbacks.current.onTileError?.());
+    tiles.on('tileerror', (event) => {
+      // Ignore errors from tiles superseded by pan/zoom (aborted loads
+      // of tiles no longer tracked): only visible-tile failures count.
+      // `_tiles` keys are `x:y:z` (GridLayer._tileCoordsToKey).
+      const tracked = /** @type {{_tiles?: Record<string, unknown>}} */ (
+        /** @type {unknown} */ (tiles)
+      )._tiles;
+      const coords = /** @type {{coords?: {x: number, y: number, z: number}}} */ (
+        /** @type {unknown} */ (event)
+      ).coords;
+      if (!tracked || !coords || `${coords.x}:${coords.y}:${coords.z}` in tracked) {
+        tileCallbacks.current.onTileError?.();
+      }
+    });
     // Batch quiescence, not per-tile: the caller decides failure per
     // batch (errored batch keeps the notice, clean batch clears it).
     tiles.on('load', () => tileCallbacks.current.onTileLoad?.());
