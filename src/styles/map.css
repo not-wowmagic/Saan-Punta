@@ -27,6 +27,15 @@
   color: var(--surface-input);
 }
 
+/* Popup utility hooks used by RouteMap's HTML strings: previously
+   undefined classes, now defined on the type/space scales. */
+.text-xs { font-size: var(--text-xs); }
+.mt-1 { margin-top: var(--space-1); }
+.popup-legs-info {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
 .map-popup strong {
   font-weight: 700;
   display: block;

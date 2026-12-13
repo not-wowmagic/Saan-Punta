@@ -40,8 +40,11 @@
   gap: var(--space-3);
 }
 
-.warning-icon {
-  font-size: var(--text-2xl);
+/* Was an inline style on the modal icon; the old .warning-icon rule
+   had no usages and is deleted with this replacement. */
+.warning-icon-svg {
+  color: var(--accent-warning);
+  flex: 0 0 auto;
 }
 
 .modal-title-container h2 {
