@@ -67,6 +67,27 @@ export const ROUTE_URL_PARAM_NAMES = Object.freeze([
 ]);
 
 /**
+ * Param name → decoded field name. App uses this to drop address-bar values
+ * the decoder rejected (e.g. `budget=banana`) instead of leaving a link that
+ * claims state the app is not using.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+export const ROUTE_URL_FIELD_BY_PARAM = Object.freeze({
+  [ROUTE_URL_PARAMS.from]: 'startNode',
+  [ROUTE_URL_PARAMS.to]: 'destinationNode',
+  [ROUTE_URL_PARAMS.profile]: 'profileId',
+  [ROUTE_URL_PARAMS.discount]: 'isDiscounted',
+  [ROUTE_URL_CAP_PARAMS.budget]: 'maxFare',
+  [ROUTE_URL_CAP_PARAMS.walk]: 'maxWalkDistanceKm',
+  [ROUTE_URL_PREF_PARAMS.tricycle]: 'tricycleMode',
+  [ROUTE_URL_PREF_PARAMS.bus]: 'busPreference',
+  [ROUTE_URL_PREF_PARAMS.train]: 'trainPreference',
+  [ROUTE_URL_MODE_PARAMS.exclude]: 'excludedModes',
+  [ROUTE_URL_SELECTION_PARAMS.route]: 'routeSignature'
+});
+
+/**
  * The shareable subset of search inputs.
  *
  * @typedef {Object} ShareableRouteParams

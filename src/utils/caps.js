@@ -73,11 +73,15 @@ export function parseCapParam(value, max) {
  * @returns {{status: 'empty'} | {status: 'valid', value: number} | {status: 'invalid'}}
  */
 export function validateCapInput(text, max) {
-  const trimmed = typeof text === 'string' ? text.trim().replace(/,/g, '') : '';
-  if (trimmed === '') {
+  const raw = typeof text === 'string' ? text.trim() : '';
+  if (raw === '') {
     return { status: 'empty' };
   }
-  const parsed = Number(trimmed);
+  // Accept a well-formed thousands grouping only ("50,000", not "1,2,3" or
+  // a European "1,5" misread as fifteen).
+  const wellGrouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw);
+  const normalized = wellGrouped ? raw.replace(/,/g, '') : raw;
+  const parsed = Number(normalized);
   if (!Number.isFinite(parsed)) {
     return { status: 'invalid' };
   }

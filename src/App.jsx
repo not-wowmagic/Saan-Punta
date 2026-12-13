@@ -3,7 +3,7 @@ import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
-import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, routeSignature, findRouteIndexBySignature } from './utils/route-url';
+import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, ROUTE_URL_FIELD_BY_PARAM, routeSignature, findRouteIndexBySignature } from './utils/route-url';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
 import { ROUTING_PROFILES, sanitizeModeList, areAllModesExcluded } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
@@ -99,6 +99,54 @@ function sameModes(a, b) {
   return left.length === right.length && left.every((mode) => right.includes(mode));
 }
 
+/**
+ * Drops address-bar params the decoder rejected, so a link never advertises
+ * state the app does not use (`budget=banana` with a persisted cap, etc.).
+ * replaceState only: no history entry.
+ *
+ * @param {Set<string>} decodedFields
+ */
+function dropRejectedUrlParams(decodedFields) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  for (const [param, field] of Object.entries(ROUTE_URL_FIELD_BY_PARAM)) {
+    if (params.has(param) && !decodedFields.has(field)) {
+      params.delete(param);
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return;
+  }
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  );
+}
+
+/** Drops a route= signature that selected nothing (replaceState only). */
+function dropRouteParamFromUrl() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('route')) {
+    return;
+  }
+  params.delete('route');
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  );
+}
+
 
 /**
  * @returns {import('react').JSX.Element}
@@ -126,8 +174,6 @@ export default function App() {
   const excludedModes = excludedModesPref ?? EMPTY_MODES;
   const activeProfileConfig = ROUTING_PROFILES[profileId];
   const allModesExcluded = areAllModesExcluded(excludedModes, activeProfileConfig);
-  const hasModeExclusions =
-    excludedModes.length > 0 || (activeProfileConfig.excludedModes?.length ?? 0) > 0;
 
   // Stable setter identities so memoized RouteSearch/RouteList keep
   // bailing out on unrelated renders (dispatch itself is stable).
@@ -191,6 +237,7 @@ export default function App() {
           { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
         );
         const { routeSignature: requestedRoute, ...fromUrlPrefs } = fromUrl;
+        dropRejectedUrlParams(new Set(Object.keys(fromUrl)));
         const merged = { ...persisted, ...fromUrlPrefs };
         lastSavedPrefs.current = { ...merged };
         pendingRouteSignature.current = requestedRoute ?? null;
@@ -268,6 +315,48 @@ export default function App() {
     });
   }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, maxFare, maxWalkDistanceKm, excludedModes, coordsById]);
 
+  // Is the fare/walk ceiling the actual cause of an empty result? Only ask
+  // when a capped search came back empty: re-run once WITHOUT the caps but
+  // with the same modes/profile. If that yields routes, the cap filtered
+  // them; if it also yields nothing, the exclusions are to blame and the
+  // generic copy is the honest one. One extra search only in the empty case.
+  const capped = maxFare !== undefined || maxWalkDistanceKm !== undefined;
+  const capsAreCause = useMemo(() => {
+    if (
+      !capped ||
+      allRoutes.length > 0 ||
+      !startNode ||
+      !destinationNode ||
+      startNode === destinationNode
+    ) {
+      return false;
+    }
+    return (
+      findRouteAlternatives(legs, startNode, destinationNode, isDiscounted, {
+        profileId,
+        tricycleMode,
+        busPreference,
+        trainPreference,
+        excludedModes,
+        maxRoutes: 15,
+        coordsById
+      }).length > 0
+    );
+  }, [
+    capped,
+    allRoutes.length,
+    legs,
+    startNode,
+    destinationNode,
+    isDiscounted,
+    profileId,
+    tricycleMode,
+    busPreference,
+    trainPreference,
+    excludedModes,
+    coordsById
+  ]);
+
   // Record a search only when it actually ran successfully: both endpoints
   // set and distinct, and at least one route computed. Recomputations for
   // the same pair (profile/discount changes) do not re-record; selecting a
@@ -308,6 +397,7 @@ export default function App() {
     // the endpoints are unusable: a later unrelated search must not adopt it.
     pendingRouteSignature.current = null;
     if (!startNode || !destinationNode) {
+      dropRouteParamFromUrl();
       return;
     }
     const index = findRouteIndexBySignature(allRoutes, pending);
@@ -319,18 +409,7 @@ export default function App() {
     }
     // Unknown route: keep the default selection and drop the stale param so
     // the address bar never advertises a route that is not displayed.
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('route')) {
-        params.delete('route');
-        const query = params.toString();
-        window.history.replaceState(
-          null,
-          '',
-          `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-        );
-      }
-    }
+    dropRouteParamFromUrl();
   }, [hydrated, startNode, destinationNode, allRoutes, selectedRouteIndex, setSelectedRouteIndex]);
 
   // Keep the URL in sync after user changes (replaceState only — no history
@@ -399,14 +478,14 @@ export default function App() {
       text = ALL_MODES_EXCLUDED_MESSAGE;
     } else if (allRoutes.length === 0) {
       text =
-        (hasModeExclusions ? null : capLimitMessage({ maxFare, maxWalkDistanceKm })) ??
+        (capsAreCause ? capLimitMessage({ maxFare, maxWalkDistanceKm }) : null) ??
         `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
     } else {
       text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
     }
     const timer = setTimeout(() => setAnnouncement(text), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, hasModeExclusions]);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, capsAreCause]);
 
   return (
     <div className="app-container">
@@ -512,7 +591,7 @@ export default function App() {
                 maxWalkDistanceKm={maxWalkDistanceKm}
                 onClearCaps={clearCaps}
                 allModesExcluded={allModesExcluded}
-                hasModeExclusions={hasModeExclusions}
+                capsAreCause={capsAreCause}
                 onClearExcludedModes={clearExcludedModes}
               />
             </section>

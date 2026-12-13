@@ -23,6 +23,10 @@ describe('cap input validation (PR-12 slice 3)', () => {
   it('accepts thousands separators because the error guidance prints them', () => {
     expect(validateCapInput('50,000', MAX_FARE_CAP)).toEqual({ status: 'valid', value: 50000 });
     expect(validateCapInput('100,000', MAX_FARE_CAP)).toEqual({ status: 'valid', value: 100000 });
+    expect(validateCapInput('50,000.5', MAX_FARE_CAP)).toEqual({ status: 'valid', value: 50000.5 });
+    for (const malformed of ['1,2,3', '1,5', '50,0000', ',500', '50,']) {
+      expect(validateCapInput(malformed, MAX_FARE_CAP)).toEqual({ status: 'invalid' });
+    }
   });
 
   it('rejects zero, negatives, text and values over the bound', () => {

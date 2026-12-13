@@ -137,6 +137,8 @@ test('a valid URL cap wins over persisted prefs; an invalid one falls through', 
   await openPreferences(page);
   await expect(page.locator('#max-fare-input')).toHaveValue('30');
   await expect(page.locator('#max-walk-input')).toHaveValue('2');
+  // The rejected param is dropped from the address bar, not silently kept.
+  await expect(page).not.toHaveURL(/budget=/);
 });
 
 test('mode exclusions are not misattributed to the cap', async ({ page }) => {
@@ -147,6 +149,18 @@ test('mode exclusions are not misattributed to the cap', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'No Routes Found' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No Routes Within Limits' })).toHaveCount(0);
   await expect(page.locator('#routes-live')).not.toContainText('within ₱50');
+});
+
+test('the cap stays the stated cause when a mode is also excluded', async ({ page }) => {
+  await page.goto('/?from=plv&to=monumento&profile=pinakamadali&budget=1&exclude=taxi');
+  await dismissDisclaimer(page);
+  await expect(page.getByRole('heading', { name: 'No Routes Within Limits' })).toBeVisible();
+  await expect(page.locator('.status-placeholder p').first()).toHaveText(
+    'No routes within ₱1. Raise the limit or clear it.'
+  );
+  await expect(page.locator('#routes-live')).toContainText('No routes within ₱1');
+  await page.getByRole('button', { name: 'Clear limits' }).click();
+  await expect(page.locator('.route-card').first()).toBeVisible();
 });
 
 test('cap controls meet the 44px target at 390px and stay keyboard usable', async ({ page }) => {

@@ -124,11 +124,28 @@ function CapField({ id, label, unit, value, max, errorText, onChange }) {
           onChange={(e) => handleChange(e.target.value)}
           onBlur={() => {
             clearTimer();
+            if (incomplete) {
+              // A pending '.'/'-' is not a value: leave the field empty/clear.
+              setDraft('');
+              setShowError(false);
+              if (value !== undefined) {
+                onChange(undefined);
+              }
+              return;
+            }
             commit(draft);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               clearTimer();
+              if (incomplete) {
+                setDraft('');
+                setShowError(false);
+                if (value !== undefined) {
+                  onChange(undefined);
+                }
+                return;
+              }
               commit(draft);
             }
           }}

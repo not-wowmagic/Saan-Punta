@@ -15,7 +15,7 @@ import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE }
  * @property {number} [maxWalkDistanceKm]
  * @property {() => void} onClearCaps
  * @property {boolean} allModesExcluded
- * @property {boolean} hasModeExclusions
+ * @property {boolean} capsAreCause
  * @property {() => void} onClearExcludedModes
  */
 
@@ -35,7 +35,7 @@ function RouteList(props) {
     maxWalkDistanceKm,
     onClearCaps,
     allModesExcluded,
-    hasModeExclusions,
+    capsAreCause,
     onClearExcludedModes
   } = props;
 
@@ -88,19 +88,27 @@ function RouteList(props) {
     cardRefs.current[next]?.focus();
   };
 
-  // Empty-state actions unmount themselves when they succeed. Move focus to
-  // the first restored route card so keyboard users are not dropped on body.
+  // Empty-state actions unmount themselves when they succeed. Reset the flag
+  // on every outcome: focus the first restored route when routes exist, or
+  // the replacement empty-state card when they do not (never <body>, never a
+  // stale flag stealing focus on a later unrelated search).
   const restoreFocusRef = useRef(false);
+  const statusRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   useEffect(() => {
-    if (restoreFocusRef.current && routes.length > 0) {
-      restoreFocusRef.current = false;
-      cardRefs.current[0]?.focus();
+    if (!restoreFocusRef.current) {
+      return;
     }
-  }, [routes.length]);
+    restoreFocusRef.current = false;
+    if (routes.length > 0) {
+      cardRefs.current[0]?.focus();
+    } else {
+      statusRef.current?.focus();
+    }
+  }, [routes.length, allModesExcluded, capsAreCause, maxFare, maxWalkDistanceKm]);
 
   if (!startNode || !destinationNode) {
     return (
-      <div className="status-placeholder glass-card animate-fade-in">
+      <div className="status-placeholder glass-card animate-fade-in" ref={statusRef} tabIndex={-1}>
         <Info size={32} className="placeholder-icon text-muted" />
         <h3>Select Locations</h3>
         <p>Choose a starting point and destination above to see available public transit and commute route options.</p>
@@ -110,7 +118,7 @@ function RouteList(props) {
 
   if (startNode === destinationNode) {
     return (
-      <div className="status-placeholder glass-card animate-fade-in">
+      <div className="status-placeholder glass-card animate-fade-in" ref={statusRef} tabIndex={-1}>
         <AlertTriangle size={32} className="placeholder-icon text-warning" />
         <h3>Same Location</h3>
         <p>Starting point and destination cannot be the same. Please select different locations to route.</p>
@@ -121,7 +129,7 @@ function RouteList(props) {
   if (routes.length === 0) {
     if (allModesExcluded) {
       return (
-        <div className="status-placeholder glass-card animate-fade-in">
+        <div className="status-placeholder glass-card animate-fade-in" ref={statusRef} tabIndex={-1}>
           <AlertTriangle size={32} className="placeholder-icon text-warning" />
           <h3>{ALL_MODES_EXCLUDED_TITLE}</h3>
           <p>{ALL_MODES_EXCLUDED_MESSAGE}</p>
@@ -131,10 +139,10 @@ function RouteList(props) {
         </div>
       );
     }
-    const capMessage = hasModeExclusions ? null : capLimitMessage({ maxFare, maxWalkDistanceKm });
+    const capMessage = capsAreCause ? capLimitMessage({ maxFare, maxWalkDistanceKm }) : null;
     if (capMessage !== null) {
       return (
-        <div className="status-placeholder glass-card animate-fade-in">
+        <div className="status-placeholder glass-card animate-fade-in" ref={statusRef} tabIndex={-1}>
           <AlertTriangle size={32} className="placeholder-icon text-warning" />
           <h3>No Routes Within Limits</h3>
           <p>{capMessage}</p>
@@ -145,7 +153,7 @@ function RouteList(props) {
       );
     }
     return (
-      <div className="status-placeholder glass-card animate-fade-in">
+      <div className="status-placeholder glass-card animate-fade-in" ref={statusRef} tabIndex={-1}>
         <AlertTriangle size={32} className="placeholder-icon text-error" />
         <h3>No Routes Found</h3>
         <p>

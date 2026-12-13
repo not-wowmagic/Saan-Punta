@@ -1954,11 +1954,13 @@ copy fix in slice 4), branch `slim/pr12-dormant-engine`.
   One helper (`src/utils/empty-state.js`) feeds both the visible card and
   App's `role=status` live region.
 - The fare wording is "within" because the engine prunes only fares above
-  the ceiling (inclusive cap). The caps card is shown only when no mode
-  exclusions are active: with exclusions present a cap may not be the cause,
-  so the honest generic "No Routes Found" copy is used instead of blaming the
-  cap. The caps action clears both limits (the deterministic available
-  action); raising stays a manual edit in the panel next to the message.
+  the ceiling (inclusive cap). When a capped search is empty, the app runs one
+  uncapped probe with the same profile/modes: if that probe finds routes, the
+  cap is the proven cause and the specific card + `Clear limits` action are
+  shown; if it also finds nothing, exclusions/network are to blame and the
+  generic "No Routes Found" copy is used. This keeps the caps case reachable
+  even when exclusions are active (review fix) without misattributing a
+  mode-caused zero.
 - Both empty-state actions move focus to the first restored route card, so
   keyboard users are not dropped on `<body>` when the button unmounts.
 - Cap inputs commit after a 450ms idle (or immediately on blur/Enter), so
@@ -2034,10 +2036,9 @@ before push:
   `areAllModesExcluded(userList, profile)` (profile exclusions count), so
   "No Taxi / No Moto-Taxi" + the other five toggles shows the all-modes state
   instead of generic copy.
-- The caps empty-state card is only shown when no mode exclusions are
-  active; with exclusions present the generic "No Routes Found" copy is used
-  rather than blaming the cap. Both visible copy and the live region share
-  the same rule.
+- The caps empty-state card is shown only when an uncapped probe proves the
+  cap filtered an otherwise available route; a mode-caused zero keeps the
+  generic copy. Both visible copy and the live region share the same rule.
 - `options.excludedModes` is validated before the endpoint/same-node early
   returns, matching every other engine option.
 - Cap precision is one domain: all layers round to cents, so
