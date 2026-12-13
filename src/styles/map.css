@@ -292,7 +292,9 @@
   .map-legend {
     bottom: var(--space-3);
     left: var(--space-3);
-    max-width: calc(100% - var(--space-3) - 200px);
+    /* 240px reserve here: at tablet widths the wrapped legend's right
+       edge grazed the attribution (measured in the 1024 screenshot). */
+    max-width: calc(100% - var(--space-3) - 240px);
   }
 }
 

@@ -786,9 +786,19 @@ input:checked + .toggle-slider:before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   min-height: var(--control-h);
   max-width: 85%;
   flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ellipsis needs a shrinkable text box: the anonymous flex item from a
+   bare text node cannot shrink, which clipped long recent labels. */
+.recent-search-chip-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
