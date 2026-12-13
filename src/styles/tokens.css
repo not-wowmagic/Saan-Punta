@@ -60,7 +60,7 @@
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   
   /* 4px spacing grid (PR-10 slice 2). Legacy 6/10/14/18/28px outliers
-     snapped to the nearest grid step; each shift is at most 4px and
+     snapped to the nearest grid step; each shift is at most 6px and
      enumerated in DECISIONS.md. Sub-4px geometry (toggle knob inset,
      focus-ring widths, shadow blur) is not spacing and stays literal. */
   --space-1: 4px;
@@ -85,16 +85,16 @@
   --text-xl: 1.4rem;
   --text-2xl: 1.5rem;
 
-  /* Control-height scale (PR-10 slice 6): primary controls sit on
-     --control-h (44px touch-ready), secondary/small controls on
-     --control-h-sm (36px). PR-11 enforces target sizes; this slice
-     only puts every control on the one scale. */
   /* Blur tiers (PR-10 slice 13). Mobile (<=768px) halves them in each
      owning file: lg 16->8, md 12->6, sm 10->4. */
   --blur-lg: 16px;
   --blur-md: 12px;
   --blur-sm: 10px;
 
+  /* Control-height scale (PR-10 slice 6): primary controls sit on
+     --control-h (44px touch-ready), secondary/small controls on
+     --control-h-sm (36px). PR-11 enforces target sizes; this slice
+     only puts every control on the one scale. */
   --control-h: 44px;
   --control-h-sm: 36px;
 

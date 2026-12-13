@@ -228,6 +228,14 @@ input:checked + .toggle-slider:before {
   box-shadow: inset 3px 0 0 var(--accent-primary), 0 12px 40px -12px rgba(0, 0, 0, 0.6), var(--shadow-glow);
 }
 
+/* Forced-colors strips box-shadow, which would erase the shape cue
+   above; a thicker border is the cue that survives there. */
+@media (forced-colors: active) {
+  .active-route-card {
+    border: 2px solid Highlight;
+  }
+}
+
 .route-card-header {
   display: flex;
   justify-content: space-between;

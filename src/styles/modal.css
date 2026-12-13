@@ -21,7 +21,6 @@
   max-width: 600px;
   width: 100%;
   max-height: 80vh;
-  max-height: 80dvh;
   overflow-y: auto;
   border-color: rgba(59, 130, 246, 0.25);
   box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.8), var(--shadow-glow);
@@ -121,7 +120,6 @@
   .modal-content {
     padding: var(--space-5);
     max-height: 90vh;
-    max-height: 90dvh;
   }
 
   /* Mobile blur reduction (PR-10 slice 13): md 12px -> 6px. */
@@ -134,5 +132,22 @@
 @media (max-width: 480px) {
   .modal-content {
     padding: var(--space-4);
+  }
+}
+
+/* dvh where supported, vh base above otherwise (PR-10 slice 11;
+   the @supports guard is what makes the fallback survive the
+   minifier, verified in built CSS). */
+@supports (max-height: 100dvh) {
+  .modal-content {
+    max-height: 80dvh;
+  }
+}
+
+@media (max-width: 768px) {
+  @supports (max-height: 100dvh) {
+    .modal-content {
+      max-height: 90dvh;
+    }
   }
 }

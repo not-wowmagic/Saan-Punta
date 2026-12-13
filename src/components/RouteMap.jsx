@@ -270,7 +270,7 @@ function RouteMap(props) {
         // Add polyline segments
         polylineSegments.push({
           positions,
-          color: MODE_COLORS[step.leg.mode] || "#3b82f6",
+          color: MODE_COLORS[step.leg.mode] || MODE_COLORS.jeepney,
           dashArray: step.leg.mode === 'walk' ? '5, 8' : null,
           step
         });

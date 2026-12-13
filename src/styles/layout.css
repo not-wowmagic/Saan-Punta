@@ -6,13 +6,16 @@
   display: flex;
   flex-direction: column;
   /* dvh so mobile browser chrome never pushes the footer off-screen
-     (PR-10 slice 11). The vh line is the source-level fallback; the
-     production minifier collapses the pair to dvh only (verified in
-     built CSS, sol-loop R1 S3), so the shipped baseline is
-     dvh-capable browsers (2022+) and older engines get auto height. */
+     (PR-10 slice 11). vh stays the base declaration and dvh applies
+     only where supported, so older engines keep the vh height. */
   height: 100vh;
-  height: 100dvh;
   overflow: hidden;
+}
+
+@supports (height: 100dvh) {
+  .app-container {
+    height: 100dvh;
+  }
 }
 
 /* Disclaimer Footer */

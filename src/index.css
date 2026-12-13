@@ -14,7 +14,9 @@
    specificity here wins by source order without !important. */
 @media (prefers-reduced-transparency: reduce) {
   .glass-card,
-  .map-lock-btn {
+  .map-lock-btn,
+  .map-legend,
+  .map-notice {
     background: var(--bg-card-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -22,13 +24,6 @@
 
   .app-header {
     background: var(--bg-primary);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .map-legend,
-  .map-notice {
-    background: var(--bg-card-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

@@ -236,7 +236,7 @@
 .map-notice {
   position: absolute;
   top: 84px;
-  left: 12px;
+  left: var(--space-3);
   z-index: 1000;
   max-width: min(300px, calc(100% - 24px));
   pointer-events: none;
@@ -262,8 +262,8 @@
 .map-notice-dismiss {
   flex: 0 0 auto;
   pointer-events: auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
   display: flex;
   align-items: center;
   justify-content: center;

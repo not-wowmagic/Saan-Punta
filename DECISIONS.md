@@ -1450,7 +1450,8 @@ geometry, 1x1 tiles; fonts live for the before set).
   saves. `#94a3b8` remains once, in a comment.
 - **Slice 2 — spacing grid.** `--space-1..10` = 4/8/12/16/20/24/32/
   40px; every padding/margin/gap declaration is on the grid.
-  Outlier snaps (nearest step, max 4px): 6px -> 8px (16 sites:
+  Outlier snaps (nearest step; max 6px, the primary-button vertical
+  padding 14px -> 8px): 6px -> 8px (16 sites:
   gaps in footer/labels/badges/strip/legend/routing/prefs, terms
   margin, notice padding, dropdown list offset, clear margin);
   10px -> 8px (search icon margin, dropdown option padding
@@ -1532,8 +1533,9 @@ geometry, 1x1 tiles; fonts live for the before set).
   tokens. Legend colors still arrive from JS `MODE_COLORS` via
   `--legend-color` (single source; CSS fallbacks now also tokens).
 - **Slice 11 — dvh + footer.** `height: 100vh` + `100dvh` on the
-  app container; modal max-heights paired likewise (the minifier
-  ships dvh only — see the review-wave correction below). Mobile
+  app container; modal max-heights paired likewise (vh base +
+  dvh under `@supports`, which is what makes the fallback survive
+  the minifier — see review wave). Mobile
   `padding-bottom: 72px` deleted -> `--space-4`: the disclaimer
   footer is an in-flow flex row, so nothing ever overlaid the
   sidebar; the padding is now plain scroll breathing room. Footer
@@ -1600,8 +1602,11 @@ geometry, 1x1 tiles; fonts live for the before set).
   Leaflet runtime / dynamic `mode-*` / state modifiers.
 - **Intended pixel diffs (enumerated).** Font family change
   (slice 4, everywhere text renders); absorbed type sizes
-  (+-0.8px, max 1.6px); spacing snaps (<=4px per site, list
-  above); dropdown 50->44px; swap row +12px panel height; pref
+  (+-0.8px, max 1.6px); spacing snaps (max 6px per site, list
+  above); motion retimed to the <=300ms cap (entrance animations
+  and toggle .4s -> .3s); previously-undefined popup hooks now
+  sized (text-xs 16px inherited -> 12px token; option-label
+  ellipsizes); dropdown 50->44px; swap row +12px panel height; pref
   pills/prefs toggle +~3-5px min-heights; clear button hit area
   (transparent, no box change); share button 33->44px; recent
   chips wrap vs scroll; route-card expanded gap 16->12px and
@@ -1632,8 +1637,40 @@ geometry, 1x1 tiles; fonts live for the before set).
   with the slider ring as replacement. S2 `.glass-card:hover`
   shadow beat the selected-card inset bar on hover; an
   `.active-route-card:hover` rule now retains the shape cue. S3
-  the vh/dvh fallback pairs are collapsed to dvh-only by the
-  minifier (verified in built CSS: no `100vh`/`80vh` ships), so
-  slice 11's fallback claim is corrected in layout.css: shipped
-  baseline is dvh-capable browsers. S4 final bundle numbers
-  recorded in the invariants bullet.
+  the vh/dvh fallback pairs were collapsed to dvh-only by the
+  minifier (verified in built CSS: no `100vh`/`80vh` shipped);
+  fixed properly in the code-review wave below by gating dvh
+  behind `@supports`, after which built CSS carries both. S4
+  final bundle numbers recorded in the invariants bullet.
+  Sol-loop R2: APPROVE (all four ids resolved, S1/S2 verified in
+  built CSS and in-browser computed styles).
+- **Code-review wave dispositions.** Standards: commit-message
+  convention fixed by rewording the three slices that omitted
+  measured gzip numbers (slice 10 CSS 11,645B, slice 11 11,671B,
+  slice 12 11,713B) and numbering the inline-styles commit;
+  token comment/blur block reordered, notice offsets tokenized,
+  transparency selector lists merged. Declined with reasons:
+  unused `--mode-*` mirror tokens kept (slice-1 single-source
+  mirror; legend fallbacks consume jeepney/walk), badge rgba
+  alpha triples kept (color-mix rewrite would raise the engine
+  baseline for zero visual gain), mobile blur halves stay
+  literals (verified computed values; calc division adds
+  minifier risk for no reader gain). Spec: RouteMap's hardcoded
+  `#3b82f6` polyline fallback now reads `MODE_COLORS.jeepney`;
+  forced-colors gets a 2px Highlight border cue (box-shadow is
+  stripped there); spacing "max 4px" claim corrected to 6px;
+  intended-diffs list gained the motion retiming and the
+  undefined-hook definitions. Declined with reasons: no 1440
+  media block (slice 12 normalizes breakpoint *values* and asks
+  to verify the 1400px cap, which governs 1440 without a tier);
+  route cards/dropdown options stay non-focusable here (slice 8
+  assigns card semantics to PR-11; listbox options are
+  operable via the input's arrow/Enter handling, and the global
+  ring covers cards once focusable); legend/lock evidence is
+  the full-frame searched-trace captures at both widths (legend
+  row + lock button visible), 480/1024 frames are layout-sanity
+  homes per slice 16. UI/a11y/tests axis: no must-fix; fold
+  shifts at 390/480 are internal-scroll movement (content lives
+  in scroll regions, footer never covered), timeline axis is
+  code-verified (no matrix frame expands a card at 390 —
+  route-cards-scrolled crops at the mode strip in both sets).
