@@ -34,6 +34,8 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
+ * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onRemoveRecent]
+ * @property {() => void} [onClearRecents]
  * @property {import('../utils/persistence.js').FavoriteEntry[]} [favorites]
  * @property {() => void} [onToggleFavorite]
  * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onRemoveFavorite]
@@ -215,6 +217,8 @@ function RouteSearch(props) {
     routeSignature,
     recentSearches = [],
     onSelectRecent,
+    onRemoveRecent,
+    onClearRecents,
     favorites = [],
     onToggleFavorite,
     onRemoveFavorite,
@@ -291,6 +295,28 @@ function RouteSearch(props) {
         document.getElementById('start-node-select')?.focus();
       }
     }, 0);
+  };
+
+  // Recent-search curation (PR-13 slice 3). The confirmation is the
+  // browser's own honest confirm dialog rather than a snackbar/undo
+  // redesign: one destructive action, one clear question.
+  const focusStartInput = () => {
+    window.setTimeout(() => document.getElementById('start-node-select')?.focus(), 0);
+  };
+
+  const handleRemoveRecent = (/** @type {import('../utils/persistence.js').RecentSearchEntry} */ entry) => {
+    onRemoveRecent?.(entry);
+    setActionMessage('Removed from recent searches.');
+    focusStartInput();
+  };
+
+  const handleClearRecents = () => {
+    if (!window.confirm('Clear all recent searches?')) {
+      return;
+    }
+    onClearRecents?.();
+    setActionMessage('Recent searches cleared.');
+    focusStartInput();
   };
 
   // Feedback is transient: the hint clears itself so a stale "Saved this
@@ -450,19 +476,36 @@ function RouteSearch(props) {
 
       {recentSearches.length > 0 && (
         <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">
-          <span className="input-label" id="recent-searches-label">Recent searches</span>
+          <div className="chips-header">
+            <span className="input-label" id="recent-searches-label">Recent searches</span>
+            <button type="button" className="chips-clear-btn" onClick={handleClearRecents}>
+              Clear all
+            </button>
+          </div>
           <div className="recent-searches-row">
             {recentSearches.map((entry) => (
-              <button
-                key={`${entry.from}->${entry.to}`}
-                type="button"
-                className="pref-btn recent-search-chip"
-                onClick={() => onSelectRecent?.(entry)}
-                aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
-                title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
-              >
-                <span className="recent-search-chip-text">{recentName(entry.from)} → {recentName(entry.to)}</span>
-              </button>
+              <div className="search-chip" key={`${entry.from}->${entry.to}`}>
+                <button
+                  type="button"
+                  className="pref-btn search-chip-main"
+                  onClick={() => onSelectRecent?.(entry)}
+                  aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
+                >
+                  <span className="recent-search-chip-text">
+                    {recentName(entry.from)} → {recentName(entry.to)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="chip-remove-btn"
+                  onClick={() => handleRemoveRecent(entry)}
+                  aria-label={`Remove recent search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title="Remove from recent searches"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             ))}
           </div>
         </div>

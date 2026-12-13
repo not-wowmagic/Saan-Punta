@@ -2,7 +2,7 @@ import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, l
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { getCheapestRoute } from './utils/dijkstra';
-import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, loadFavorites, saveFavorites, addFavorite, removeFavorite, isFavorite, DEFAULT_PREFERENCES } from './utils/persistence';
+import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, saveRecentSearches, loadFavorites, saveFavorites, addFavorite, removeFavorite, isFavorite, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, ROUTE_URL_FIELD_BY_PARAM, routeSignature, findRouteIndexBySignature } from './utils/route-url';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
@@ -409,6 +409,25 @@ export default function App() {
     [favorites]
   );
 
+  // Recent-search curation (PR-13 slice 3): removing one pair or clearing
+  // the list writes the same sanitized payload the hook reloads, so a
+  // reload can never resurrect a cleared entry.
+  const removeRecentSearch = useCallback(
+    (/** @type {import('./utils/persistence.js').RecentSearchEntry} */ entry) => {
+      const next = recentSearches.filter(
+        (saved) => !(saved.from === entry.from && saved.to === entry.to)
+      );
+      saveRecentSearches(next);
+      setRecentSearches(next);
+    },
+    [recentSearches]
+  );
+
+  const clearRecentSearches = useCallback(() => {
+    saveRecentSearches([]);
+    setRecentSearches([]);
+  }, []);
+
   const activeRoute = allRoutes[selectedRouteIndex] || null;
   const activeSignature = activeRoute ? routeSignature(activeRoute) : undefined;
 
@@ -608,6 +627,8 @@ export default function App() {
                 onSelectRecent={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });
                 }}
+                onRemoveRecent={removeRecentSearch}
+                onClearRecents={clearRecentSearches}
                 favorites={favorites}
                 onToggleFavorite={toggleFavorite}
                 onRemoveFavorite={removeFavoritePair}
