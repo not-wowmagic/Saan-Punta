@@ -64,17 +64,20 @@ export function findNearestNode(nodes, coords) {
  * @returns {NearestStopVerdict}
  */
 export function describeNearestStop(nearest, thresholdMeters = NEAREST_STOP_THRESHOLD_METERS) {
-  const withinThreshold = nearest.distanceMeters <= thresholdMeters;
+  // Compare the same whole-metre distance the copy prints, so a boundary
+  // result cannot say "500 m away" and then refuse to snap to it.
+  const roundedMeters = Math.round(nearest.distanceMeters);
+  const withinThreshold = roundedMeters <= thresholdMeters;
   if (withinThreshold) {
     return {
       withinThreshold,
-      message: `Closest stop: ${nearest.node.name}, ${Math.round(nearest.distanceMeters)} m away.`
+      message: `Closest stop: ${nearest.node.name}, ${roundedMeters} m away.`
     };
   }
   const distance =
     nearest.distanceMeters >= 1000
       ? `${(nearest.distanceMeters / 1000).toFixed(1)} km`
-      : `${Math.round(nearest.distanceMeters)} m`;
+      : `${roundedMeters} m`;
   return {
     withinThreshold,
     message: `No stops near you. The closest stop is ${nearest.node.name}, ${distance} away. Choose a stop manually.`

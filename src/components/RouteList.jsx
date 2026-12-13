@@ -48,10 +48,19 @@ function RouteList(props) {
   // Itinerary copy (PR-13 slice 4): the payload is the pure formatter's
   // text, never DOM markup or a URL. The polite region lives at container
   // level so it stays mounted across selection changes, and the button
-  // reports its own outcome visibly for sighted users.
-  const [itineraryCopied, setItineraryCopied] = useState(false);
+  // reports its own outcome visibly for sighted users. The copied state is
+  // keyed by the route OBJECT it describes: recomputing routes (discount,
+  // profile, caps) creates new objects, so a changed itinerary cannot keep
+  // the previous itinerary's "copied" badge.
+  const [copyState, setCopyState] = useState({
+    route: /** @type {import('../utils/types.js').RouteResult | null} */ (null),
+    copied: false
+  });
   const [copyAnnouncement, setCopyAnnouncement] = useState('');
   const copyTimer = useRef(/** @type {number | null} */ (null));
+  const selectedRoute = routes[selectedRouteIndex] ?? null;
+  const copiedForSelected = copyState.route !== null && copyState.route === selectedRoute && copyState.copied;
+  const announcementForSelected = copyState.route === selectedRoute ? copyAnnouncement : '';
   useEffect(
     () => () => {
       if (copyTimer.current !== null) {
@@ -61,7 +70,9 @@ function RouteList(props) {
     []
   );
 
-  /** @param {import('../utils/types.js').RouteResult} route */
+  /**
+   * @param {import('../utils/types.js').RouteResult} route
+   */
   const handleCopyItinerary = async (route) => {
     const text = formatItinerary({
       route,
@@ -72,7 +83,7 @@ function RouteList(props) {
       profileLabel
     });
     const copied = await copyTextToClipboard(text);
-    setItineraryCopied(copied);
+    setCopyState({ route, copied });
     setCopyAnnouncement(
       copied
         ? 'Itinerary copied to clipboard'
@@ -82,7 +93,7 @@ function RouteList(props) {
       clearTimeout(copyTimer.current);
     }
     copyTimer.current = window.setTimeout(() => {
-      setItineraryCopied(false);
+      setCopyState({ route: null, copied: false });
       setCopyAnnouncement('');
     }, 2500);
   };
@@ -220,7 +231,7 @@ function RouteList(props) {
         Available Route Options ({routes.length})
       </h3>
       <div className="sr-only" role="status" aria-live="polite">
-        {copyAnnouncement}
+        {announcementForSelected}
       </div>
       
       <div className="routes-cards-stack" role="radiogroup" aria-label="Route options">
@@ -376,8 +387,8 @@ function RouteList(props) {
                   }}
                   onKeyDown={(e) => e.stopPropagation()}
                 >
-                  {itineraryCopied ? <Check size={16} /> : <Copy size={16} />}{' '}
-                  {itineraryCopied ? 'Itinerary copied!' : 'Copy itinerary'}
+                  {copiedForSelected ? <Check size={16} /> : <Copy size={16} />}{' '}
+                  {copiedForSelected ? 'Itinerary copied!' : 'Copy itinerary'}
                 </button>
               )}
             </div>

@@ -84,4 +84,13 @@ describe('describeNearestStop (threshold + honest copy)', () => {
       'No stops near you. The closest stop is Monumento (Caloocan), 640 m away. Choose a stop manually.'
     );
   });
+
+  it('decides on the printed whole metres, so "500 m away" never refuses to snap', () => {
+    const snaps = describeNearestStop({ node: NODES[0], distanceMeters: 500.4 });
+    expect(snaps.withinThreshold).toBe(true);
+    expect(snaps.message).toContain(', 500 m away.');
+    const misses = describeNearestStop({ node: NODES[0], distanceMeters: 500.6 });
+    expect(misses.withinThreshold).toBe(false);
+    expect(misses.message).toContain('501 m away');
+  });
 });

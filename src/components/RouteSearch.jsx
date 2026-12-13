@@ -36,11 +36,11 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
- * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onRemoveRecent]
- * @property {() => void} [onClearRecents]
+ * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => boolean} [onRemoveRecent]
+ * @property {() => boolean} [onClearRecents]
  * @property {import('../utils/persistence.js').FavoriteEntry[]} [favorites]
- * @property {() => void} [onToggleFavorite]
- * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onRemoveFavorite]
+ * @property {() => boolean} [onToggleFavorite] Returns false when storage refused the write.
+ * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => boolean} [onRemoveFavorite]
  * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onSelectFavorite]
  */
 
@@ -238,7 +238,6 @@ function RouteSearch(props) {
   // text changes, so a repeated message is still announced reliably.
   const [actionMessage, setActionMessage] = useState('');
   const [isLocating, setIsLocating] = useState(false);
-  const savePairRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
 
   const handleCopyShareLink = async () => {
     const url = buildShareUrl(`${window.location.origin}${window.location.pathname}`, {
@@ -274,52 +273,69 @@ function RouteSearch(props) {
       return;
     }
     if (pairSaved) {
-      onToggleFavorite?.();
-      setActionMessage('Removed from saved trips.');
+      const removed = onToggleFavorite?.() !== false;
+      setActionMessage(
+        removed ? 'Removed from saved trips.' : 'Could not remove this trip: your browser blocked storage.'
+      );
       return;
     }
     if (favorites.length >= MAX_FAVORITES) {
       setActionMessage(`Saved trips are full (${MAX_FAVORITES}). Remove one to save another.`);
       return;
     }
-    onToggleFavorite?.();
-    setActionMessage('Saved this trip.');
+    const saved = onToggleFavorite?.() !== false;
+    setActionMessage(
+      saved ? 'Saved this trip.' : 'Could not save this trip: your browser blocked storage.'
+    );
+  };
+
+  // Focus after a chip/row unmounts goes to the panel itself, never to the
+  // start combobox: focusing that input opens its listbox (onFocus), which
+  // would leave the user inside an open dropdown after a removal.
+  const focusSearchPanel = () => {
+    window.setTimeout(() => document.getElementById('route-search-panel')?.focus(), 0);
   };
 
   const handleRemoveFavorite = (/** @type {import('../utils/persistence.js').FavoriteEntry} */ entry) => {
-    onRemoveFavorite?.(entry);
-    setActionMessage('Removed from saved trips.');
-    // The removed chip (and possibly the whole row) unmounts; move focus to
-    // a control that always exists rather than dropping it on <body>.
-    window.setTimeout(() => {
-      if (savePairRef.current && !savePairRef.current.disabled) {
-        savePairRef.current.focus();
-      } else {
-        document.getElementById('start-node-select')?.focus();
-      }
-    }, 0);
+    const removed = onRemoveFavorite?.(entry) !== false;
+    setActionMessage(
+      removed ? 'Removed from saved trips.' : 'Could not remove this trip: your browser blocked storage.'
+    );
+    if (removed) {
+      // The removed chip (and possibly the whole row) unmounts; a failed
+      // write keeps the chip and the focus where the user left it.
+      focusSearchPanel();
+    }
   };
 
   // Recent-search curation (PR-13 slice 3). The confirmation is the
   // browser's own honest confirm dialog rather than a snackbar/undo
   // redesign: one destructive action, one clear question.
-  const focusStartInput = () => {
-    window.setTimeout(() => document.getElementById('start-node-select')?.focus(), 0);
-  };
-
   const handleRemoveRecent = (/** @type {import('../utils/persistence.js').RecentSearchEntry} */ entry) => {
-    onRemoveRecent?.(entry);
-    setActionMessage('Removed from recent searches.');
-    focusStartInput();
+    const removed = onRemoveRecent?.(entry) !== false;
+    setActionMessage(
+      removed
+        ? 'Removed from recent searches.'
+        : 'Could not remove this recent search: your browser blocked storage.'
+    );
+    if (removed) {
+      focusSearchPanel();
+    }
   };
 
   const handleClearRecents = () => {
     if (!window.confirm('Clear all recent searches?')) {
       return;
     }
-    onClearRecents?.();
-    setActionMessage('Recent searches cleared.');
-    focusStartInput();
+    const cleared = onClearRecents?.() !== false;
+    setActionMessage(
+      cleared
+        ? 'Recent searches cleared.'
+        : 'Could not clear recent searches: your browser blocked storage.'
+    );
+    if (cleared) {
+      focusSearchPanel();
+    }
   };
 
   // "Use my location" (PR-13 slices 6-7+10): resolve one real platform fix,
@@ -414,7 +430,7 @@ function RouteSearch(props) {
   };
 
   return (
-    <div className="search-container glass-card animate-fade-in" id="route-search-panel">
+    <div className="search-container glass-card animate-fade-in" id="route-search-panel" tabIndex={-1}>
       <div className="search-header">
         <h2 className="section-title">Plan Your Commute</h2>
         <p className="section-subtitle">Search locations in Valenzuela & Caloocan</p>
@@ -470,7 +486,6 @@ function RouteSearch(props) {
           <LocateFixed size={16} /> {isLocating ? 'Locating…' : 'Use my location'}
         </button>
         <button
-          ref={savePairRef}
           type="button"
           className={`pref-btn action-btn ${pairSaved ? 'active' : ''}`}
           aria-pressed={pairSaved}

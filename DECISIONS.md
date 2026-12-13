@@ -2099,21 +2099,30 @@ and network lockdown as the e2e helper.
 - **The 11th favorite is refused, never evicted.** Silently deleting a
   trip the user chose to keep is worse than saying the list is full; the
   UI announces "Saved trips are full (10). Remove one to save another."
-  Re-saving an already-saved pair still refreshes its position.
+  The data-layer `addFavorite` still refreshes an existing pair's position
+  when a caller saves one again; the UI toggle unpins a pressed pair
+  instead, so that branch is only reachable from a future bulk add.
 - **Favorites are labelled "Saved trips".** "Favorite" reads as a
   starred POI; the stored object is a saved commute. Chip labels stay
   "A → B" like recents, with a separate 44 px remove button.
 - **Recents removal is per chip; clear-all uses the native confirm.**
   One destructive action gets one honest question; no snackbar/undo
-  redesign. Declining leaves storage untouched.
+  redesign. Declining leaves storage untouched. After a chip or the row
+  unmounts, focus moves to the search panel itself, never to the start
+  combobox: focusing that input opens its listbox (onFocus), which would
+  leave the user inside an open dropdown after a removal.
+  Both curation paths (recents and saved trips) move UI state only after
+  storage accepts the write; a blocked write (quota/denied) keeps the chip
+  and announces that the browser blocked storage.
 - **Print is light-on-white.** Ink economy beats brand fidelity in a
   different medium; the map is dropped (tiled map is not paper content),
   controls/preferences/hints are hidden, cards avoid page breaks.
 - **Location snap radius is 500 m (inclusive).** ~6-7 minutes of walking,
   a usual "walk to the stop" tolerance, and small enough that a snap
-  never teleports a commuter across a river or expressway. Beyond it the
-  app names the true nearest stop and its true distance and fills
-  nothing.
+  never teleports a commuter across a river or expressway. The radius
+  compares the same whole-metre distance the copy prints, so "500 m away"
+  always snaps and a miss starts at 501 m. Beyond it the app names the
+  true nearest stop and its true distance and fills nothing.
 - **The filled field is the start when empty, else the destination.**
   One request fills one endpoint; it never overwrites both.
 - **No fabricated fixes.** `getCurrentPosition` only returns the

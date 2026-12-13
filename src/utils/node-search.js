@@ -57,7 +57,7 @@ export function rankNodeOptions(options, query) {
   if (needle === '') {
     return [...options];
   }
-  /** @type {Array<{option: NodeSearchOption, tier: number, index: number, order: number}>} */
+  /** @type {Array<{option: NodeSearchOption, tier: number, order: number}>} */
   const ranked = [];
   options.forEach((option, order) => {
     const haystack = normalizeSearchText(option.label);
@@ -71,7 +71,7 @@ export function rankNodeOptions(options, query) {
     } else if (!isWordChar(haystack[index - 1])) {
       tier = TIER_WORD_START;
     }
-    ranked.push({ option, tier, index, order });
+    ranked.push({ option, tier, order });
   });
   ranked.sort((a, b) => a.tier - b.tier || a.order - b.order);
   return ranked.map((entry) => entry.option);

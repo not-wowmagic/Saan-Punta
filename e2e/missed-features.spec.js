@@ -91,6 +91,29 @@ test.describe('saved trips (favorites)', () => {
     expect(JSON.parse(await readStorage(page, 'saan_punta_favorites')).entries).toEqual([]);
   });
 
+  test('a storage write the browser refuses never claims a save', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function setItem(key, value) {
+        if (key === 'saan_punta_favorites') {
+          throw new DOMException('denied', 'QuotaExceededError');
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await page.goto('/');
+    await dismissDisclaimer(page);
+    await searchPlvToMonumento(page);
+
+    const saveToggle = page.getByRole('button', { name: 'Save this trip' });
+    await saveToggle.click();
+    await expect(page.locator('.search-hint')).toHaveText(
+      'Could not save this trip: your browser blocked storage.'
+    );
+    await expect(saveToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#favorites-row')).toHaveCount(0);
+  });
+
   test('the 11th saved trip is refused with an explanation, not silently evicted', async ({ page }) => {
     const seeded = [
       ['plv', 'monumento'],
@@ -152,11 +175,41 @@ test.describe('recent searches curation', () => {
       .click();
     await expect(recentChips(page)).toHaveCount(2);
     await expect(page.locator('#search-actions-status')).toHaveText('Removed from recent searches.');
+    // Focus lands on the panel, not inside a freshly opened start listbox.
+    await expect(page.locator('#start-node-select')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#route-search-panel')).toBeFocused();
     const stored = JSON.parse(await readStorage(page, 'saan_punta_recent_searches'));
     expect(stored.entries).toEqual([
       { from: 'plv', to: 'monumento' },
       { from: 'plv', to: 'cubao' }
     ]);
+  });
+
+  test('a refused recents write keeps the chip and says so', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem;
+      localStorage.setItem(
+        'saan_punta_recent_searches',
+        JSON.stringify({ version: 1, entries: [{ from: 'plv', to: 'cubao' }] })
+      );
+      Storage.prototype.setItem = function setItem(key, value) {
+        if (key === 'saan_punta_recent_searches') {
+          throw new DOMException('denied', 'QuotaExceededError');
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await page.goto('/');
+    await dismissDisclaimer(page);
+    await expect(recentChips(page)).toHaveCount(1);
+
+    await page.getByRole('button', { name: /Remove recent search from/ }).click();
+    await expect(page.locator('.search-hint')).toHaveText(
+      'Could not remove this recent search: your browser blocked storage.'
+    );
+    await expect(recentChips(page)).toHaveCount(1);
+    const stored = JSON.parse(await readStorage(page, 'saan_punta_recent_searches'));
+    expect(stored.entries).toEqual([{ from: 'plv', to: 'cubao' }]);
   });
 
   test('Clear all confirms first, then empties the row and its storage', async ({ page }) => {
