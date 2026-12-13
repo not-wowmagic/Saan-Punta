@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTraceCache, MAX_TRACE_ENTRIES } from '../trace-cache.js';
+import { createTraceCache, legCacheKey, MAX_TRACE_ENTRIES } from '../trace-cache.js';
 
 /** @returns {{storage: import('../trace-cache.js').TraceCacheStorage, data: Map<string,string>, writes: string[]}} */
 function fakeStorage(initial = undefined) {
@@ -30,6 +30,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('legCacheKey', () => {
+  const leg = { id: 'leg-9', from: 'node-a', to: 'node-b' };
+
+  it('is stable for the same step and marks forward traversal', () => {
+    const step = { leg, fromNode: 'node-a', toNode: 'node-b' };
+    expect(legCacheKey(step)).toBe('leg-9|fwd|node-a|node-b');
+    expect(legCacheKey(step)).toBe(legCacheKey({ ...step }));
+  });
+
+  it('keys reverse traversal distinctly from forward', () => {
+    const fwd = legCacheKey({ leg, fromNode: 'node-a', toNode: 'node-b' });
+    const rev = legCacheKey({ leg, fromNode: 'node-b', toNode: 'node-a' });
+    expect(rev).toBe('leg-9|rev|node-b|node-a');
+    expect(rev).not.toBe(fwd);
+  });
+});
+
 describe('createTraceCache persistence', () => {
   it('round-trips entries through flush and reload', () => {
     const { storage } = fakeStorage();
@@ -41,20 +58,33 @@ describe('createTraceCache persistence', () => {
     expect(reloaded.size()).toBe(1);
   });
 
-  it('loads a legacy bare-array payload', () => {
+  it('invalidates a legacy bare-array payload cleanly (schema bump)', () => {
     const legacy = JSON.stringify([['leg-old', COORDS]]);
     const { storage } = fakeStorage(legacy);
     const cache = createTraceCache({ storage });
-    expect(cache.get('leg-old')).toEqual(COORDS);
+    expect(cache.size()).toBe(0);
+  });
+
+  it('writes the versioned v2 envelope', () => {
+    const { storage, writes } = fakeStorage();
+    const cache = createTraceCache({ storage });
+    cache.set('leg-1', COORDS);
+    cache.flush();
+    const payload = JSON.parse(writes[0]);
+    expect(payload.version).toBe(2);
+    expect(payload.entries).toEqual([['leg-1', COORDS]]);
   });
 
   it('drops malformed entries on load instead of crashing', () => {
-    const bad = JSON.stringify([
-      ['good', COORDS],
-      ['bad-coords', [['x', 1]]],
-      [42, COORDS],
-      'junk'
-    ]);
+    const bad = JSON.stringify({
+      version: 2,
+      entries: [
+        ['good', COORDS],
+        ['bad-coords', [['x', 1]]],
+        [42, COORDS],
+        'junk'
+      ]
+    });
     const { storage } = fakeStorage(bad);
     const cache = createTraceCache({ storage });
     expect(cache.get('good')).toEqual(COORDS);
@@ -80,7 +110,7 @@ describe('createTraceCache writes', () => {
     vi.advanceTimersByTime(300);
     expect(writes).toHaveLength(1);
     const payload = JSON.parse(writes[0]);
-    expect(payload).toHaveLength(3);
+    expect(payload.entries).toHaveLength(3);
   });
 
   it('flush writes immediately and cancels the pending debounce', () => {

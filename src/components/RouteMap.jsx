@@ -5,7 +5,7 @@ import { Lock, Unlock } from './icons';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { logger } from '../utils/logger';
 import { fetchOsrmCoords } from '../utils/osrm.js';
-import { traceCache } from '../utils/trace-cache.js';
+import { traceCache, legCacheKey } from '../utils/trace-cache.js';
 
 // Custom SVG Pin Marker Factory (removes green and red circle dots)
 // Start pin (A): Slate-grey background
@@ -108,7 +108,7 @@ function RouteMap(props) {
 
           if (!fromNodeObj || !toNodeObj) return null;
 
-          const legKey = `${step.leg.id}-${step.fromNode}-${step.toNode}`;
+          const legKey = legCacheKey(step);
           
           // Fallback is straight line
           /** @type {[number, number][]} */
@@ -120,13 +120,13 @@ function RouteMap(props) {
           // Check cache first
           const cachedCoords = traceCache.get(legKey);
           if (cachedCoords) {
-            return { id: step.leg.id, coords: cachedCoords };
+            return { id: legKey, coords: cachedCoords };
           }
 
           // For walking, draw a straight line directly to avoid overloading routing API
           if (step.leg.mode === 'walk') {
             traceCache.set(legKey, fallbackCoords);
-            return { id: step.leg.id, coords: fallbackCoords };
+            return { id: legKey, coords: fallbackCoords };
           }
 
           // Direct OSRM only (PR-09 slice 2: the proxy fallback is
@@ -134,12 +134,12 @@ function RouteMap(props) {
           const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj, { signal: controller.signal });
           if (osrm.status === 'ok') {
             traceCache.set(legKey, osrm.coords);
-            return { id: step.leg.id, coords: osrm.coords };
+            return { id: legKey, coords: osrm.coords };
           }
           if (osrm.status === 'failed') {
             logger.warn(`OSRM fetch failed for leg ${step.leg.id} (${osrm.reason}); using straight line`);
           }
-          return { id: step.leg.id, coords: fallbackCoords };
+          return { id: legKey, coords: fallbackCoords };
         });
 
         const results = await Promise.all(fetchPromises);
@@ -190,7 +190,7 @@ function RouteMap(props) {
         bounds.push(toCoords);
 
         // Use fetched road-accurate coordinates if available, otherwise straight line
-        const positions = legCoordinates[step.leg.id] || [fromCoords, toCoords];
+        const positions = legCoordinates[legCacheKey(step)] || [fromCoords, toCoords];
 
         // Add polyline segments
         polylineSegments.push({

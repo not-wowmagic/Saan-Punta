@@ -8,8 +8,8 @@
 //
 // Slice 4 ships the debounced writer over the existing payload shape
 // (bare entries array, 200-entry cap); slice 5 adds the byte cap and
-// LRU touch order; slice 6 versions the payload and keys entries by
-// legKey+direction.
+// LRU touch order; slice 6 (below) versions the payload as
+// {version: 2, entries} and keys entries by legKey+direction.
 import { readStorageValue, writeStorageValue } from './persistence.js';
 import { logger } from './logger.js';
 
@@ -25,6 +25,22 @@ export const MAX_TRACE_ENTRIES = 200;
 export const MAX_TRACE_BYTES = 262144;
 /** @type {number} */
 export const TRACE_CACHE_DEBOUNCE_MS = 300;
+/** @type {number} */
+export const TRACE_CACHE_SCHEMA_VERSION = 2;
+
+/**
+ * Stable directional cache key for one route step: leg id + traversal
+ * direction + resolved from/to order. Forward and reverse traversals
+ * of the same leg are distinct entries (their geometries run opposite
+ * ways), and the same step always derives the same key.
+ *
+ * @param {{leg: {id: string, from: string, to: string}, fromNode: string, toNode: string}} step
+ * @returns {string}
+ */
+export function legCacheKey(step) {
+  const direction = step.fromNode === step.leg.from && step.toNode === step.leg.to ? 'fwd' : 'rev';
+  return `${step.leg.id}|${direction}|${step.fromNode}|${step.toNode}`;
+}
 
 /**
  * @typedef {Object} TraceCacheStorage
@@ -113,8 +129,20 @@ export function createTraceCache(options = {}) {
     const raw = readRaw();
     if (raw !== null) {
       const parsed = /** @type {unknown} */ (JSON.parse(raw));
-      const list = Array.isArray(parsed) ? parsed : null;
-      if (list !== null) {
+      // Schema v2 only. Anything else (the pre-PR-09 bare-array format
+      // included) is invalidated cleanly rather than mis-keyed under
+      // the new legKey+direction scheme; OSRM refetch recovers entries.
+      const list =
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        /** @type {{version?: unknown}} */ (parsed).version === TRACE_CACHE_SCHEMA_VERSION &&
+        Array.isArray(/** @type {{entries?: unknown}} */ (parsed).entries)
+          ? /** @type {{entries: unknown[]}} */ (parsed).entries
+          : null;
+      if (list === null) {
+        logger.warn('Invalidating outdated road coords cache (schema change)');
+      } else {
         for (const entry of list) {
           if (Array.isArray(entry) && typeof entry[0] === 'string' && isCoords(entry[1])) {
             const previous = entries.get(entry[0]);
@@ -138,7 +166,9 @@ export function createTraceCache(options = {}) {
       clearTimeout(timer);
       timer = null;
     }
-    writeRaw(JSON.stringify(Array.from(entries.entries())));
+    writeRaw(
+      JSON.stringify({ version: TRACE_CACHE_SCHEMA_VERSION, entries: Array.from(entries.entries()) })
+    );
   }
 
   function scheduleSave() {
