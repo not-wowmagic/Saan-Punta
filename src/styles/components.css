@@ -324,14 +324,20 @@ input:checked + .toggle-slider:before {
 
 .timeline-step {
   display: flex;
+  align-items: stretch;
   gap: var(--space-4);
   position: relative;
 }
 
+/* Fixed axis column (PR-10 slice 9): flex-basis 24px with shrink 0, so
+   the marker axis can never drift when a card's content is wide. The
+   stretched container lets .step-connector (flex: 1) run continuously
+   through wrapped card content at every width. */
 .step-marker-container {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex: 0 0 24px;
   width: 24px;
 }
 
@@ -356,6 +362,7 @@ input:checked + .toggle-slider:before {
 
 .step-info-card {
   flex: 1;
+  min-width: 0;
   background-color: rgba(0, 0, 0, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.04);
   border-radius: var(--radius-md);
@@ -365,7 +372,10 @@ input:checked + .toggle-slider:before {
 
 .step-header-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
+  gap: var(--space-2);
   font-weight: 700;
   font-size: var(--text-sm);
   margin-bottom: var(--space-1);
@@ -377,10 +387,13 @@ input:checked + .toggle-slider:before {
 
 .step-fare {
   color: var(--accent-success);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .step-routing {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
@@ -398,6 +411,7 @@ input:checked + .toggle-slider:before {
 
 .step-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
@@ -410,6 +424,8 @@ input:checked + .toggle-slider:before {
   padding: var(--space-1) var(--space-2);
   border-radius: 4px;
   border: 1px solid rgba(255,255,255,0.02);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .fare-type-badge {
