@@ -38,3 +38,21 @@
     backdrop-filter: none;
   }
 }
+
+/* Motion kill-switch (PR-10 slice 14). All CSS motion in the app is
+   transform/opacity at <=300ms with this off; !important is the point
+   here, because component transitions defined in earlier files must
+   not resurrect motion for reduced-motion users (the standard reset
+   pattern). Animation delay is zeroed too, so the route-card stagger
+   does not fire late under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

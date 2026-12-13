@@ -136,7 +136,7 @@
   right: 0;
   bottom: 0;
   background-color: var(--border-strong);
-  transition: .4s;
+  transition: var(--transition-normal);
   border-radius: 24px;
 }
 
@@ -148,7 +148,7 @@
   left: 3px;
   bottom: 3px;
   background-color: var(--text-inverse);
-  transition: .4s;
+  transition: var(--transition-normal);
   border-radius: 50%;
 }
 
@@ -158,6 +158,13 @@ input:checked + .toggle-slider {
 
 input:checked + .toggle-slider:before {
   transform: translateX(20px);
+}
+
+/* The checkbox itself is 0x0 (visually hidden), so the global ring
+   lands on the visible slider instead (PR-10 slice 14). */
+.toggle-switch input:focus-visible + .toggle-slider {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .discount-terms {
@@ -600,11 +607,11 @@ input:checked + .toggle-slider:before {
 }
 
 .dropdown-options-list::-webkit-scrollbar {
-  width: 6px;
+  width: var(--space-2);
 }
 
 .dropdown-options-list::-webkit-scrollbar-thumb {
-  background: var(--surface-raised);
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
@@ -733,13 +740,10 @@ input:checked + .toggle-slider:before {
   border-radius: calc(var(--radius-sm) - 2px);
   cursor: pointer;
   transition: background-color var(--transition-fast), color var(--transition-fast);
-  outline: none;
 }
 
-.pref-btn:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
+/* Focus ring comes from the global :focus-visible rule (slice 14);
+   the old pref-btn-only ring and its outline:none are deleted. */
 
 .pref-btn:hover {
   color: var(--text-inverse);

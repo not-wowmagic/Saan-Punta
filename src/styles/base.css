@@ -32,19 +32,36 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.02em;
 }
 
-/* Scrollbar styling */
+/* One keyboard focus ring for every interactive element (PR-10
+   slice 14). :focus-visible keeps it keyboard-only; mouse clicks do
+   not draw it. The dropdown text input is the one deliberate
+   exception: its ring is the .is-open control outline+shadow, so the
+   input itself stays outline-free inside the control. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Scrollbar styling (PR-10 slice 15): thin themed bars on every
+   scroller. Firefox via scrollbar-width/color, WebKit via pseudo
+   elements with a hover state. Widths reserve the same 8px gutter as
+   before, so no layout shift. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
 ::-webkit-scrollbar {
   width: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-primary);
+  background: var(--scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--surface-raised);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-sm);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Glassmorphism utility card */
@@ -65,12 +82,12 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Animations */
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
+  animation: fadeIn 0.3s ease-out forwards;
   will-change: transform, opacity;
 }
 
 .animate-slide-down {
-  animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 

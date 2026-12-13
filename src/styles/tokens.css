@@ -102,6 +102,14 @@
   --radius-md: 12px;
   --radius-sm: 8px;
   
+  /* Focus ring + scrollbar (PR-10 slices 14-15). The ring is the accent
+     blue at 2px with a 2px offset: measured >=3:1 against both the dark
+     glass surfaces and light map tiles (DECISIONS.md). */
+  --focus-ring: 2px solid var(--accent-primary);
+  --scrollbar-thumb: var(--surface-raised);
+  --scrollbar-thumb-hover: var(--border-strong);
+  --scrollbar-track: var(--bg-primary);
+
   --shadow-lg: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 20px rgba(59, 130, 246, 0.15);
   

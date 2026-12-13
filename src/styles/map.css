@@ -200,20 +200,13 @@
 }
 
 .map-lock-btn:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: var(--focus-ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgba(2, 6, 23, 0.6);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .map-lock-btn {
-    transition: none;
-  }
-  .map-lock-btn:hover,
-  .map-lock-btn:active {
-    transform: none;
-  }
-}
+/* Reduced-motion handling for the lock button now comes from the
+   global kill-switch after the imports in index.css (slice 14). */
 
 /* Tile/OSRM failure notice: sits below the zoom controls, clear of
    the lock button (top-right), legend (bottom-left) and attribution
@@ -279,7 +272,7 @@
 }
 
 .map-notice-dismiss:focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: var(--focus-ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgba(2, 6, 23, 0.6);
 }
