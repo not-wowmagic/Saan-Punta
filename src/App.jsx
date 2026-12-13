@@ -650,6 +650,8 @@ export default function App() {
                 allModesExcluded={allModesExcluded}
                 capsAreCause={capsAreCause}
                 onClearExcludedModes={clearExcludedModes}
+                isDiscounted={isDiscounted}
+                profileLabel={activeProfileConfig.label}
               />
             </section>
 

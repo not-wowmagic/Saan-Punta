@@ -1,7 +1,9 @@
-import React, { memo, useEffect, useRef } from 'react';
-import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus, Copy, Check } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE } from '../utils/empty-state';
+import { formatItinerary } from '../utils/itinerary';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 /**
  * @typedef {Object} Props
@@ -17,6 +19,8 @@ import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE, ALL_MODES_EXCLUDED_TITLE }
  * @property {boolean} allModesExcluded
  * @property {boolean} capsAreCause
  * @property {() => void} onClearExcludedModes
+ * @property {boolean} [isDiscounted]
+ * @property {string} [profileLabel]
  */
 
 /**
@@ -36,8 +40,52 @@ function RouteList(props) {
     onClearCaps,
     allModesExcluded,
     capsAreCause,
-    onClearExcludedModes
+    onClearExcludedModes,
+    isDiscounted = false,
+    profileLabel
   } = props;
+
+  // Itinerary copy (PR-13 slice 4): the payload is the pure formatter's
+  // text, never DOM markup or a URL. The polite region lives at container
+  // level so it stays mounted across selection changes, and the button
+  // reports its own outcome visibly for sighted users.
+  const [itineraryCopied, setItineraryCopied] = useState(false);
+  const [copyAnnouncement, setCopyAnnouncement] = useState('');
+  const copyTimer = useRef(/** @type {number | null} */ (null));
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== null) {
+        clearTimeout(copyTimer.current);
+      }
+    },
+    []
+  );
+
+  /** @param {import('../utils/types.js').RouteResult} route */
+  const handleCopyItinerary = async (route) => {
+    const text = formatItinerary({
+      route,
+      nodesById,
+      startNode,
+      destinationNode,
+      isDiscounted,
+      profileLabel
+    });
+    const copied = await copyTextToClipboard(text);
+    setItineraryCopied(copied);
+    setCopyAnnouncement(
+      copied
+        ? 'Itinerary copied to clipboard'
+        : 'Copy failed. The itinerary could not be copied automatically.'
+    );
+    if (copyTimer.current !== null) {
+      clearTimeout(copyTimer.current);
+    }
+    copyTimer.current = window.setTimeout(() => {
+      setItineraryCopied(false);
+      setCopyAnnouncement('');
+    }, 2500);
+  };
 
   /** @param {string} id @returns {string} */
   const getNodeName = (id) => {
@@ -171,6 +219,9 @@ function RouteList(props) {
       <h3 className="section-title-sm">
         Available Route Options ({routes.length})
       </h3>
+      <div className="sr-only" role="status" aria-live="polite">
+        {copyAnnouncement}
+      </div>
       
       <div className="routes-cards-stack" role="radiogroup" aria-label="Route options">
         {routes.map((route, rIdx) => {
@@ -313,6 +364,21 @@ function RouteList(props) {
                     })}
                   </div>
                 </div>
+              )}
+
+              {isSelected && (
+                <button
+                  type="button"
+                  className="pref-btn itinerary-copy-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCopyItinerary(route);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {itineraryCopied ? <Check size={16} /> : <Copy size={16} />}{' '}
+                  {itineraryCopied ? 'Itinerary copied!' : 'Copy itinerary'}
+                </button>
               )}
             </div>
           );
