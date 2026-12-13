@@ -25,7 +25,13 @@ async function dragMap(page) {
 /** Waits for an OSRM response (settle evidence); swallows timeout when every leg was cached. */
 async function waitForOsrmSettle(page) {
   await page
-    .waitForResponse((response) => response.url().includes('project-osrm.org'), { timeout: 8000 })
+    .waitForResponse((response) => {
+      try {
+        return new URL(response.url()).hostname === 'router.project-osrm.org';
+      } catch {
+        return false;
+      }
+    }, { timeout: 8000 })
     .catch(() => {});
   await page.waitForTimeout(800);
 }
