@@ -429,6 +429,9 @@ export function dijkstraSearch(
   const profile = resolveProfile(options.profileId);
   const constraints = resolveConstraints(options);
   const algorithm = resolveAlgorithm(options);
+  // Validation before any early return: an invalid exclusion is a programmer
+  // error whether or not this particular input is routable.
+  const excludedModes = resolveExcludedModes(options, profile);
   if (!startNodeId || !endNodeId || startNodeId === endNodeId) {
     return null;
   }
@@ -437,7 +440,6 @@ export function dijkstraSearch(
   }
 
   const { transferPenalty } = profile.weights;
-  const excludedModes = resolveExcludedModes(options, profile);
   /** @type {HeuristicFunction} */
   const heuristic =
     algorithm === 'astar' ? buildHeuristic(coordsById, endNodeId, profile) : () => 0;

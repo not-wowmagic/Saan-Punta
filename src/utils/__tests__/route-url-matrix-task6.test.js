@@ -15,7 +15,9 @@ describe('share URL exhaustive matrix (PR-12 slice 6)', () => {
     ['walk=2', { maxWalkDistanceKm: 2 }],
     ['tricycle=special', { tricycleMode: 'special' }],
     ['bus=ordinary', { busPreference: 'ordinary' }],
-    ['train=sjt', { trainPreference: 'sjt' }]
+    ['train=sjt', { trainPreference: 'sjt' }],
+    ['exclude=bus,walk', { excludedModes: ['bus', 'walk'] }],
+    ['route=leg-1,leg-2%5E', { routeSignature: 'leg-1,leg-2^' }]
   ];
 
   it.each(singles)('decodes %s alone', (query, expected) => {
@@ -41,6 +43,10 @@ describe('share URL exhaustive matrix (PR-12 slice 6)', () => {
         busPreference: 'aircon',
         trainPreference: 'svc'
       }
+    ],
+    [
+      'exclude=taxi,walk&route=leg-1%2Cleg-2%5E',
+      { excludedModes: ['taxi', 'walk'], routeSignature: 'leg-1,leg-2^' }
     ]
   ];
 
@@ -76,6 +82,8 @@ describe('share URL exhaustive matrix (PR-12 slice 6)', () => {
     'walk=NaN',
     'walk=0',
     'walk=10000',
+    'budget=1e3',
+    'budget=0x10',
     'tricycle=premium',
     'bus=coach',
     'train=free',
@@ -105,10 +113,12 @@ describe('share URL exhaustive matrix (PR-12 slice 6)', () => {
         maxWalkDistanceKm: 1,
         tricycleMode: 'special',
         busPreference: 'ordinary',
-        trainPreference: 'sjt'
+        trainPreference: 'sjt',
+        excludedModes: ['bus'],
+        routeSignature: 'leg-a,leg-b^'
       })
     ).toBe(
-      'from=plv&to=monumento&profile=pinakamura&discount=1&budget=20&walk=1&tricycle=special&bus=ordinary&train=sjt'
+      'from=plv&to=monumento&profile=pinakamura&discount=1&budget=20&walk=1&tricycle=special&bus=ordinary&train=sjt&exclude=bus&route=leg-a%2Cleg-b%5E'
     );
   });
 });

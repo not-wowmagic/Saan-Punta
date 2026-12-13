@@ -53,6 +53,7 @@ describe('share URL caps: budget=/walk= (PR-12 slice 2)', () => {
       maxFare: MAX_FARE_CAP,
       maxWalkDistanceKm: MAX_WALK_CAP
     });
+    // '+' in a query string decodes to a space, so this is the plain "12.5".
     expect(decodeRouteParams('budget=+12.5')).toEqual({ maxFare: 12.5 });
   });
 

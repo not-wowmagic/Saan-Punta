@@ -69,6 +69,18 @@
     "encoded": "from=plv&to=monumento&profile=pinakamadali&discount=1&budget=45.5&walk=2&tricycle=special&bus=ordinary&train=sjt"
   },
   {
+    "name": "excluded-modes",
+    "query": "exclude=bus,walk",
+    "decoded": { "excludedModes": ["bus", "walk"] },
+    "encoded": "exclude=bus%2Cwalk"
+  },
+  {
+    "name": "selected-route",
+    "query": "route=leg-1%2Cleg-2%5E",
+    "decoded": { "routeSignature": "leg-1,leg-2^" },
+    "encoded": "route=leg-1%2Cleg-2%5E"
+  },
+  {
     "name": "unknown-garbage-mixed",
     "query": "from=ghost-node&to=monumento&profile=bogus&discount=banana&budget=banana&walk=-1&tricycle=premium&bus=coach&train=free",
     "decoded": { "destinationNode": "monumento" },

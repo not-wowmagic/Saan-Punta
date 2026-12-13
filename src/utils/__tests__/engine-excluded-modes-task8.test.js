@@ -75,10 +75,19 @@ describe('options.excludedModes (PR-12 slice 8)', () => {
       if (value === 'null') {
         continue;
       }
-      for (const route of value.split(',')) {
-        expect(route, key).not.toMatch(/:(?:taxi|moto_taxi|jeepney)$/);
+      for (const leg of value.split(',')) {
+        expect(leg, key).not.toMatch(/:(?:taxi|moto_taxi|jeepney)$/);
       }
     }
+  });
+
+  it('validates exclusions before any early return (same/unreachable endpoints)', () => {
+    expect(() => getCheapestRoute(legs, 'plv', 'plv', { excludedModes: ['flying'] })).toThrow(RangeError);
+    expect(() => getCheapestRoute(legs, 'ghost-a', 'ghost-b', { excludedModes: ['flying'] })).toThrow(
+      RangeError
+    );
+    const graph = buildRoutingGraph(legs);
+    expect(() => dijkstraSearch(graph, 'plv', 'plv', { excludedModes: ['flying'] })).toThrow(RangeError);
   });
 
   it('rejects an unknown mode or a non-array with RangeError (programmer error)', () => {
