@@ -98,30 +98,6 @@ function signature(edges) {
 }
 
 /**
- * Clones adjacency buckets (reusing the original edge objects so references
- * stay comparable) while excluding banned nodes and edges entirely.
- *
- * @param {Map<string, import('./types.js').RoutingEdge[]>} graph
- * @param {Set<string>} bannedNodes Node ids removed from the search space.
- * @param {Set<import('./types.js').RoutingEdge>} bannedEdges Edges removed by reference.
- * @returns {Map<string, import('./types.js').RoutingEdge[]>}
- */
-function cloneGraphWithout(graph, bannedNodes, bannedEdges) {
-  /** @type {Map<string, import('./types.js').RoutingEdge[]>} */
-  const clone = new Map();
-  for (const [nodeId, bucket] of graph) {
-    if (bannedNodes.has(nodeId)) {
-      continue;
-    }
-    clone.set(
-      nodeId,
-      bucket.filter((edge) => !bannedEdges.has(edge) && !bannedNodes.has(edge.to))
-    );
-  }
-  return clone;
-}
-
-/**
  * Finds up to `maxRoutes` meaningfully-different routes between two nodes,
  * ordered by the active profile's score, with legacy fare-first behavior when
  * no profile is selected.
@@ -230,7 +206,6 @@ export function findRouteAlternatives(
         }
       }
 
-      const spurGraph = cloneGraphWithout(baseGraph, bannedNodes, bannedEdges);
       const rootScore = scoreEdgeSequence(rootEdges, searchOptions, null, profile);
       // Hard ceilings are whole-path: the spur search only receives whatever
       // budget the root path has not already consumed (Infinity when unset).
@@ -254,13 +229,14 @@ export function findRouteAlternatives(
                   : Math.max(0, constraints.maxWalkDistanceKm - rootResources.totalWalk)
             };
       const spur = dijkstraSearch(
-        spurGraph,
+        baseGraph,
         spurNode,
         endNodeId,
         spurOptions,
         undefined,
         rootScore.lastServiceKey,
-        coordsById
+        coordsById,
+        { nodes: bannedNodes, edges: bannedEdges }
       );
       if (!spur) {
         continue;

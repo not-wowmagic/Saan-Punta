@@ -49,6 +49,15 @@ import { resolveProfile } from './profiles';
  * @typedef {{nodeId: string, serviceKey: import('./types.js').ServiceKey|null, state: string|SearchState, cost: number, gCost: number, hops: number, fare: number, walk: number, parent: SearchNode|null, edge: import('./types.js').RoutingEdge|null, alive: boolean}} SearchNode
  */
 /** @typedef {(nodeId: string) => number} HeuristicFunction */
+/**
+ * Nodes and edge references removed from one search's space, applied at
+ * relaxation time. `nodes` behaves like a missing adjacency bucket: the node
+ * is never expanded and no incoming edge to it is relaxed. Used by Yen spur
+ * searches, which must exclude the root prefix and already-deviated edges
+ * without cloning the graph.
+ *
+ * @typedef {{nodes: Set<string>, edges: Set<import('./types.js').RoutingEdge>}} BannedSearchSpace
+ */
 
 class MinHeap {
   constructor() {
@@ -243,6 +252,7 @@ function makeStateEncoder(trackService) {
  * @param {import('./types.js').ServiceKey|null} initialServiceKey
  * @param {HeuristicFunction} heuristic
  * @param {{maxFare: number, maxWalkDistanceKm: number}} constraints
+ * @param {BannedSearchSpace|null} banned
  * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
  */
 function search(
@@ -255,7 +265,8 @@ function search(
   stats,
   initialServiceKey,
   heuristic,
-  constraints
+  constraints,
+  banned
 ) {
   const trackService = transferPenalty > 0;
   const constrained =
@@ -352,9 +363,17 @@ function search(
       destination = current;
       break;
     }
+    if (banned !== null && banned.nodes.has(current.nodeId)) {
+      continue;
+    }
 
     const outgoing = graph.get(current.nodeId) ?? [];
     for (const edge of outgoing) {
+      // Banned edges/nodes were absent from the old per-spur graph clone, so
+      // they are filtered before the examined-edge counter too.
+      if (banned !== null && (banned.edges.has(edge) || banned.nodes.has(edge.to))) {
+        continue;
+      }
       if (stats) {
         stats.relaxedEdges += 1;
       }
@@ -440,6 +459,7 @@ function search(
  * @param {{poppedNodes: number, relaxedEdges: number}} [stats] Caller-owned counters for observability.
  * @param {import('./types.js').ServiceKey|null} [initialServiceKey] Last service before a spur search.
  * @param {Map<string, {lat: number, lng: number}>} [coordsById] Node coordinates enabling the A* heuristic; absent = h ≡ 0.
+ * @param {BannedSearchSpace|null} [banned] Nodes/edges excluded at relaxation time (Yen spurs); null = whole graph.
  * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
  *   Ordered edges origin→destination, or null when unreachable/invalid input.
  */
@@ -450,7 +470,8 @@ export function dijkstraSearch(
   options = {},
   stats = undefined,
   initialServiceKey = null,
-  coordsById = undefined
+  coordsById = undefined,
+  banned = null
 ) {
   const profile = resolveProfile(options.profileId);
   const constraints = resolveConstraints(options);
@@ -496,7 +517,8 @@ export function dijkstraSearch(
     stats,
     initialServiceKey,
     heuristic,
-    constraints
+    constraints,
+    banned
   );
 }
 
