@@ -161,7 +161,12 @@ input:checked + .toggle-slider:before {
 }
 
 /* The checkbox itself is 0x0 (visually hidden), so the global ring
-   lands on the visible slider instead (PR-10 slice 14). */
+   lands on the visible slider instead (PR-10 slice 14). The input's
+   own outline is suppressed here WITH that slider ring as its
+   replacement; without this it drew a stray ring at the knob edge. */
+.toggle-switch input:focus-visible {
+  outline: none;
+}
 .toggle-switch input:focus-visible + .toggle-slider {
   outline: var(--focus-ring);
   outline-offset: 2px;
@@ -214,6 +219,13 @@ input:checked + .toggle-slider:before {
 .active-route-card {
   border-color: var(--accent-primary);
   box-shadow: inset 3px 0 0 var(--accent-primary), var(--shadow-glow);
+}
+
+/* Hover must not drop the shape cue: .glass-card:hover (base.css,
+   same specificity, earlier file) would otherwise win the shadow. */
+.active-route-card:hover {
+  border-color: var(--accent-primary);
+  box-shadow: inset 3px 0 0 var(--accent-primary), 0 12px 40px -12px rgba(0, 0, 0, 0.6), var(--shadow-glow);
 }
 
 .route-card-header {

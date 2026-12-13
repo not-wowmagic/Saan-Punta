@@ -1532,7 +1532,8 @@ geometry, 1x1 tiles; fonts live for the before set).
   tokens. Legend colors still arrive from JS `MODE_COLORS` via
   `--legend-color` (single source; CSS fallbacks now also tokens).
 - **Slice 11 — dvh + footer.** `height: 100vh` + `100dvh` on the
-  app container; modal max-heights paired likewise. Mobile
+  app container; modal max-heights paired likewise (the minifier
+  ships dvh only — see the review-wave correction below). Mobile
   `padding-bottom: 72px` deleted -> `--space-4`: the disclaimer
   footer is an in-flow flex row, so nothing ever overlaid the
   sidebar; the padding is now plain scroll breathing room. Footer
@@ -1616,6 +1617,23 @@ geometry, 1x1 tiles; fonts live for the before set).
 - **Invariants.** No engine/data changes; parity goldens and
   `routes.json` untouched; no test assertions changed (the e2e
   lockdown lost its now-dead font-mock branch only); no new
-  runtime deps; lint zero (pre-existing warnings only if any);
-  CSS gzip 11,135B -> final (hard budget 15KB), JS gzip
-  130,350B -> final (REPORT-mode waiver unchanged).
+  runtime deps; lint zero; CSS gzip 11,135B -> 12,041B (PASS under
+  the 15KB hard budget), JS gzip 130,350B -> 130,318B (REPORT-mode
+  waiver unchanged). Gate: `npm run check:full` PASS 8/8
+  (validate, lint, typecheck, unit, parity 95,480 diff-empty,
+  build, bundle, e2e 25/25). One earlier e2e attempt failed with
+  ERR_CONNECTION_REFUSED when the preview server died under
+  concurrent machine load (zero assertion failures); the retry
+  and the full re-run both passed 25/25.
+- **Review wave (sol-loop + code-review).** Sol-loop R1 CHANGES
+  (1 should, 3 nits), all fixed: S1 the global :focus-visible ring
+  also drew on the 0x0 discount checkbox (stray ring at the knob);
+  the input's outline is now suppressed next to the slider rule,
+  with the slider ring as replacement. S2 `.glass-card:hover`
+  shadow beat the selected-card inset bar on hover; an
+  `.active-route-card:hover` rule now retains the shape cue. S3
+  the vh/dvh fallback pairs are collapsed to dvh-only by the
+  minifier (verified in built CSS: no `100vh`/`80vh` ships), so
+  slice 11's fallback claim is corrected in layout.css: shipped
+  baseline is dvh-capable browsers. S4 final bundle numbers
+  recorded in the invariants bullet.
