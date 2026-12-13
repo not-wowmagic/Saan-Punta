@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useRef } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 
@@ -30,6 +30,49 @@ function RouteList(props) {
   const getNodeName = (id) => {
     const node = nodesById[id];
     return node ? node.name : id;
+  };
+
+  // Radio-group keyboard pattern (PR-11 slice 1): roving tabindex on the
+  // selected card, arrows move focus AND selection (wrap, Home/End),
+  // Enter/Space select the focused card. Focus moves to the card node
+  // directly; React reuses the same DOM node across the selection render.
+  /** @type {import('react').RefObject<Array<HTMLDivElement | null>>} */
+  const cardRefs = useRef([]);
+
+  /**
+   * @param {import('react').KeyboardEvent<HTMLDivElement>} e
+   * @param {number} rIdx
+   */
+  const handleCardKeyDown = (e, rIdx) => {
+    const last = routes.length - 1;
+    /** @type {number | null} */
+    let next = null;
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowRight':
+        next = rIdx === last ? 0 : rIdx + 1;
+        break;
+      case 'ArrowUp':
+      case 'ArrowLeft':
+        next = rIdx === 0 ? last : rIdx - 1;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = last;
+        break;
+      case 'Enter':
+      case ' ':
+        setSelectedRouteIndex(rIdx);
+        e.preventDefault();
+        return;
+      default:
+        return;
+    }
+    e.preventDefault();
+    setSelectedRouteIndex(next);
+    cardRefs.current[next]?.focus();
   };
 
   if (!startNode || !destinationNode) {
@@ -73,15 +116,22 @@ function RouteList(props) {
         Available Route Options ({routes.length})
       </h3>
       
-      <div className="routes-cards-stack">
+      <div className="routes-cards-stack" role="radiogroup" aria-label="Route options">
         {routes.map((route, rIdx) => {
           const isSelected = selectedRouteIndex === rIdx;
           
           return (
             <div
               key={rIdx}
+              ref={(el) => { cardRefs.current[rIdx] = el; }}
               className={`route-card glass-card ${isSelected ? 'active-route-card' : ''} animate-fade-in`}
-              onClick={() => setSelectedRouteIndex(rIdx)}
+              role="radio"
+              aria-checked={isSelected}
+              aria-posinset={rIdx + 1}
+              aria-setsize={routes.length}
+              tabIndex={isSelected ? 0 : -1}
+              onClick={(e) => { setSelectedRouteIndex(rIdx); e.currentTarget.focus(); }}
+              onKeyDown={(e) => handleCardKeyDown(e, rIdx)}
               style={{ animationDelay: `${rIdx * 0.05}s` }}
             >
               {/* Card Summary Header */}
