@@ -168,8 +168,8 @@ function RouteSearch(props) {
       </div>
 
       {recentSearches.length > 0 && (
-        <div id="recent-searches" className="recent-searches">
-          <span className="input-label">Recent searches</span>
+        <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">
+          <span className="input-label" id="recent-searches-label">Recent searches</span>
           <div className="recent-searches-row">
             {recentSearches.map((entry) => (
               <button
@@ -228,14 +228,16 @@ function RouteSearch(props) {
               </div>
             </div>
 
-            {/* Tricycle preference */}
+            {/* Tricycle preference (PR-11 slice 8: group label + pressed
+                state, matching the Routing Profile pattern above) */}
             <div className="preference-item">
-              <span className="preference-title">Tricycle Fare Mode:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="tricycle-mode-label">Tricycle Fare Mode:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="tricycle-mode-label">
                 <button
                   type="button"
                   className={`pref-btn ${tricycleMode === 'shared' ? 'active' : ''}`}
                   onClick={() => setTricycleMode('shared')}
+                  aria-pressed={tricycleMode === 'shared'}
                 >
                   Shared (Regular)
                 </button>
@@ -243,6 +245,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${tricycleMode === 'special' ? 'active' : ''}`}
                   onClick={() => setTricycleMode('special')}
+                  aria-pressed={tricycleMode === 'special'}
                 >
                   Special (Solo)
                 </button>
@@ -251,12 +254,13 @@ function RouteSearch(props) {
 
             {/* Bus preference */}
             <div className="preference-item">
-              <span className="preference-title">Bus Class:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="bus-preference-label">Bus Class:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="bus-preference-label">
                 <button
                   type="button"
                   className={`pref-btn ${busPreference === 'aircon' ? 'active' : ''}`}
                   onClick={() => setBusPreference('aircon')}
+                  aria-pressed={busPreference === 'aircon'}
                 >
                   Aircon Bus
                 </button>
@@ -264,6 +268,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${busPreference === 'ordinary' ? 'active' : ''}`}
                   onClick={() => setBusPreference('ordinary')}
+                  aria-pressed={busPreference === 'ordinary'}
                 >
                   Ordinary Bus
                 </button>
@@ -272,12 +277,13 @@ function RouteSearch(props) {
 
             {/* Train preference */}
             <div className="preference-item">
-              <span className="preference-title">Train Ticket Type:</span>
-              <div className="preference-options-row">
+              <span className="preference-title" id="train-preference-label">Train Ticket Type:</span>
+              <div className="preference-options-row" role="group" aria-labelledby="train-preference-label">
                 <button
                   type="button"
                   className={`pref-btn ${trainPreference === 'svc' ? 'active' : ''}`}
                   onClick={() => setTrainPreference('svc')}
+                  aria-pressed={trainPreference === 'svc'}
                 >
                   SVC / Beep Card
                 </button>
@@ -285,6 +291,7 @@ function RouteSearch(props) {
                   type="button"
                   className={`pref-btn ${trainPreference === 'sjt' ? 'active' : ''}`}
                   onClick={() => setTrainPreference('sjt')}
+                  aria-pressed={trainPreference === 'sjt'}
                 >
                   Single Ticket
                 </button>
@@ -301,6 +308,9 @@ function RouteSearch(props) {
             <div className="discount-text-wrapper">
               <span className="discount-title">Concessionary Discount</span>
               <span className="discount-subtitle">20% off for Students, Seniors & PWDs</span>
+              {/* Accessible name carries the state (PR-11 slice 8); the
+                  native checkbox checked state announces it too. */}
+              <span className="sr-only">{isDiscounted ? 'Discount on' : 'Discount off'}</span>
             </div>
           </div>
           <div className="toggle-switch">

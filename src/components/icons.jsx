@@ -28,10 +28,13 @@ import React from 'react';
  */
 // oxlint-disable-next-line react/only-export-components -- every export below is a component built by this factory; the rule cannot see through the factory call. Static icon set, dev HMR granularity only.
 const createIconComponent = (node) => function Icon({ size = 24, strokeWidth = 2, className, style } = {}) {
+  // Every icon in this app is decorative beside its control's text or
+  // aria-label (PR-11 slice 8); hide the SVG from assistive tech in the
+  // one factory instead of repeating aria-hidden at 22 call sites.
   return React.createElement('svg', {
     xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 24 24',
     fill: 'none', stroke: 'currentColor', strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round',
-    className, style
+    className, style, 'aria-hidden': true, focusable: 'false'
   }, node.map(([tag, attrs], i) => React.createElement(tag, { ...attrs, key: i })));
 };
 export const Route = createIconComponent([["circle",{"cx":"6","cy":"19","r":"3"}],["path",{"d":"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"}],["circle",{"cx":"18","cy":"5","r":"3"}]]);

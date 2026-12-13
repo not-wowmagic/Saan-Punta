@@ -61,6 +61,15 @@ export default function LeafletMap(props) {
       return;
     }
     const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    // Accessible names for Leaflet's own controls (PR-11 slice 8): the
+    // zoom +/- anchors rely on title alone, and the popup close glyph
+    // announces as a bare multiplication sign. Name both explicitly;
+    // the popup close arrives later, so name it on popupopen.
+    containerRef.current.querySelector('.leaflet-control-zoom-in')?.setAttribute('aria-label', 'Zoom in');
+    containerRef.current.querySelector('.leaflet-control-zoom-out')?.setAttribute('aria-label', 'Zoom out');
+    map.on('popupopen', () => {
+      containerRef.current?.querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', 'Close popup');
+    });
     const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
