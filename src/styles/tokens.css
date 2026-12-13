@@ -10,11 +10,21 @@
   
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  
+  /* PR-11 slice 5: #64748b measured 3.07-4.24:1 on the dark surfaces it
+     actually sits on (AA fail). #8494ab passes >=4.5 on every dark
+     surface and stays a step below --text-secondary. The one light
+     surface (map popup) uses --text-on-light instead; see map.css. */
+  --text-muted: #8494ab;
+
   --accent-primary: #3b82f6; /* Blue */
   --accent-primary-hover: #2563eb;
+  /* Darker blue step for white-text fills (PR-11 slice 5): white on
+     #3b82f6 is 3.68:1; on #2563eb 5.17:1, on this deep step 6.70:1. */
+  --accent-primary-deep: #1d4ed8;
   --accent-success: #10b981; /* Emerald Green */
+  /* Checked-track step (PR-11 slice 5): the white toggle knob sat at
+     2.54:1 on --accent-success; on this step it measures 3.77:1. */
+  --accent-success-deep: #059669;
   --accent-danger: #ef4444; /* Red */
   --accent-warning: #f59e0b; /* Amber */
   --accent-purple: #8b5cf6; /* Train */
@@ -29,7 +39,12 @@
      the shipped light-on-dark variants, tokenized unchanged.) */
   --surface-input: #0f172a;
   --surface-raised: #1e293b;
-  --border-strong: #334155;
+  /* PR-11 slice 5: at #334155 every control boundary measured
+     1.41-1.78:1 against its surface (WCAG 1.4.11 needs 3:1). #52657d
+     reaches ~3:1 against card/input surfaces; residual inside-edge
+     adjacencies are recorded in DECISIONS.md. */
+  --border-strong: #52657d;
+  --text-on-light: #475569;
   --bg-deep: #090d16;
   --text-inverse: #ffffff;
   --bg-card-solid: var(--surface-input);

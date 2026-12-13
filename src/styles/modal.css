@@ -106,7 +106,9 @@
 }
 
 .primary-btn {
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%);
+  /* PR-11 slice 5: gradient shifted one step darker so white text
+     passes AA at both ends (5.17:1 / 6.70:1; was 3.68:1 at the light end). */
+  background: linear-gradient(135deg, var(--accent-primary-hover) 0%, var(--accent-primary-deep) 100%);
   color: var(--text-inverse);
   border: none;
   font-family: var(--font-display);
