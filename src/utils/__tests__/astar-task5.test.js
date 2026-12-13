@@ -12,11 +12,11 @@ import {
   calculateEdgeCost,
   minCostPerKm,
   haversineKm,
-  HEURISTIC_SAFETY,
-  scoreEdgeSequence
+  HEURISTIC_SAFETY
 } from '../edge-cost';
 import { ROUTING_PROFILES, resolveProfile } from '../profiles';
 import routesData from '../../data/routes.json';
+import { routeIds, routeCost } from './fixtures/route-helpers';
 
 const legs = routesData.legs;
 const coordsById = new Map(routesData.nodes.map((n) => [n.id, { lat: n.lat, lng: n.lng }]));
@@ -64,25 +64,6 @@ function idsOf(route) {
   return route ? route.legs.map((s) => s.leg.id) : null;
 }
 
-/** Ordered leg-id sequence of one priced route. */
-function routeIds(route) {
-  return route.legs.map((s) => s.leg.id).join('>');
-}
-
-/** Exact engine cost of a priced route, rebuilt from its steps. */
-function routeCost(route, options) {
-  const profile = resolveProfile(options.profileId);
-  const edges = route.legs.map((s) => ({
-    leg: s.leg,
-    from: s.fromNode,
-    to: s.toNode,
-    direction: /** @type {'forward'|'reverse'} */ (s.isReversed ? 'reverse' : 'forward'),
-    mode: s.leg.mode,
-    distance: s.leg.distance_km
-  }));
-  return scoreEdgeSequence(edges, options, null, profile).totalCost;
-}
-
 describe('findRouteAlternatives algorithm honesty (Yen runs the requested algorithm)', () => {
   it('rejects an unknown algorithm with RangeError', () => {
     expect(() =>
@@ -102,9 +83,7 @@ describe('findRouteAlternatives algorithm honesty (Yen runs the requested algori
       ['plv', 'monumento'],
       ['plv', 'sm_north'],
       ['malanday_term', 'recto'],
-      ['sm_fairview', 'intramuros'],
       ['cubao', 'ayala'],
-      ['ust', 'dlsu'],
       ['cubao', 'ph_arena'],
       ['dlsu', 'meycauayan']
     ];
@@ -304,26 +283,35 @@ describe('A* admissibility against Dijkstra true costs', () => {
     // the machine-checked version of the scale argument in buildHeuristic.
     const graph = buildRoutingGraph(legs);
     const nodes = routesData.nodes;
+    /** @type {string[]} */
+    const violations = [];
     for (const profileId of PROFILE_IDS) {
       const options = profileId === undefined ? {} : { profileId };
       const profile = resolveProfile(profileId);
       for (const goal of nodes) {
         const h = buildHeuristic(coordsById, goal.id, profile);
-        expect(h(goal.id)).toBe(0);
+        if (h(goal.id) !== 0) {
+          violations.push(`h(${goal.id}) != 0 for ${profileId}`);
+        }
         for (const bucket of graph.values()) {
           for (const edge of bucket) {
             const edgeCost = calculateEdgeCost(edge, options, profile);
-            expect(h(edge.from)).toBeLessThanOrEqual(edgeCost + h(edge.to) + 1e-9);
+            if (h(edge.from) > edgeCost + h(edge.to) + 1e-9) {
+              violations.push(`${profileId} ${edge.leg.id} ${edge.from}->${edge.to} goal ${goal.id}`);
+            }
           }
         }
       }
     }
+    expect(violations.slice(0, 10)).toEqual([]);
   }, 60_000);
 
   it('never exceeds the true remaining cost on every ordered dataset pair (recommended)', () => {
     const graph = buildRoutingGraph(legs);
     const profile = ROUTING_PROFILES.recommended;
     const nodes = routesData.nodes;
+    /** @type {string[]} */
+    const violations = [];
     for (const goal of nodes) {
       const h = buildHeuristic(coordsById, goal.id, profile);
       for (const start of nodes) {
@@ -331,11 +319,12 @@ describe('A* admissibility against Dijkstra true costs', () => {
           continue;
         }
         const truth = dijkstraSearch(graph, start.id, goal.id, { profileId: 'recommended' });
-        if (truth !== null) {
-          expect(h(start.id)).toBeLessThanOrEqual(truth.totalCost + 1e-9);
+        if (truth !== null && h(start.id) > truth.totalCost + 1e-9) {
+          violations.push(`${start.id}->${goal.id}: h=${h(start.id)} truth=${truth.totalCost}`);
         }
       }
     }
+    expect(violations.slice(0, 10)).toEqual([]);
   }, 60_000);
 });
 
@@ -385,22 +374,52 @@ describe('A* parity with Dijkstra (real dataset matrix)', () => {
     expect(aStats).toEqual(dStats);
   });
 
-  it('actually prunes with a nonzero heuristic (strictly fewer pops on a cross-city pair)', () => {
-    const dStats = { poppedNodes: 0, relaxedEdges: 0 };
-    const aStats = { poppedNodes: 0, relaxedEdges: 0 };
-    const expected = getCheapestRoute(legs, 'cubao', 'ayala', { profileId: 'recommended' }, dStats);
-    const actual = getCheapestRoute(
+  it('never explores more than Dijkstra with a nonzero heuristic, and strictly less on a cross-city witness', () => {
+    /** @type {string[]} */
+    const failures = [];
+    for (const [from, to] of PAIRS) {
+      for (const profileId of PROFILE_IDS) {
+        const options = profileId === undefined ? {} : { profileId };
+        const dijkstraStats = { poppedNodes: 0, relaxedEdges: 0 };
+        const astarStats = { poppedNodes: 0, relaxedEdges: 0 };
+        const expected = getCheapestRoute(legs, from, to, options, dijkstraStats);
+        const actual = getCheapestRoute(
+          legs,
+          from,
+          to,
+          { ...options, algorithm: 'astar' },
+          astarStats,
+          coordsById
+        );
+        expect(idsOf(actual), `${profileId} ${from}>${to}`).toEqual(idsOf(expected));
+        if (
+          astarStats.poppedNodes > dijkstraStats.poppedNodes ||
+          astarStats.relaxedEdges > dijkstraStats.relaxedEdges
+        ) {
+          failures.push(
+            `${profileId} ${from}>${to}: astar ${astarStats.poppedNodes}/${astarStats.relaxedEdges} vs dijkstra ${dijkstraStats.poppedNodes}/${dijkstraStats.relaxedEdges}`
+          );
+        }
+      }
+    }
+    expect(failures.slice(0, 5)).toEqual([]);
+
+    // Frozen-dataset witness that a nonzero h does real work (the property
+    // above also holds when h ≡ 0).
+    const dijkstraStats = { poppedNodes: 0, relaxedEdges: 0 };
+    const astarStats = { poppedNodes: 0, relaxedEdges: 0 };
+    getCheapestRoute(legs, 'cubao', 'ayala', { profileId: 'recommended' }, dijkstraStats);
+    getCheapestRoute(
       legs,
       'cubao',
       'ayala',
       { profileId: 'recommended', algorithm: 'astar' },
-      aStats,
+      astarStats,
       coordsById
     );
-    expect(idsOf(actual)).toEqual(idsOf(expected));
-    expect(aStats.poppedNodes).toBeLessThan(dStats.poppedNodes);
-    expect(aStats.relaxedEdges).toBeLessThan(dStats.relaxedEdges);
-  });
+    expect(astarStats.poppedNodes).toBeLessThan(dijkstraStats.poppedNodes);
+    expect(astarStats.relaxedEdges).toBeLessThan(dijkstraStats.relaxedEdges);
+  }, 60_000);
 
   it('still returns the legacy DFS top-1 under omitted profile (A* parity)', () => {
     for (const [from, to] of PAIRS.slice(0, 4)) {

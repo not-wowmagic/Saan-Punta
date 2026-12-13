@@ -183,10 +183,8 @@ export default function App() {
     return Object.fromEntries(nodes.map(n => [n.id, n]));
   }, [nodes]);
 
-  // Node coordinates for the A* heuristic, built once per dataset. Passed
-  // through to findRouteAlternatives as options.coordsById; the default
-  // (Dijkstra) engine ignores it, so routing output is unchanged until an
-  // algorithm:'astar' caller asks for it.
+  // Coordinates for the optional A* heuristic (see RoutingOptions.coordsById);
+  // the default Dijkstra path ignores them.
   const coordsById = useMemo(() => {
     return new Map(nodes.map((n) => [n.id, { lat: n.lat, lng: n.lng }]));
   }, [nodes]);

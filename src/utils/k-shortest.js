@@ -22,12 +22,12 @@
  * preserved exactly — default cap 5, signature-only dedupe.
  */
 import {
-  calculateEdgeCost,
   calculateLegWalkDistance,
   getEdgeTransition,
-  makeFarePricer,
+  makeEdgePricing,
   resolveConstraints
 } from './edge-cost';
+import { MinHeap } from './min-heap';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
 import { dijkstraSearch, resolveAlgorithm } from './dijkstra';
@@ -114,7 +114,7 @@ function edgeSeqKey(edges) {
  * one edge at a time, so candidate costs stay bit-identical.
  *
  * @param {import('./types.js').RoutingEdge[]} edges
- * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
+ * @param {import('./types.js').EdgePricing} pricing Per-search fare and composed edge cost (excl. transfer).
  * @param {number} transferPenalty
  * @returns {{
  *   keys: string[],
@@ -169,75 +169,21 @@ function signatureToken(edge) {
 
 /**
  * One Yen candidate: a complete path plus the ordering key Yen has always
- * used (cost ascending, then fewer hops, then generation order). Exported for
- * the ordering test; production code owns the instance.
+ * used (cost ascending, then fewer hops, then generation order).
  *
  * @typedef {{edges: import('./types.js').RoutingEdge[], totalCost: number, hops: number, seq: number}} YenCandidate
  */
-export class CandidateHeap {
-  constructor() {
-    /** @type {YenCandidate[]} */
-    this.items = [];
-  }
-
-  /** @param {YenCandidate} candidate */
-  push(candidate) {
-    const items = this.items;
-    items.push(candidate);
-    let i = items.length - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (CandidateHeap.compare(items[i], items[parent]) >= 0) {
-        break;
-      }
-      [items[i], items[parent]] = [items[parent], items[i]];
-      i = parent;
-    }
-  }
-
-  /** @returns {YenCandidate|undefined} */
-  pop() {
-    const items = this.items;
-    if (items.length === 0) {
-      return undefined;
-    }
-    const top = items[0];
-    const last = items.pop();
-    if (items.length > 0 && last !== undefined) {
-      items[0] = last;
-      let i = 0;
-      for (;;) {
-        const left = i * 2 + 1;
-        const right = left + 1;
-        let smallest = i;
-        if (left < items.length && CandidateHeap.compare(items[left], items[smallest]) < 0) {
-          smallest = left;
-        }
-        if (right < items.length && CandidateHeap.compare(items[right], items[smallest]) < 0) {
-          smallest = right;
-        }
-        if (smallest === i) {
-          break;
-        }
-        [items[i], items[smallest]] = [items[smallest], items[i]];
-        i = smallest;
-      }
-    }
-    return top;
-  }
-
-  get size() {
-    return this.items.length;
-  }
-
-  /**
-   * @param {YenCandidate} a
-   * @param {YenCandidate} b
-   * @returns {number}
-   */
-  static compare(a, b) {
-    return a.totalCost - b.totalCost || a.hops - b.hops || a.seq - b.seq;
-  }
+/**
+ * Yen ordering: total cost ascending, then fewer hops, then generation order
+ * (`seq` is unique, so this is a strict total order). Exported for the
+ * ordering test; production passes it to the shared MinHeap.
+ *
+ * @param {YenCandidate} a
+ * @param {YenCandidate} b
+ * @returns {number}
+ */
+export function compareYenCandidates(a, b) {
+  return a.totalCost - b.totalCost || a.hops - b.hops || a.seq - b.seq;
 }
 
 /**
@@ -281,22 +227,9 @@ export function findRouteAlternatives(
   /** @type {import('./types.js').RoutingOptions} */
   const searchOptions = { ...options, isDiscounted };
   const transferPenalty = profile.weights.transferPenalty;
-  // One fare pricer + one composed-cost memo for this call. Dijkstra builds
-  // its own per-search memo, but both read the shared leg-fare WeakMap, so
-  // prefix scores and fare bands are bit-identical to per-prefix scoring.
-  const fareAmountFor = makeFarePricer(searchOptions, profile);
-  /** @type {Map<import('./types.js').RoutingEdge, number>} */
-  const costByEdge = new Map();
-  /** @type {(edge: import('./types.js').RoutingEdge) => number} */
-  const edgeCostFor = (edge) => {
-    let cost = costByEdge.get(edge);
-    if (cost === undefined) {
-      cost = calculateEdgeCost(edge, searchOptions, profile, fareAmountFor(edge));
-      costByEdge.set(edge, cost);
-    }
-    return cost;
-  };
-  const pricing = { fare: fareAmountFor, cost: edgeCostFor };
+  // One fare/cost pair for the whole call; Yen spurs differ only in remaining
+  // ceilings and ban sets, neither of which participates in edge cost.
+  const pricing = makeEdgePricing(searchOptions, profile);
 
   const first = dijkstraSearch(
     baseGraph,
@@ -306,8 +239,7 @@ export function findRouteAlternatives(
     undefined,
     null,
     coordsById,
-    null,
-    pricing
+    { pricing }
   );
   if (!first) {
     return [];
@@ -361,7 +293,7 @@ export function findRouteAlternatives(
    * Yen candidate pool ordered exactly like the full-sort version it
    * replaced: cost ascending, then hops, then generation order.
    */
-  const candidates = new CandidateHeap();
+  const candidates = new MinHeap(compareYenCandidates);
   let seqCounter = 0;
 
   const maxExplored = explicitK
@@ -423,8 +355,7 @@ export function findRouteAlternatives(
         undefined,
         rootScore.lastServiceKey,
         coordsById,
-        { nodes: bannedNodes, edges: bannedEdges },
-        pricing
+        { banned: { nodes: bannedNodes, edges: bannedEdges }, pricing }
       );
       if (!spur) {
         continue;
@@ -432,7 +363,11 @@ export function findRouteAlternatives(
 
       const candEdges = [...rootEdges, ...spur.edges];
       const spurKey = edgeSeqKey(spur.edges);
-      const candKey = rootKey === '' ? spurKey : `${rootKey}>${spurKey}`;
+      // Same string as edgeSeqKey(candEdges), including no dangling separator
+      // if a side is empty (an empty spur is unreachable today, but the key
+      // must not depend on that).
+      const candKey =
+        rootKey === '' ? spurKey : spurKey === '' ? rootKey : `${rootKey}>${spurKey}`;
       if (seenCandidates.has(candKey)) {
         continue;
       }

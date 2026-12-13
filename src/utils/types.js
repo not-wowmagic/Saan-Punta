@@ -76,7 +76,7 @@
  * @property {number|null} [maxWalkDistanceKm] Hard ceiling (km) on the TOTAL walking distance of the complete path; undefined/null = unconstrained.
  * @property {number|null} [maxRoutes] Explicit alternatives cap K for findRouteAlternatives (must be a non-negative integer when set; 0 returns []). Passing K also enables fare-band dedupe; absent/null keeps the legacy default (5, signature-only dedupe).
  * @property {'dijkstra'|'astar'} [algorithm] Search algorithm for the single-best engines and for k-shortest spur searches (default 'dijkstra'); 'astar' uses a profile-derived admissible heuristic when coordinates are supplied.
- * @property {Map<string, {lat: number, lng: number}>} [coordsById] Optional node coordinate index (id → lat/lng) enabling the A* heuristic. Omitted = h ≡ 0, so 'astar' behaves exactly like 'dijkstra'. Threaded from App into findRouteAlternatives; it never changes Dijkstra output.
+ * @property {CoordsById} [coordsById] Optional node coordinate index (id → lat/lng) enabling the A* heuristic. Omitted = h ≡ 0, so 'astar' behaves exactly like 'dijkstra'. Threaded from App into findRouteAlternatives; it never changes Dijkstra output.
  */
 
 /**
@@ -170,6 +170,21 @@
  * @property {string} label Tagalog-facing display name shown in the UI.
  * @property {ProfileWeights} weights
  * @property {TransportMode[]} [excludedModes] Modes whose legs are hard-excluded from search; absent/empty excludes nothing.
+ */
+
+/**
+ * Node coordinate index used by the A* heuristic (node id → lat/lng). Absent
+ * or incomplete means h ≡ 0 at the missing nodes.
+ *
+ * @typedef {Map<string, {lat: number, lng: number}>} CoordsById
+ */
+
+/**
+ * Composed per-edge pricing for one search: the canonical post-discount fare
+ * (constraint resource) and the full profile-weighted edge cost (excluding
+ * transfer cost, which is state-dependent). Both are non-negative.
+ *
+ * @typedef {{fare: (edge: RoutingEdge) => number, cost: (edge: RoutingEdge) => number}} EdgePricing
  */
 
 export {};

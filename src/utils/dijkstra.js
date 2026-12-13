@@ -16,14 +16,14 @@
  */
 import {
   HEURISTIC_SAFETY,
-  calculateEdgeCost,
   calculateLegWalkDistance,
   getEdgeTransition,
   haversineKm,
-  makeFarePricer,
+  makeEdgePricing,
   minCostPerKm,
   resolveConstraints
 } from './edge-cost';
+import { MinHeap } from './min-heap';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
 import { resolveProfile } from './profiles';
@@ -59,77 +59,30 @@ import { resolveProfile } from './profiles';
  * @typedef {{nodes: Set<string>, edges: Set<import('./types.js').RoutingEdge>}} BannedSearchSpace
  */
 
-class MinHeap {
-  constructor() {
-    /** @type {HeapEntry[]} */
-    this.items = [];
+/**
+ * Search priority: (cost, gCost, hops). A* puts g+h in `cost`; equal-priority
+ * entries keep Dijkstra's g/hops tie-break.
+ *
+ * @param {HeapEntry} a
+ * @param {HeapEntry} b
+ * @returns {number}
+ */
+function compareHeapEntries(a, b) {
+  if (a.cost !== b.cost) {
+    return a.cost - b.cost;
   }
-
-  /** @param {HeapEntry} entry */
-  push(entry) {
-    const items = this.items;
-    items.push(entry);
-    let i = items.length - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (this.compare(items[i], items[parent]) >= 0) {
-        break;
-      }
-      [items[i], items[parent]] = [items[parent], items[i]];
-      i = parent;
-    }
+  if (a.gCost !== b.gCost) {
+    return a.gCost - b.gCost;
   }
-
-  /** @returns {HeapEntry|undefined} */
-  pop() {
-    const items = this.items;
-    if (items.length === 0) {
-      return undefined;
-    }
-    const top = items[0];
-    const last = items.pop();
-    if (items.length > 0 && last !== undefined) {
-      items[0] = last;
-      let i = 0;
-      for (;;) {
-        const left = i * 2 + 1;
-        const right = left + 1;
-        let smallest = i;
-        if (left < items.length && this.compare(items[left], items[smallest]) < 0) {
-          smallest = left;
-        }
-        if (right < items.length && this.compare(items[right], items[smallest]) < 0) {
-          smallest = right;
-        }
-        if (smallest === i) {
-          break;
-        }
-        [items[i], items[smallest]] = [items[smallest], items[i]];
-        i = smallest;
-      }
-    }
-    return top;
-  }
-
-  get size() {
-    return this.items.length;
-  }
-
-  /**
-   * @param {HeapEntry} a
-   * @param {HeapEntry} b
-   * @returns {number}
-   */
-  compare(a, b) {
-    if (a.cost !== b.cost) {
-      return a.cost - b.cost;
-    }
-    if (a.gCost !== b.gCost) {
-      return a.gCost - b.gCost;
-    }
-    return a.hops - b.hops;
-  }
+  return a.hops - b.hops;
 }
+
+/**
+ * Options for repeated search runs that share pricing and/or ban sets (Yen
+ * spurs). One context object keeps the public parameter tail stable.
+ *
+ * @typedef {{banned?: BannedSearchSpace, pricing?: import('./types.js').EdgePricing}} SearchContext
+ */
 
 /**
  * Resolves the search algorithm option. Default 'dijkstra' preserves today's
@@ -247,7 +200,7 @@ function makeStateEncoder(trackService) {
  * @param {string} endNodeId
  * @param {number} transferPenalty
  * @param {Set<string>} excludedModes
- * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
+ * @param {import('./types.js').EdgePricing} pricing Per-search fare and composed edge cost (excl. transfer).
  * @param {{poppedNodes: number, relaxedEdges: number}|undefined} stats
  * @param {import('./types.js').ServiceKey|null} initialServiceKey
  * @param {HeuristicFunction} heuristic
@@ -272,7 +225,7 @@ function search(
   const constrained =
     constraints.maxFare !== Infinity || constraints.maxWalkDistanceKm !== Infinity;
   const stateOf = makeStateEncoder(trackService);
-  const heap = new MinHeap();
+  const heap = new MinHeap(compareHeapEntries);
 
   // Unconstrained frontier: one best (cost, hops) record per state. Accepts a
   // strict cost improvement or an equal-cost fewer-hop arrival; equal cost +
@@ -458,9 +411,8 @@ function search(
  * @param {import('./types.js').RoutingOptions} [options] Fare preferences + discount flag + algorithm ('dijkstra' default | 'astar').
  * @param {{poppedNodes: number, relaxedEdges: number}} [stats] Caller-owned counters for observability.
  * @param {import('./types.js').ServiceKey|null} [initialServiceKey] Last service before a spur search.
- * @param {Map<string, {lat: number, lng: number}>} [coordsById] Node coordinates enabling the A* heuristic; absent = h ≡ 0.
- * @param {BannedSearchSpace|null} [banned] Nodes/edges excluded at relaxation time (Yen spurs); null = whole graph.
- * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} [sharedPricing] Caller-owned pricer/memo for repeated searches with identical fare options (Yen spurs); absent = build one per search.
+ * @param {import('./types.js').CoordsById} [coordsById] Node coordinates enabling the A* heuristic; absent = h ≡ 0.
+ * @param {SearchContext} [context] Shared ban set and/or pricing for repeated searches (Yen spurs); absent = whole graph, own pricing.
  * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
  *   Ordered edges origin→destination, or null when unreachable/invalid input.
  */
@@ -472,8 +424,7 @@ export function dijkstraSearch(
   stats = undefined,
   initialServiceKey = null,
   coordsById = undefined,
-  banned = null,
-  sharedPricing = undefined
+  context = undefined
 ) {
   const profile = resolveProfile(options.profileId);
   const constraints = resolveConstraints(options);
@@ -491,32 +442,10 @@ export function dijkstraSearch(
   const heuristic =
     algorithm === 'astar' ? buildHeuristic(coordsById, endNodeId, profile) : () => 0;
 
-  // Per-search pricing: the fare amount comes from the shared leg cache
-  // (makeFarePricer keys it once for this search's options + profile), and
-  // the composed edge cost depends only on edge + options + profile - all
-  // fixed for this search - so it is memoized once per edge. Transfer
-  // pricing (getEdgeTransition) stays per-relaxation: it is state-dependent.
-  // A caller repeating searches with identical fare options (Yen spurs) can
-  // pass its own pricer/memo; ceilings do not affect either, so it is safe.
-  /** @type {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} */
-  let pricing;
-  if (sharedPricing !== undefined) {
-    pricing = sharedPricing;
-  } else {
-    const fareAmountFor = makeFarePricer(options, profile);
-    /** @type {Map<import('./types.js').RoutingEdge, number>} */
-    const costByEdge = new Map();
-    /** @type {(edge: import('./types.js').RoutingEdge) => number} */
-    const edgeCostFor = (edge) => {
-      let cost = costByEdge.get(edge);
-      if (cost === undefined) {
-        cost = calculateEdgeCost(edge, options, profile, fareAmountFor(edge));
-        costByEdge.set(edge, cost);
-      }
-      return cost;
-    };
-    pricing = { fare: fareAmountFor, cost: edgeCostFor };
-  }
+  // One fare/cost pair per search; callers repeating searches with identical
+  // fare options (Yen spurs) pass theirs in `context.pricing`. Ceilings and
+  // ban sets do not affect edge cost, so sharing it is exact.
+  const pricing = context?.pricing ?? makeEdgePricing(options, profile);
 
   return search(
     graph,
@@ -529,7 +458,7 @@ export function dijkstraSearch(
     initialServiceKey,
     heuristic,
     constraints,
-    banned
+    context?.banned ?? null
   );
 }
 

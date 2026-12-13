@@ -74,10 +74,12 @@ traversal. `src/utils/__tests__/edge-cost.test.js` covers pure-fare and named
 profile cost composition. Finally,
 `src/utils/__tests__/k-shortest.test.js` covers Yen's bounded alternatives
 with similarity de-duplication, transfer context across spur boundaries, and
-profile-controlled ordering. `src/utils/__tests__/yen-astar-honesty.test.js`
+profile-controlled ordering. `src/utils/__tests__/astar-task5.test.js` covers the engine A* contract plus
+the Yen+A* cost/alternative-set matrix; `src/utils/__tests__/yen-astar-honesty.test.js`
 pins the PR-07 contract: `coordsById` threading, ban-set spur-search
-equivalence against the deleted graph clone, candidate-heap pop order, and
-prefix-index equality. Fixture graphs are small and
+equivalence against the deleted graph clone (`fixtures/clone-graph-without.js`),
+candidate-heap pop order, and prefix-index equality. Shared route assertions
+live in `fixtures/route-helpers.js`. Fixture graphs are small and
 deterministic, covering: direct routes, transfers, no-path cases, same
 origin/destination, multiple simple paths, parallel legs, bidirectional and
 one-way traversal, depth caps, fare aggregation (including ranged moto-taxi
