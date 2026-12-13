@@ -953,6 +953,7 @@ input:checked + .toggle-slider:before {
 .action-btn:disabled {
   color: var(--text-muted);
   cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .search-chip {

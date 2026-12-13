@@ -1,0 +1,172 @@
+/* Print stylesheet (PR-13 slice 5).
+   The printed sheet is a different medium, not a dark-theme screenshot:
+   light-on-white for ink economy (a full dark bleed would flood the page),
+   no glass/blur, no shadows, and the map dropped because a tiled map is
+   neither readable nor reliable on paper. The transferable content is the
+   chosen trip, the fare/time summary and the step-by-step cards. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  body {
+    background-image: none;
+    color: #111111;
+  }
+
+  .app-container {
+    height: auto;
+    overflow: visible;
+  }
+
+  .app-header {
+    padding: 0 0 var(--space-2);
+    border-bottom: 1px solid #999999;
+    /* !important: the reduced-transparency override in index.css comes
+       after the imports (cascade-last by design), so print must outrank it
+       explicitly to stay white on paper. */
+    background: #ffffff !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .brand-text h1 {
+    background: none;
+    color: #111111;
+    -webkit-text-fill-color: #111111;
+  }
+
+  .brand-text p,
+  .section-subtitle,
+  .input-label,
+  .disclaimer-footer {
+    color: #333333;
+  }
+
+  /* Headings and the search copy sit on white in print; their screen
+     colours are light-on-dark. */
+  .section-title,
+  .section-subtitle,
+  .section-title-sm,
+  .detail-title,
+  .search-container * {
+    color: #111111 !important;
+  }
+
+  .main-content {
+    display: block;
+    height: auto;
+    max-width: none;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .sidebar-panel {
+    height: auto;
+    gap: var(--space-3);
+    padding: 0;
+    overflow: visible;
+  }
+
+  /* Controls and map do not belong on paper; the trip and its cards do. */
+  .map-panel,
+  .search-actions,
+  .recent-searches,
+  .preferences-wrapper,
+  .discount-toggle-container,
+  .share-link-btn,
+  .search-hint,
+  .swap-button-container,
+  .itinerary-copy-btn,
+  .sr-only,
+  .clipboard-textarea {
+    display: none !important;
+  }
+
+  .glass-card {
+    /* Same cascade-last reduced-transparency rule applies here. */
+    background: #ffffff !important;
+    border: 1px solid #bbbbbb;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .search-container {
+    padding: 0 0 var(--space-2);
+    border: none;
+    border-bottom: 1px solid #999999;
+  }
+
+  .searchable-dropdown-control {
+    background: #ffffff;
+    border: 1px solid #999999;
+    box-shadow: none;
+  }
+
+  .dropdown-search-input {
+    color: #111111;
+  }
+
+  .dropdown-search-icon,
+  .dropdown-chevron-icon,
+  .clear-dropdown-btn {
+    display: none;
+  }
+
+  .route-card {
+    margin-bottom: var(--space-3);
+    border: 1px solid #999999;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .route-card * {
+    color: #111111 !important;
+  }
+
+  .route-fare-cost,
+  .route-stats,
+  .mode-badge,
+  .stat-badge {
+    background: #ffffff;
+    border: 1px solid #bbbbbb;
+  }
+
+  .step-connector {
+    background: #bbbbbb;
+  }
+
+  .step-info-card {
+    background: #ffffff;
+    border-color: #bbbbbb;
+  }
+
+  .animate-fade-in,
+  .animate-slide-down {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .disclaimer-footer {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid #999999;
+    font-size: 9pt;
+  }
+
+  .disclaimer-link {
+    min-height: 0;
+    padding: 0;
+    color: #111111;
+  }
+}
