@@ -635,6 +635,16 @@ input:checked + .toggle-slider:before {
   color: #a5f3fc;
 }
 
+.warning-inline-icon {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: text-bottom;
+}
+
+.icon-warning-color {
+  color: var(--accent-warning);
+}
+
 .step-description {
   font-size: 0.75rem;
   color: var(--text-secondary);
@@ -674,6 +684,12 @@ input:checked + .toggle-slider:before {
 .mt-2 { margin-top: 8px; }
 
 /* MAP WRAPPER AND LEAFLET OVERRIDES */
+.leaflet-map-container {
+  height: 100%;
+  width: 100%;
+  border-radius: 12px;
+}
+
 .map-wrapper {
   height: 100%;
   width: 100%;
@@ -1248,6 +1264,38 @@ input:checked + .toggle-slider:before {
   background-color: var(--accent-primary);
   color: #fff;
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+}
+
+/* Recent searches + share link (were inline styles in RouteSearch) */
+.recent-searches {
+  margin-top: 0.75rem;
+}
+
+.recent-searches-row {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  margin-top: 0.25rem;
+}
+
+.recent-search-chip {
+  min-height: 44px;
+  max-width: 85%;
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-link-btn {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.clipboard-textarea {
+  position: fixed;
+  opacity: 0;
 }
 
 /* Custom SVG Map Pins */

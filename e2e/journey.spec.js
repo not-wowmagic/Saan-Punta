@@ -28,6 +28,9 @@ test('full journey: search → profile switch → route select → map renders t
     await pick(page, 'dest-node-select', 'SM North');
     await expect(page.locator('.route-card').first()).toBeVisible();
     await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.49');
+    // Heading count must truthfully match the rendered cards (PR-08 slice 12).
+    const cardCount = await page.locator('.route-card').count();
+    await expect(page.locator('.section-title-sm')).toHaveText(`Available Route Options (${cardCount})`);
   });
 
   // 2. Switch routing profile; active state reflects it and results change

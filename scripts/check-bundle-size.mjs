@@ -14,6 +14,17 @@
  * re-evaluates the ladder; PR-15 flips JS_HARD_FAIL to true or records a
  * waiver with per-chunk numbers. CSS is a hard fail from day one.
  *
+ * PR-08 budget checkpoint (DECISIONS.md, PR-08 section): ladder rungs
+ * re-evaluated and exhausted. react-leaflet deleted (-1,354B), lucide-react
+ * replaced by inline SVGs from its own icon data (-1,945B in-bundle),
+ * lazy DisclaimerModal/SearchableDropdown DECLINED (auto-open compliance
+ * modal; primary input control). Final: JS 128,911B (index 82,841B +
+ * RouteMap 46,070B), still OVER the 100KB budget by 26,511B. Per the §6
+ * waiver recorded in DECISIONS.md, JS stays in explicit REPORT mode
+ * (JS_HARD_FAIL=false) until PR-15 makes the final hard-fail-or-waiver
+ * call. The index chunk alone (82,841B) is under 100KB; the lazy
+ * Leaflet chunk carries the total over. CSS hard-fail unchanged.
+ *
  * Gzip method is pinned: Node zlib gzipSync at its DEFAULT level, so
  * BASELINE.md numbers are reproducible with this exact tool on any OS.
  * (Wave-0 used gzip-9; default-level numbers differ slightly, expected.)
@@ -31,8 +42,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-// Assignment §4 budget constants. JS flips to hard-fail at PR-15 (or is
-// waived there with per-chunk numbers); see header comment.
+// Assignment §4 budget constants. JS is in REPORT mode under the PR-08
+// §6 waiver (DECISIONS.md) until PR-15 flips it to hard-fail or records
+// the final waiver; see header comment. CSS is always a hard fail.
 const JS_BUDGET_BYTES = 100 * 1024;
 const CSS_BUDGET_BYTES = 15 * 1024;
 const JS_HARD_FAIL = false;
@@ -125,8 +137,8 @@ function main() {
       failed = true;
     } else {
       console.log(
-        `\nREPORT (not a failure, PR-01 lead budget decision): JS over 100KB budget by ` +
-          `${jsTotal - JS_BUDGET_BYTES}B. Hard-fail flips at PR-15 after PR-08 re-evaluation. See DECISIONS.md.`
+        `\nREPORT (not a failure, PR-08 §6 waiver in DECISIONS.md): JS over 100KB budget by ` +
+          `${jsTotal - JS_BUDGET_BYTES}B. Ladder exhausted at PR-08; PR-15 makes the final hard-fail-or-waiver call.`
       );
     }
   } else {

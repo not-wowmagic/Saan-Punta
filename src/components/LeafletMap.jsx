@@ -1,0 +1,176 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+// Thin direct-Leaflet wrapper replacing react-leaflet (PR-08 slice 1).
+// Owns map init/teardown, the tile layer, polyline/marker layers with
+// bound popups, fitBounds on bounds change, and the interaction lock.
+// Popup content arrives as HTML strings built by the caller (RouteMap),
+// which keeps the exact markup/classes the old JSX popups rendered.
+
+/**
+ * @typedef {Object} MapSegment
+ * @property {[number, number][]} positions
+ * @property {string} color
+ * @property {string | null} dashArray
+ * @property {string} popupHtml
+ *
+ * @typedef {Object} MapMarker
+ * @property {string} id
+ * @property {[number, number]} position
+ * @property {import('leaflet').DivIcon} icon
+ * @property {string} popupHtml
+ *
+ * @typedef {Object} Props
+ * @property {MapSegment[]} segments
+ * @property {MapMarker[]} markers
+ * @property {[number, number][]} bounds
+ * @property {boolean} isLocked
+ */
+
+// Default Valenzuela view (was RouteMap's MapContainer center/zoom).
+const DEFAULT_CENTER = /** @type {[number, number]} */ ([14.6812, 120.9763]);
+const DEFAULT_ZOOM = 13;
+
+/**
+ * @param {Props} props
+ * @returns {import('react').JSX.Element}
+ */
+export default function LeafletMap(props) {
+  const { segments, markers, bounds, isLocked } = props;
+  const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const mapRef = useRef(/** @type {import('leaflet').Map | null} */ (null));
+  const groupRef = useRef(/** @type {import('leaflet').LayerGroup | null} */ (null));
+  // Live layers keyed for in-place reconciliation (segments by index,
+  // markers by id), so updates never discard layers or close popups.
+  const segmentLayers = useRef(new Map());
+  const markerLayers = useRef(new Map());
+
+  // Init once; teardown removes the map (Leaflet cleans its DOM/listeners).
+  useEffect(() => {
+    if (!containerRef.current) {
+      return;
+    }
+    const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    groupRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    const segmentsByIndex = segmentLayers.current;
+    const markersById = markerLayers.current;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      groupRef.current = null;
+      // Layers belonged to the removed map; a StrictMode remount must
+      // re-create them in the new group, not reconcile detached ones.
+      segmentsByIndex.clear();
+      markersById.clear();
+    };
+  }, []);
+
+  // Data layers: reconcile in place, keyed like react-leaflet's children
+  // were (segment order, marker id), so position/style/content updates
+  // keep layer instances - and any open popup - alive across lock
+  // toggles, rerenders, and OSRM coordinate arrivals.
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) {
+      return;
+    }
+    const seenSegments = new Set();
+    segments.forEach((segment, idx) => {
+      seenSegments.add(idx);
+      const style = {
+        color: segment.color,
+        weight: 5,
+        opacity: 0.85,
+        dashArray: segment.dashArray ?? undefined
+      };
+      const existing = segmentLayers.current.get(idx);
+      if (!existing) {
+        segmentLayers.current.set(
+          idx,
+          L.polyline(segment.positions, style).bindPopup(segment.popupHtml).addTo(group)
+        );
+      } else {
+        existing.setLatLngs(segment.positions);
+        existing.setStyle(style);
+        existing.bindPopup(segment.popupHtml);
+      }
+    });
+    for (const [idx, layer] of segmentLayers.current) {
+      if (!seenSegments.has(idx)) {
+        group.removeLayer(layer);
+        segmentLayers.current.delete(idx);
+      }
+    }
+
+    const seenMarkers = new Set();
+    for (const marker of markers) {
+      seenMarkers.add(marker.id);
+      const existing = markerLayers.current.get(marker.id);
+      if (!existing) {
+        markerLayers.current.set(
+          marker.id,
+          L.marker(marker.position, { icon: marker.icon }).bindPopup(marker.popupHtml).addTo(group)
+        );
+      } else {
+        existing.setLatLng(marker.position);
+        existing.setIcon(marker.icon);
+        existing.bindPopup(marker.popupHtml);
+      }
+    }
+    for (const [id, layer] of markerLayers.current) {
+      if (!seenMarkers.has(id)) {
+        group.removeLayer(layer);
+        markerLayers.current.delete(id);
+      }
+    }
+  }, [segments, markers]);
+
+  // Lock: same handlers the old MapInteractionController toggled.
+  // Leaflet's tap handler exists at runtime but is absent from @types/leaflet's Map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+    const tapHandler = /** @type {{tap?: {disable: () => void, enable: () => void}}} */ (
+      /** @type {unknown} */ (map)
+    ).tap;
+    if (isLocked) {
+      map.dragging.disable();
+      map.touchZoom.disable();
+      map.doubleClickZoom.disable();
+      tapHandler?.disable();
+    } else {
+      map.dragging.enable();
+      map.touchZoom.enable();
+      map.doubleClickZoom.enable();
+      tapHandler?.enable();
+    }
+  }, [isLocked]);
+
+  // fitBounds only when the bounds VALUES change (the old updater refit on
+  // every render because `bounds` was a fresh array identity each time;
+  // same animation params, no repeated re-animation).
+  const boundsKey = JSON.stringify(bounds);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && bounds.length > 0) {
+      map.fitBounds(bounds, {
+        padding: [50, 50],
+        maxZoom: 15,
+        animate: true,
+        duration: 1.2
+      });
+    }
+    // boundsKey is the value-identity of `bounds`; `bounds` is read
+    // through it on purpose.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundsKey]);
+
+  return <div ref={containerRef} className="leaflet-map-container" />;
+}

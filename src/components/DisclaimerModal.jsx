@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle } from './icons';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
 
 /**
@@ -14,22 +14,18 @@ import { readStorageValue, writeStorageValue } from '../utils/persistence';
  */
 export default function DisclaimerModal(props) {
   const { isOpenOverride, onCloseOverride } = props;
-  const [isOpen, setIsOpen] = useState(false);
-
-  useEffect(() => {
-    if (isOpenOverride !== undefined) {
-      setIsOpen(isOpenOverride);
-      return;
-    }
-    const accepted = readStorageValue('saan_punta_disclaimer_accepted');
-    if (!accepted) {
-      setIsOpen(true);
-    }
-  }, [isOpenOverride]);
+  // Derived, not effect-synced: a manual override (banner reopen) wins,
+  // otherwise the modal is open until accepted (persisted in storage).
+  const [dismissed, setDismissed] = useState(
+    // Same truthiness as the old effect: any non-empty stored value
+    // counts as accepted (the app only ever writes 'true').
+    () => Boolean(readStorageValue('saan_punta_disclaimer_accepted'))
+  );
+  const isOpen = isOpenOverride !== undefined ? isOpenOverride : !dismissed;
 
   const handleAccept = () => {
     writeStorageValue('saan_punta_disclaimer_accepted', 'true');
-    setIsOpen(false);
+    setDismissed(true);
     if (onCloseOverride) {
       onCloseOverride();
     }

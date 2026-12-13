@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ChevronDown, Search, X } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { ChevronDown, Search, X } from './icons';
 
 /**
  * @typedef {Object} DropdownOption
@@ -27,43 +27,51 @@ export default function SearchableDropdown(props) {
   const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
 
   // Find the selected option's label to display in the input
-  const selectedOption = options.find(opt => opt.value === value);
-
-  // Filtered options based on search query
-  const filteredOptions = options.filter(opt =>
-    opt.label.toLowerCase().includes(searchQuery.toLowerCase())
+  const selectedOption = useMemo(
+    () => options.find(opt => opt.value === value),
+    [options, value]
   );
 
-  // Reset highlighted index when filtered options change
-  useEffect(() => {
-    setHighlightedIndex(0);
-  }, [searchQuery]);
+  // Filtered options based on search query
+  const filteredOptions = useMemo(
+    () => options.filter(opt =>
+      opt.label.toLowerCase().includes(searchQuery.toLowerCase())
+    ),
+    [options, searchQuery]
+  );
 
-  // Synchronize search query with selected option when dropdown is closed
-  useEffect(() => {
-    if (!isOpen) {
+  // Close resets query + highlight in the event handlers that close,
+  // instead of effects reacting to state after the fact. Highlight
+  // resets only when the query actually changes ('' -> '' kept the old
+  // highlight index across reopen, exactly as the old effect did).
+  const closeDropdown = useCallback(() => {
+    setIsOpen(false);
+    if (searchQuery !== '') {
       setSearchQuery('');
+      setHighlightedIndex(0);
     }
-  }, [isOpen]);
+  }, [searchQuery]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
     /** @param {MouseEvent} event */
     function handleClickOutside(event) {
       if (containerRef.current && !containerRef.current.contains(/** @type {Node} */ (event.target))) {
-        setIsOpen(false);
+        closeDropdown();
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [closeDropdown]);
 
-  /** @param {string} optionValue */
-  const handleSelect = (optionValue) => {
-    onChange(optionValue);
-    setIsOpen(false);
-    setSearchQuery('');
-  };
+  const handleSelect = useCallback(
+    /** @param {string} optionValue */
+    (optionValue) => {
+      onChange(optionValue);
+      closeDropdown();
+    },
+    [onChange, closeDropdown]
+  );
 
   /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
   const handleKeyDown = (e) => {
@@ -95,11 +103,11 @@ export default function SearchableDropdown(props) {
         e.preventDefault();
         break;
       case 'Escape':
-        setIsOpen(false);
+        closeDropdown();
         e.preventDefault();
         break;
       case 'Tab':
-        setIsOpen(false);
+        closeDropdown();
         break;
       default:
         break;
@@ -128,6 +136,7 @@ export default function SearchableDropdown(props) {
           value={isOpen ? searchQuery : (selectedOption ? selectedOption.label : '')}
           onChange={(e) => {
             setSearchQuery(e.target.value);
+            setHighlightedIndex(0);
             if (!isOpen) setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}

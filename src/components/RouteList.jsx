@@ -1,13 +1,12 @@
 import React, { memo } from 'react';
-import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from 'lucide-react';
+import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 
 /**
  * @typedef {Object} Props
  * @property {import('../utils/types.js').RouteResult[]} routes
- * @property {number} totalRoutesCount
  * @property {number} selectedRouteIndex
- * @property {import('react').Dispatch<import('react').SetStateAction<number>>} setSelectedRouteIndex
+ * @property {(index: number) => void} setSelectedRouteIndex
  * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
  * @property {string} startNode
  * @property {string} destinationNode
@@ -20,7 +19,6 @@ import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 function RouteList(props) {
   const {
     routes,
-    totalRoutesCount,
     selectedRouteIndex,
     setSelectedRouteIndex,
     nodesById,
@@ -72,7 +70,7 @@ function RouteList(props) {
   return (
     <div className="routes-list-container" id="routes-results-list">
       <h3 className="section-title-sm mb-3">
-        Available Route Options ({totalRoutesCount > routes.length ? `Showing top ${routes.length} of ${totalRoutesCount}` : routes.length})
+        Available Route Options ({routes.length})
       </h3>
       
       <div className="routes-cards-stack">
@@ -184,7 +182,7 @@ function RouteList(props) {
                             {/* Regulated taxi label */}
                             {isTaxi && (
                               <div className="mode-warning-text warning-taxi">
-                                <AlertTriangle size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom' }} />
+                                <AlertTriangle size={12} className="warning-inline-icon" />
                                 Taxi: flagdown & distance formula; taxi rates are regulated but variable by traffic conditions.
                               </div>
                             )}
@@ -192,14 +190,14 @@ function RouteList(props) {
                             {/* Moto taxi disclaimer requirement */}
                             {isMotoTaxi && (
                               <div className="mode-warning-text warning-mototaxi" id={`warning-mototaxi-${sIdx}`}>
-                                <AlertTriangle size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom' }} />
+                                <AlertTriangle size={12} className="warning-inline-icon" />
                                 Motorcycle Taxi: rough estimate, not sourced from any official rate. Surge pricing applies.
                               </div>
                             )}
 
                             {hasNotes && (
                               <div className="step-description">
-                                <Lightbulb size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom', color: '#f59e0b' }} />
+                                <Lightbulb size={12} className="warning-inline-icon icon-warning-color" />
                                 {step.leg.notes}
                               </div>
                             )}

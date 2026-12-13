@@ -1054,3 +1054,192 @@ baseline median is >20% in the second run. Bench is informational.
   (was 339 / ~28s with the heavier loops). No assertion was removed: the A*
   pruning check became a property (never more pops/relaxations than
   Dijkstra across all pairs x profiles) plus a strict witness.
+
+## PR-08 - React slimming (2026-12-13)
+
+Branch `slim/pr08-react-slimming` from `origin/main` (`9f8c52d`, PR-07
+merged). Fully unattended per assignment: antislop active in DURING mode
+by session override (the assignment forbids asking and forbids redesign;
+pixel-preserving relocation only, so R-37 direction is the existing
+dark-glass identity, unchanged). Heavy helper not used (queues behind
+other sessions; direct runs per the PR-01..PR-07 precedent, port 4173
+foreign-occupied by another session's `.pr10-shots.mjs` preview - verified
+by process command line, never killed; local e2e/screenshots ran on
+temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
+
+- **Slice 1 - direct-Leaflet wrapper.** New `src/components/LeafletMap.jsx`
+  owns map init/teardown (`map.remove()`), tile layer (same URL +
+  attribution), polyline/marker layer group with `bindPopup` HTML,
+  fitBounds (padding [50,50], maxZoom 15, animate 1.2s - now keyed on
+  bounds VALUES via JSON key; the old updater refit every render on fresh
+  array identity, same params, no repeated animation), and lock toggles
+  (dragging/touchZoom/doubleClickZoom/tap, scrollWheelZoom untouched as
+  before). RouteMap builds popup HTML reproducing the old JSX markup and
+  classes exactly, with dataset text HTML-escaped. Pins (DivIcon SVGs),
+  OSRM fetch/cache, legend, and lock button stay in RouteMap. Container
+  inline style became `.leaflet-map-container` in index.css (identical
+  values). Journey e2e + map screenshot pixel-equivalent. JS gzip
+  132,044 -> 130,690 (-1,354B; react-leaflet code already tree-shaken out
+  once unimported, modules 2,090 -> 2,051).
+- **Slice 2 - react-leaflet deleted.** `npm uninstall react-leaflet`
+  (package.json + lock, same commit). Zero import sites remain.
+- **Slice 3 - lazy Leaflet CSS verified, no code change.** leaflet.css
+  imports in LeafletMap (lazy RouteMap chunk only): RouteMap CSS chunk
+  15,095B raw carries every `.leaflet-container`/`.leaflet-pane` rule;
+  index CSS contains only the app's own pre-existing `.leaflet-bar` /
+  `.leaflet-popup-*` overrides (src/index.css), zero leaflet.css rules.
+  No FOUC in journey/screenshots.
+- **Slices 4-5 - Lucide measured, replaced.** Method: per-icon module
+  sizes from `node_modules/lucide-react/dist/esm/icons/*.mjs` (resolved
+  aliases Train->tram-front, AlertTriangle->triangle-alert,
+  Unlock->lock-open, Link2->link-2; 22 files raw 14,979B, gzip-sum
+  8,974B unminified + createLucideIcon gzip 461B), then a bundle probe
+  (Vite lib build, react external, repo gzip method): lucide 22-icon
+  bundle raw 11,537B / gzip 4,062B vs hand-rolled factory+data generated
+  from lucide's own `__iconData` nodes raw 4,790B / gzip 1,735B. Saving
+  2,327B gzip probe (-57%), 1,945B in the app bundle (JS 130,690 ->
+  128,745 at that commit). Material measured win, so replaced: new
+  `src/components/icons.jsx` (one factory, lucide default attributes,
+  size/strokeWidth/className/style - the only props used anywhere),
+  7 import sites repointed, `lucide-react` uninstalled. Evidence header
+  in icons.jsx. Per-icon gzip (module-level): Route 396, Bus 504,
+  Train 460, Car 501, Bike 398, Footprints 517, Zap 419,
+  AlertTriangle 439, Lock 384, Unlock 404, ArrowRight 355, Info 366,
+  Lightbulb 434, ArrowUpDown 389, GraduationCap 460, Settings 463,
+  ChevronDown 329, ChevronUp 331, Link2 398, Check 325, Search 363,
+  X 339.
+- **Slice 6 - memoization.** RouteSearch: `dropdownOptions` useMemo
+  [nodes] (was rebuilt per render), `recentName` useCallback
+  [nodeNameById] (map was already memoized). SearchableDropdown:
+  `selectedOption` [options,value], `filteredOptions` [options,query],
+  `handleSelect` useCallback [onChange]. RouteMap legend: module-level
+  LEGEND_ITEMS from MODE_COLORS (computed once, no per-render work).
+- **Slices 7-8 - one reducer, prefsKey deleted.** The seven persisted
+  inputs plus `selectedRouteIndex` (8 fields) consolidate into
+  `prefsReducer` in App.jsx; `SET_PREFS`/`HYDRATE` reset selection to 0
+  inside the reducer (the old reset effect is gone - that warning with
+  it). Dataset load, recents, and disclaimer keep separate useStates
+  (distinct lifecycles, not persisted inputs - smallest correct
+  consolidation). `lastSavedPrefsKey` JSON hack replaced by field-wise
+  `samePrefs` compare against a ref holding the last saved object;
+  `savePreferences` payload and storage key byte-identical, persistence
+  tests green unmodified. RouteSearch/RouteList setter prop types
+  narrowed from `Dispatch<SetStateAction<T>>` to `(value: T) => void`
+  (all call sites pass plain values).
+- **Slice 9 - lint zero.** Five warnings cleared at root cause:
+  DisclaimerModal derives `isOpen` (override ?? !dismissed, storage read
+  in lazy initializer - no effect, no closed->open flash); SearchableDropdown
+  query/highlight resets move into `closeDropdown` + input onChange
+  handlers (Escape/Tab/outside-click/select all close through one path);
+  RouteMap derives `legCoordinates` (empty route -> {}, fetched state set
+  only after await, `active` cancellation unchanged; stale-coords-during-
+  fetch behavior preserved exactly); App via slice 7. One justified
+  suppression: `react/only-export-components` on the icons factory -
+  correct by construction (every export is a factory-built component;
+  the rule cannot see through the factory call; static set, dev-HMR only).
+  `npm run lint` exits clean, zero warnings.
+- **Slice 10 - RouteSearch styles to CSS.** Recent-searches container/
+  row/chip, share-link button, and the clipboard textarea (was imperative
+  `style.position/opacity`, now `.clipboard-textarea`) move to index.css
+  classes with identical values; 44px chip min-height preserved inside
+  the class. Slice-11 CSS (warning icon classes) landed in the same
+  index.css commit (shared file, noted in the slice-11 commit body).
+- **Slice 11 - RouteList styles to CSS.** Warning icons use
+  `.warning-inline-icon`; the Lightbulb's hardcoded `#f59e0b` becomes
+  `var(--accent-warning)` (same value, index.css token) via
+  `.icon-warning-color`. `animationDelay` stays inline by decision:
+  per-item dynamic data (`rIdx * 0.05s`) no static class can express.
+- **Slice 12 - alias + copy.** `routes = allRoutes` alias and
+  `totalRoutesCount` prop deleted: they were always equal, so
+  "Showing top X of Y" was dead copy that never rendered. Heading now
+  states `routes.length` - the count Yen returned under `maxRoutes: 15`,
+  i.e. shown == available. Rendered text identical to before. Journey
+  e2e strengthened (no assertion existed on this copy): heading must
+  equal `Available Route Options (<rendered card count>)`.
+- **Slice 13 - BUDGET CHECKPOINT.** Final build (repo script method,
+  Node zlib gzipSync default; numbers after the review-wave fixes
+  below): JS total 128,911B (index 82,841B + RouteMap 46,070B), CSS
+  total 10,906B PASS (hard gate, < 15,360B), dataset asset 8,492B gzip
+  (reported, unchanged). Deltas vs base 132,044B JS / 10,742B CSS: JS
+  -3,133B (rung 2 react-leaflet -1,354B; rung 5 lucide inline -1,945B
+  in-bundle; slices 6-12 + review fixes net +166B), CSS
+  +164B (new classes, still PASS with 4,454B headroom). Rung 6 lazy
+  modal/dropdown EVALUATED + DECLINED (measured in review wave): Vite
+  lib probes (react external) give DisclaimerModal bundle gzip 4,828B
+  and SearchableDropdown 4,332B INCLUDING shared deps (persistence,
+  icons) that stay in the index chunk either way, so lazy savings are
+  strictly smaller than those upper bounds - and even the full upper
+  bounds leave the total ~21KB over budget. Declined on UX grounds,
+  not size: DisclaimerModal auto-opens for new users (lazy delays the
+  compliance notice behind a chunk fetch + Suspense gap on first
+  paint), and SearchableDropdown is the primary input control in both
+  search fields (lazy makes first interaction wait on a chunk).
+  RouteMap/Leaflet is already the lazy chunk. Arithmetic: 128,911B is
+  still OVER the
+  102,400B (100KB) budget by 26,511B. The index chunk alone
+  (82,841B) is under budget; total-JS counts the lazy Leaflet chunk per
+  §4 literal. No remaining ladder rung reaches 100KB total without
+  removing Leaflet or React (out of scope) - floor is structural.
+  **§6 WAIVER DECISION: JS stays in explicit REPORT mode**
+  (`JS_HARD_FAIL=false`, constant + citation in
+  `scripts/check-bundle-size.mjs` header/comments updated to cite this
+  checkpoint) until PR-15 makes the final hard-fail-or-waiver call with
+  per-chunk numbers. CSS hard-fail untouched. No dataset bytes hidden,
+  no extension tricks (dataset.json reported on every gate run).
+- **Remaining inline styles (deliberate inventory).** RouteList
+  `animationDelay` (dynamic), RouteMap legend `backgroundColor`/
+  `borderColor` (MODE_COLORS data values), DisclaimerModal
+  `color: var(--accent-warning)` token style, App status-placeholder
+  `height: 100%` x3. Slices 10-11 scope was RouteSearch/RouteList;
+  the rest are data-driven or single-token values left as-is.
+- **Screenshots.** Before (base `9f8c52d`) + after at 1440x900 and
+  390x844 for home, searched route with map, prefs open, dropdown open,
+  disclaimer modal - `.github/pr-assets/pr08-{before,after}-*.png`,
+  captured with the e2e network lockdown (mocked tiles/OSRM) so
+  before/after are directly comparable. Intended pixel diffs: none
+  (heading text renders identically; icon SVG geometry/attrs are
+  lucide's own). Measured: all five desktop shots byte-identical;
+  mobile shots differ by 11-288px (System.Drawing pixel count, bbox
+  around the map zoom control) - proven capture-timing noise, since
+  two same-build reruns differ by 876px, more than the cross-version
+  mobile diff. Visual inspection of both mobile searched shots: identical.
+- **Invariants.** `routes.json` + parity goldens byte-frozen (untouched
+  paths); fares/ordering/dedupe untouched (parity diff-empty in gate);
+  no test deleted or weakened (one e2e assertion strengthened, one spec
+  added in review wave); npm only; zero new runtime deps (two removed:
+  react-leaflet, lucide-react); same dark-glass layout at both viewports.
+- **Review wave (five parallel read-only subagents).** UI/screenshot
+  axis PASS (desktop pixel-identical; mobile within noise; one latent
+  nit declined: icons factory forwards only size/strokeWidth/className/
+  style - every current call site uses only those). Standards axis: no
+  hard violations; fixed its cheap points (single node.type branch for
+  icon+badge; boundsKey deps comment in oxlint form - the earlier
+  eslint-form suppression was in fact honored by oxlint), declined
+  Message Chains (migrated pattern) and setter/data-clump observations
+  (prop-interface seam; PersistedPreferences shape). Spec axis findings
+  dispositioned: react-leaflet deletion is its own commit containing
+  exactly package.json+lock (the "same commit" requirement); index-CSS
+  `.leaflet-*` rules are pre-existing app overrides (zero leaflet.css
+  rules measured - core selectors count 0 in index chunk); fitBounds
+  value-keying keeps params, desktop shots byte-identical; heading
+  count is routes returned by the configured Yen search (maxRoutes 15),
+  locked by the strengthened e2e. Fixed for real: dropdown highlight
+  now resets only on query change (exact old semantics), disclaimer
+  storage read uses the old Boolean truthiness, rung-6 declined with
+  measured probe numbers above. Test axis PASS on integrity (zero test
+  lines removed; counts unchanged; frozen paths clean) with five
+  [should] coverage gaps on changed mechanisms - closed by new
+  `e2e/map-interactions.spec.js` (marker popup survives lock toggle,
+  polyline popup content, disclaimer lifecycle, dropdown Enter/Escape,
+  selection reset). Sol-loop R1 CHANGES: S1 [should] layer
+  clear-and-rebuild closed open popups on lock toggle/OSRM arrival -
+  fixed by keyed in-place reconciliation in LeafletMap
+  (setLatLngs/setStyle/setIcon/bindPopup; marker `id` is the reconcile
+  key, answering the Standards dead-field note); S2 no-op SET_PREFS
+  guard; S3 useCallback-stable setters - all fixed. S4 (drop slice-6
+  useCallbacks as dead memoization) DECLINED: slice 6 explicitly
+  mandated them, cost is two lines, identities are ready for any
+  future memo boundary. Re-gate after fixes: `check:full` PASS 8/8
+  (validate 1.2s, lint 0.9s zero warnings, typecheck 1.0s, unit 342
+  21.6s, parity 47.1s diff-empty, build 1.5s, bundle 1.0s, e2e 20/20
+  42.8s). Bundle final: JS 128,911B, CSS 10,906B PASS, dataset 8,492B.
