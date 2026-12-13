@@ -57,14 +57,16 @@ export default function LeafletMap(props) {
     }).addTo(map);
     groupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    const segmentsByIndex = segmentLayers.current;
+    const markersById = markerLayers.current;
     return () => {
       map.remove();
       mapRef.current = null;
       groupRef.current = null;
       // Layers belonged to the removed map; a StrictMode remount must
       // re-create them in the new group, not reconcile detached ones.
-      segmentLayers.current.clear();
-      markerLayers.current.clear();
+      segmentsByIndex.clear();
+      markersById.clear();
     };
   }, []);
 
