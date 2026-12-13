@@ -47,12 +47,23 @@ describe('routing engines on the real dataset (56 nodes / 354 legs)', () => {
     });
   });
 
-  // Yen spur search: repeated dijkstra over cloned graphs, the k-shortest
-  // production path (also exercises per-spur root scoring).
+  // Yen spur search: repeated dijkstra over the same graph with per-spur
+  // ban sets, the k-shortest production path (also exercises prefix indexing).
   bench('yen alternatives (k=5, recommended)', () => {
     findRouteAlternatives(legs, 'plv', 'intramuros', false, {
       profileId: 'recommended',
       maxRoutes: 5
+    });
+  });
+
+  // Production shape: App requests K=15 and threads coordinates (Dijkstra
+  // ignores them; A* would use them). This is the ban-set/heap/prefix-index
+  // path at its widest explored bound.
+  bench('yen alternatives (k=15, recommended, coords threaded)', () => {
+    findRouteAlternatives(legs, 'plv', 'intramuros', false, {
+      profileId: 'recommended',
+      maxRoutes: 15,
+      coordsById
     });
   });
 });
