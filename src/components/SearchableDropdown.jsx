@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ChevronDown, Search, X } from './icons';
+import { rankNodeOptions } from '../utils/node-search';
 
 /**
  * @typedef {Object} DropdownOption
@@ -32,13 +33,11 @@ export default function SearchableDropdown(props) {
     [options, value]
   );
 
-  // Filtered options based on search query
-  const filteredOptions = useMemo(
-    () => options.filter(opt =>
-      opt.label.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-    [options, searchQuery]
-  );
+  // Filtered + ranked options (PR-13 slices 8-9): matching is case- and
+  // diacritic-insensitive, and order is exact > prefix > word-start >
+  // substring with dataset order inside a tier. The dropdown's keyboard,
+  // highlight and selection behaviour is unchanged.
+  const filteredOptions = useMemo(() => rankNodeOptions(options, searchQuery), [options, searchQuery]);
 
   // Close resets query + highlight in the event handlers that close,
   // instead of effects reacting to state after the fact. Highlight
