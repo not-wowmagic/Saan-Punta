@@ -184,7 +184,7 @@ function RouteList(props) {
                             {/* Regulated taxi label */}
                             {isTaxi && (
                               <div className="mode-warning-text warning-taxi">
-                                <AlertTriangle size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom' }} />
+                                <AlertTriangle size={12} className="warning-inline-icon" />
                                 Taxi: flagdown & distance formula; taxi rates are regulated but variable by traffic conditions.
                               </div>
                             )}
@@ -192,14 +192,14 @@ function RouteList(props) {
                             {/* Moto taxi disclaimer requirement */}
                             {isMotoTaxi && (
                               <div className="mode-warning-text warning-mototaxi" id={`warning-mototaxi-${sIdx}`}>
-                                <AlertTriangle size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom' }} />
+                                <AlertTriangle size={12} className="warning-inline-icon" />
                                 Motorcycle Taxi: rough estimate, not sourced from any official rate. Surge pricing applies.
                               </div>
                             )}
 
                             {hasNotes && (
                               <div className="step-description">
-                                <Lightbulb size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'text-bottom', color: '#f59e0b' }} />
+                                <Lightbulb size={12} className="warning-inline-icon icon-warning-color" />
                                 {step.leg.notes}
                               </div>
                             )}
