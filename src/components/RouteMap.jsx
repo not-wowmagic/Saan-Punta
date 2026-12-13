@@ -24,7 +24,7 @@ const createPinMarker = (bgColor, labelText) => {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="34" height="34" class="custom-svg-pin">
           <path fill="${bgColor}" stroke="#ffffff" stroke-width="1.5" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
           <circle fill="#ffffff" cx="12" cy="9" r="6"/>
-          <text x="12" y="12" fill="${bgColor}" font-size="8.5" font-family="'Outfit', sans-serif" font-weight="900" text-anchor="middle">${labelText}</text>
+          <text x="12" y="12" fill="${bgColor}" font-size="8.5" font-family="system-ui, sans-serif" font-weight="900" text-anchor="middle">${labelText}</text>
         </svg>
       </div>
     `,
@@ -270,7 +270,7 @@ function RouteMap(props) {
         // Add polyline segments
         polylineSegments.push({
           positions,
-          color: MODE_COLORS[step.leg.mode] || "#3b82f6",
+          color: MODE_COLORS[step.leg.mode] || MODE_COLORS.jeepney,
           dashArray: step.leg.mode === 'walk' ? '5, 8' : null,
           step
         });

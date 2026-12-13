@@ -1,0 +1,113 @@
+/* PR-10 slice 5 split of index.css. Import order in index.css
+   (tokens, base, layout, components, map, modal) preserves the
+   pre-split cascade; breakpoint rules moved to their owning file. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-primary);
+  background-image: 
+    radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.1) 0px, transparent 40%),
+    radial-gradient(circle at 80% 80%, rgba(139, 92, 246, 0.08) 0px, transparent 40%),
+    linear-gradient(to bottom, var(--bg-primary), var(--bg-deep));
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* One keyboard focus ring for every interactive element (PR-10
+   slice 14). :focus-visible keeps it keyboard-only; mouse clicks do
+   not draw it. The dropdown text input is the one deliberate
+   exception: its ring is the .is-open control outline+shadow, so the
+   input itself stays outline-free inside the control. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Scrollbar styling (PR-10 slice 15): thin themed bars on every
+   scroller. Firefox via scrollbar-width/color, WebKit via pseudo
+   elements with a hover state. Widths reserve the same 8px gutter as
+   before, so no layout shift. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-sm);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Glassmorphism utility card */
+.glass-card {
+  background: var(--bg-card);
+  /* -webkit- first, standard second: with the reverse order the CSS
+     minifier drops the standard declaration (verified in built CSS). */
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+  backdrop-filter: blur(var(--blur-lg));
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.glass-card:hover {
+  border-color: rgba(59, 130, 246, 0.25);
+  box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.6), var(--shadow-glow);
+}
+
+/* Animations */
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.animate-slide-down {
+  animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideDown {
+  from { transform: translateY(-100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Mobile blur reduction (PR-10 slice 13): lg 16px -> 8px at <=768px in
+   each owning file (sm 10->4, md 12->6). */
+@media (max-width: 768px) {
+  .glass-card {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}

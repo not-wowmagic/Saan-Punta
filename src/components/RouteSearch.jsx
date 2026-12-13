@@ -175,7 +175,7 @@ function RouteSearch(props) {
                 aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
                 title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
               >
-                {recentName(entry.from)} → {recentName(entry.to)}
+                <span className="recent-search-chip-text">{recentName(entry.from)} → {recentName(entry.to)}</span>
               </button>
             ))}
           </div>

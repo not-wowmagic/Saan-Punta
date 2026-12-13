@@ -44,7 +44,7 @@ function RouteList(props) {
 
   if (startNode === destinationNode) {
     return (
-      <div className="status-placeholder status-warning glass-card animate-fade-in">
+      <div className="status-placeholder glass-card animate-fade-in">
         <AlertTriangle size={32} className="placeholder-icon text-warning" />
         <h3>Same Location</h3>
         <p>Starting point and destination cannot be the same. Please select different locations to route.</p>
@@ -54,7 +54,7 @@ function RouteList(props) {
 
   if (routes.length === 0) {
     return (
-      <div className="status-placeholder status-error glass-card animate-fade-in">
+      <div className="status-placeholder glass-card animate-fade-in">
         <AlertTriangle size={32} className="placeholder-icon text-error" />
         <h3>No Routes Found</h3>
         <p>
@@ -69,7 +69,7 @@ function RouteList(props) {
 
   return (
     <div className="routes-list-container" id="routes-results-list">
-      <h3 className="section-title-sm mb-3">
+      <h3 className="section-title-sm">
         Available Route Options ({routes.length})
       </h3>
       

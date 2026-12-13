@@ -1,9 +1,11 @@
 // Shared network lockdown for every spec (Task 13/14 hardening):
 // a catch-all route handler registered before navigation. Same-origin
-// requests continue; OSRM is fulfilled with fixed geometry; tiles and
-// fonts are fulfilled locally (1x1 PNG / empty CSS) so NOTHING reaches a
-// live external API. Any other external URL is recorded and aborted —
-// specs assert the returned array stays empty in afterEach.
+// requests continue; OSRM is fulfilled with fixed geometry; tiles are
+// fulfilled locally (1x1 PNG) so NOTHING reaches a live external API. (The
+// app ships a system font stack since PR-10: no font host is mocked any
+// more, so a font request would be recorded as unmocked.) Any other
+// external URL is recorded and aborted; specs assert the returned array
+// stays empty in afterEach.
 
 export const OSRM_FIXED_GEOMETRY = {
   code: 'Ok',
@@ -73,8 +75,6 @@ export async function installNetworkLockdown(page, flags = {}) {
       } else {
         await route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 });
       }
-    } else if (hostname === 'fonts.googleapis.com' || hostname === 'fonts.gstatic.com') {
-      await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     } else {
       attemptedExternal.push(url);
       await route.abort();

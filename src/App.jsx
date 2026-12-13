@@ -316,7 +316,7 @@ export default function App() {
             </section>
 
             <section className="map-panel">
-              <div className="status-placeholder glass-card animate-fade-in" style={{ height: '100%' }}>
+              <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
                 <h3>Map unavailable</h3>
               </div>
             </section>
@@ -331,7 +331,7 @@ export default function App() {
             </section>
 
             <section className="map-panel">
-              <div className="status-placeholder glass-card animate-fade-in" style={{ height: '100%' }}>
+              <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
                 <h3>Loading Map...</h3>
               </div>
             </section>
@@ -375,7 +375,7 @@ export default function App() {
             {/* Map Visualization */}
             <section className="map-panel">
               <Suspense fallback={
-                <div className="status-placeholder glass-card animate-fade-in" style={{ height: '100%' }}>
+                <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
                   <h3>Loading Map...</h3>
                 </div>
               }>

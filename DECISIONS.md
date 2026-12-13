@@ -1421,3 +1421,256 @@ PR-09 assignment; no saved preference file exists).
   notice, tile-fail notice) and 390x844 (locked default, OSRM-fail,
   tile-fail). After-shots recaptured after the review-wave legend
   alpha fix (see slice 7 amendment).
+
+## PR-10 — Designer system (2026-12-13)
+
+Branch `slim/pr10-designer-system` from `origin/main` (`bc5b31c`).
+Same layout, same dark glass identity: tokens, spacing, type,
+alignment, states, motion, a11y only. No engine/data/test-assertion
+changes (`routes.json` + parity goldens byte-frozen). Screenshots
+in `.github/pr-assets/pr10-{before,after}-*.png` (1440x900 and
+390x844: disclaimer modal, home, dropdown open, searched+trace,
+prefs open, route cards scrolled; plus 480x900 and 1024x768 homes).
+Before set captured on the base build, after set on the final
+build, same harness (Playwright + system Chrome, OSRM fixed
+geometry, 1x1 tiles; fonts live for the before set).
+
+- **Slice 1 — hex consolidation.** Every hex outside `:root` now
+  resolves to a token: `--surface-input #0f172a`, `--surface-raised
+  #1e293b`, `--border-strong #334155`, `--bg-deep #090d16`,
+  `--text-inverse #ffffff`, `--bg-card-solid` (alias of input),
+  `--overlay-solid`, mode aliases (`--mode-jeepney/train/tricycle/
+  moto` alias the existing accent tokens; `--mode-bus #db2777`,
+  `--mode-taxi #dc2626`, `--mode-walk #9ca3af` are new), and the
+  seven badge text tints + moto warning tint as tokens. Values
+  identical, so rendering is pixel-identical (modulo the minifier's
+  hex shortening). RGBA alpha tints (e.g. `rgba(59,130,246,0.15)`)
+  stay as triples: they are alpha variants of the accent/mode
+  tokens, and tokenizing each alpha would cost more bytes than it
+  saves. `#94a3b8` remains once, in a comment.
+- **Slice 2 — spacing grid.** `--space-1..10` = 4/8/12/16/20/24/32/
+  40px; every padding/margin/gap declaration is on the grid.
+  Outlier snaps (nearest step; max 6px, the primary-button vertical
+  padding 14px -> 8px): 6px -> 8px (16 sites:
+  gaps in footer/labels/badges/strip/legend/routing/prefs, terms
+  margin, notice padding, dropdown list offset, clear margin);
+  10px -> 8px (search icon margin, dropdown option padding
+  vertical) and -> 12px (prefs content margin-top); 14px -> 12px
+  (dropdown control padding, disclaimer list gap) and -> 24px in
+  `14px 28px` primary-button padding (14->8 vertical via space-2,
+  28->24 horizontal); 18px -> 20px (disclaimer bullet indent);
+  28px -> 24px (modal footer margin); 3px -> 4px (segmented row
+  padding/gap); 2px -> 4px (meta/popup chip vertical padding,
+  with 6->8 horizontal). Exempt by design (geometry, not spacing):
+  1px borders, toggle knob 3px inset/18px size, focus shadow
+  widths, shadow blur radii, radio-like 2px connector. The swap
+  row's -6px margin survived this slice and was removed in slice 6.
+- **Slice 3 — type scale.** `--text-2xs .65 / xs .75 / sm .85 /
+  md .95 / lg 1.2 / xl 1.4 / 2xl 1.5rem`. Mapping (43 decls):
+  .65->2xs exact, .7->xs (+0.8px), .75->xs exact, .8->sm (+0.8px),
+  .85->sm exact, .9->md (+0.8px), .95->md exact, 1rem->md (-0.8px),
+  1.1->lg (+1.6px), 1.2->lg exact, 1.25->lg (-0.8px), 1.4->xl
+  exact, 1.5->2xl exact. Max shift 1.6px (status headings).
+- **Slice 4 — fonts measured, system stack chosen.** Used faces
+  after consolidation (grep of font-weight/font-family sites):
+  Inter 400/500/600/700 + Outfit 600/700/800 (Inter 300, Outfit
+  400/500 loaded but unused). Google latin woff2 per face (the
+  self-host option (a), fetched 2026-12-13):
+
+  | face | latin woff2 raw |
+  | --- | --- |
+  | Inter 400/500/600/700 (each) | 48,368B |
+  | Outfit 600/700/800 (each) | 32,292B |
+  | **(a) used-face total (7)** | **290,348B** |
+  | (a-alt) original 10-face request | 403,300B |
+  | **(b) system stack** | **0B added** |
+
+  woff2 is already compressed (gzip-9 of the same files sums to
+  289,901B, so transfer ≈ raw). Decision rule = bytes: (b) wins.
+  Stacks: sans `system-ui, -apple-system, 'Segoe UI', Roboto,
+  'Helvetica Neue', Arial, sans-serif`; display leads with
+  'Avenir Next' (geometric where present) then Segoe UI/system-ui.
+  `@import` deleted (grep fonts.googleapis in src+e2e = 0; the e2e
+  lockdown font mock branch was removed with it, assertions
+  unchanged). The pin SVG font-family follows suit. Rendering
+  change is deliberate and visible in the before/after sets
+  (Outfit/Inter -> Segoe UI on the capture machine).
+- **Slice 5 — split.** `src/styles/{tokens,base,layout,components,
+  map,modal}.css`, `index.css` = import manifest in pre-split
+  cascade order. Breakpoint rules moved to their owning file;
+  animations to base (unique selectors). Proof: built-CSS rule
+  multiset identical pre/post (207 rules; only the minifier's
+  `width<=` syntax on relocated media rules differs).
+- **Slice 6 — control scale.** `--control-h 44px`,
+  `--control-h-sm 36px`. Dropdown 50px -> 44px (-6px intended);
+  swap 36px tokenized; clear button gains 36px min hit area inside
+  the 44px control; discount label, prefs toggle, pref pills,
+  dropdown options, primary button on scale. Swap negative-margin
+  hack deleted: the flex column gap spaces the row; panel grows
+  12px (intended, the two -6px overlaps gone).
+- **Slice 7 — recents/share.** Chip row wraps (flex-wrap) instead
+  of horizontal scroll; chips keep 44px via `--control-h`. A
+  screenshot-review fix wrapped the label in
+  `.recent-search-chip-text` (bare text nodes cannot shrink as
+  flex items, so long labels clipped instead of ellipsizing).
+  Share button: 44px min-height + flex-centred icon/text.
+- **Slice 8 — route cards.** Card = flex column on one
+  `--space-3` gap (header margin-bottom and expanded margin-top
+  removed; expanded-divider gap 16px -> 12px intended). Fare,
+  stat badges, step fare, meta items: `tabular-nums`. Stats row
+  wraps right-aligned. Selected state gains an inset 3px accent
+  bar (shape cue, no layout shift) beside the border tint.
+- **Slice 9 — timeline.** Marker column `flex: 0 0 24px` (axis can
+  no longer shrink when card content is wide);
+  `align-items: stretch` explicit so the connector runs
+  continuously through wrapped cards; info card `min-width: 0`;
+  header/routing/meta rows wrap; fare/meta tabular.
+- **Slice 10 — legend/lock.** Legend items are a 16px-swatch grid
+  (wrapped rows align). Legend `max-width` reserves the
+  attribution zone: base `100% - 24px - 200px`, 1024px override
+  `- 240px` (the 200px reserve grazed the attribution in the 1024
+  screenshot; fixed and re-verified). Lock offsets/min-height on
+  tokens. Legend colors still arrive from JS `MODE_COLORS` via
+  `--legend-color` (single source; CSS fallbacks now also tokens).
+- **Slice 11 — dvh + footer.** `height: 100vh` + `100dvh` on the
+  app container; modal max-heights paired likewise (vh base +
+  dvh under `@supports`, which is what makes the fallback survive
+  the minifier — see review wave). Mobile
+  `padding-bottom: 72px` deleted -> `--space-4`: the disclaimer
+  footer is an in-flow flex row, so nothing ever overlaid the
+  sidebar; the padding is now plain scroll breathing room. Footer
+  bottom padding is `max(12px, env(safe-area-inset-bottom))`.
+  Footer-in-flow verified at 390x844 (footer bottom == container
+  bottom == viewport height; sidebar scrolls internally).
+- **Slice 12 — breakpoints.** Exactly 480/768/1024 media tiers
+  (the 1400px caps govern 1440; no dead 1440 block added). 480
+  refinements only where tight: header/footer padding, search
+  panel + route card padding, modal padding. 768 lock-default
+  and legend hiding unchanged.
+- **Slice 13 — blur + transparency.** `--blur-lg/md/sm =
+  16/12/10px` tokenize all 7 backdrop sites. At <=768px each
+  owning file halves them: glass 16->8, header 10->4, notice
+  10->4, lock 12->6, overlay 12->6 (legend is hidden on mobile).
+  `prefers-reduced-transparency: reduce` swaps glass/legend/
+  notice/lock/header/overlay to solid tokens with backdrop off;
+  the block lives after the imports in `index.css` (wins on
+  source order, no `!important`).
+  **Minifier finding (probe-verified):** LightningCSS drops the
+  standard `backdrop-filter` declaration when `-webkit-backdrop-
+  filter` follows it in the same rule (pre-existing for glass-card
+  and lock; it silently breaks standard-only engines). All dual
+  declarations are now `-webkit-` first, standard second; built
+  CSS verified to carry both. Verification needed CDP media
+  emulation: this headless Chrome defaults
+  `prefers-reduced-transparency` to reduce, so the default arm
+  (blur 16/10/12/10, translucent bgs) was confirmed via
+  `Emulation.setEmulatedMedia`, the reduce arm computed-style
+  `none` + solid `rgb()` backgrounds. After-screenshots were
+  re-captured with no-preference emulation for the same reason.
+- **Slices 14-15 — focus/scrollbars/motion.** `--focus-ring: 2px
+  solid var(--accent-primary)` on `:focus-visible` globally
+  (keyboard-only). Contrast measured with the antislop-human
+  checker: 4.85:1 on `--surface-input`, 3.68:1 on white tiles
+  (WCAG non-text 3:1 pass on both). The 0x0 discount checkbox
+  carries its ring on the slider via sibling selector; map
+  buttons keep their dark halo on the token; the pref-btn-only
+  ring was deleted. The dropdown text input keeps `outline: none`
+  with the control's `.is-open` ring as its replacement (documented
+  in base.css). Scrollbars: `scrollbar-width: thin` +
+  `scrollbar-color` tokens everywhere, WebKit thumb/hover tokens,
+  same 8px gutter (no layout shift). Motion: toggle .4s -> .3s
+  token, entrance animations .4s -> .3s; global
+  `prefers-reduced-motion` kill-switch (duration/delay ~0,
+  `!important` intentional) after the imports; the old
+  lock-only reduced-motion block was deleted into it. Computed
+  probe under emulation: transition/animation durations 1e-05s.
+- **Inline styles / dead hooks.** App's three
+  `style={{height:'100%'}}` -> `.status-placeholder--fill`;
+  DisclaimerModal's `style={{color: var(--accent-warning)}}` ->
+  `.warning-icon-svg` (dead `.warning-icon` rule deleted).
+  Undefined classes resolved: `text-xs`, `mt-1`,
+  `popup-legs-info` defined for map popups (they previously
+  inherited 16px); `option-label` defined (ellipsis);
+  `mb-3`, `status-warning`, `status-error` usages removed (icon
+  color classes already carry those states; `.text-xs` still
+  loses to `.status-placeholder p` specificity there, unchanged).
+  Deliberately remaining inline styles: RouteList
+  `animationDelay` stagger (per-card data the CSS cannot express;
+  the reduced-motion kill-switch zeroes its delay) and RouteMap's
+  `--legend-color` custom property (the MODE_COLORS bridge).
+  Class audit post-change: no undefined JSX classes outside
+  Leaflet runtime / dynamic `mode-*` / state modifiers.
+- **Intended pixel diffs (enumerated).** Font family change
+  (slice 4, everywhere text renders); absorbed type sizes
+  (+-0.8px, max 1.6px); spacing snaps (max 6px per site, list
+  above); motion retimed to the <=300ms cap (entrance animations
+  and toggle .4s -> .3s); previously-undefined popup hooks now
+  sized (text-xs 16px inherited -> 12px token; option-label
+  ellipsizes); dropdown 50->44px; swap row +12px panel height; pref
+  pills/prefs toggle +~3-5px min-heights; clear button hit area
+  (transparent, no box change); share button 33->44px; recent
+  chips wrap vs scroll; route-card expanded gap 16->12px and
+  fare gap +4px; selected-card inset bar; 480px padding trims;
+  mobile blur halves (subtle over dark surfaces); focus ring
+  (keyboard only, invisible in screenshots); modal/drawer heights
+  in dvh (identical in capture). Unintended diffs found by
+  screenshot review and fixed before delivery: centered chip
+  clipping, 1024 legend/attribution graze, minifier backdrop
+  drop (above). C2 batch diff vs before-set measured 4.76%
+  (1440 home) / 10.79% (390 home) pixels changed at threshold 8,
+  eyeballed clean (text re-rendering from absorbed sizes).
+- **Invariants.** No engine/data changes; parity goldens and
+  `routes.json` untouched; no test assertions changed (the e2e
+  lockdown lost its now-dead font-mock branch only); no new
+  runtime deps; lint zero; CSS gzip 11,135B -> 12,041B (PASS under
+  the 15KB hard budget), JS gzip 130,350B -> 130,318B (REPORT-mode
+  waiver unchanged). Gate: `npm run check:full` PASS 8/8
+  (validate, lint, typecheck, unit, parity 95,480 diff-empty,
+  build, bundle, e2e 25/25). One earlier e2e attempt failed with
+  ERR_CONNECTION_REFUSED when the preview server died under
+  concurrent machine load (zero assertion failures); the retry
+  and the full re-run both passed 25/25.
+- **Review wave (sol-loop + code-review).** Sol-loop R1 CHANGES
+  (1 should, 3 nits), all fixed: S1 the global :focus-visible ring
+  also drew on the 0x0 discount checkbox (stray ring at the knob);
+  the input's outline is now suppressed next to the slider rule,
+  with the slider ring as replacement. S2 `.glass-card:hover`
+  shadow beat the selected-card inset bar on hover; an
+  `.active-route-card:hover` rule now retains the shape cue. S3
+  the vh/dvh fallback pairs were collapsed to dvh-only by the
+  minifier (verified in built CSS: no `100vh`/`80vh` shipped);
+  fixed properly in the code-review wave below by gating dvh
+  behind `@supports`, after which built CSS carries both. S4
+  final bundle numbers recorded in the invariants bullet.
+  Sol-loop R2: APPROVE (all four ids resolved, S1/S2 verified in
+  built CSS and in-browser computed styles).
+- **Code-review wave dispositions.** Standards: commit-message
+  convention fixed by rewording the three slices that omitted
+  measured gzip numbers (slice 10 CSS 11,645B, slice 11 11,671B,
+  slice 12 11,713B) and numbering the inline-styles commit;
+  token comment/blur block reordered, notice offsets tokenized,
+  transparency selector lists merged. Declined with reasons:
+  unused `--mode-*` mirror tokens kept (slice-1 single-source
+  mirror; legend fallbacks consume jeepney/walk), badge rgba
+  alpha triples kept (color-mix rewrite would raise the engine
+  baseline for zero visual gain), mobile blur halves stay
+  literals (verified computed values; calc division adds
+  minifier risk for no reader gain). Spec: RouteMap's hardcoded
+  `#3b82f6` polyline fallback now reads `MODE_COLORS.jeepney`;
+  forced-colors gets a 2px Highlight border cue (box-shadow is
+  stripped there); spacing "max 4px" claim corrected to 6px;
+  intended-diffs list gained the motion retiming and the
+  undefined-hook definitions. Declined with reasons: no 1440
+  media block (slice 12 normalizes breakpoint *values* and asks
+  to verify the 1400px cap, which governs 1440 without a tier);
+  route cards/dropdown options stay non-focusable here (slice 8
+  assigns card semantics to PR-11; listbox options are
+  operable via the input's arrow/Enter handling, and the global
+  ring covers cards once focusable); legend/lock evidence is
+  the full-frame searched-trace captures at both widths (legend
+  row + lock button visible), 480/1024 frames are layout-sanity
+  homes per slice 16. UI/a11y/tests axis: no must-fix; fold
+  shifts at 390/480 are internal-scroll movement (content lives
+  in scroll regions, footer never covered), timeline axis is
+  code-verified (no matrix frame expands a card at 390 —
+  route-cards-scrolled crops at the mode strip in both sets).

@@ -1,0 +1,118 @@
+/* PR-10 slice 5 split of index.css. Import order in index.css
+   (tokens, base, layout, components, map, modal) preserves the
+   pre-split cascade; breakpoint rules moved to their owning file. */
+:root {
+  --bg-primary: #020617;
+  --bg-secondary: #0b1329;
+  --bg-card: rgba(15, 23, 42, 0.65);
+  --border-glow: rgba(59, 130, 246, 0.15);
+  --border-light: rgba(255, 255, 255, 0.08);
+  
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  
+  --accent-primary: #3b82f6; /* Blue */
+  --accent-primary-hover: #2563eb;
+  --accent-success: #10b981; /* Emerald Green */
+  --accent-danger: #ef4444; /* Red */
+  --accent-warning: #f59e0b; /* Amber */
+  --accent-purple: #8b5cf6; /* Train */
+  --accent-orange: #f97316; /* Tricycle */
+  --accent-cyan: #06b6d4; /* Moto Taxi */
+
+  /* Semantic surfaces and mode colors (PR-10 slice 1: every hardcoded
+     hex below :root now resolves here. Mode colors mirror MODE_COLORS
+     in src/utils/constants.js, the single JS source: jeepney/train/
+     tricycle/moto alias their accent tokens, bus/taxi/walk are the
+     modes with no pre-existing accent token. Badge text tints are
+     the shipped light-on-dark variants, tokenized unchanged.) */
+  --surface-input: #0f172a;
+  --surface-raised: #1e293b;
+  --border-strong: #334155;
+  --bg-deep: #090d16;
+  --text-inverse: #ffffff;
+  --bg-card-solid: var(--surface-input);
+  --overlay-solid: rgba(2, 6, 23, 0.97);
+  --mode-jeepney: var(--accent-primary);
+  --mode-bus: #db2777;
+  --mode-train: var(--accent-purple);
+  --mode-taxi: #dc2626;
+  --mode-moto: var(--accent-cyan);
+  --mode-walk: #9ca3af;
+  --mode-tricycle: var(--accent-orange);
+  --mode-jeepney-text: #93c5fd;
+  --mode-bus-text: #f472b6;
+  --mode-train-text: #c084fc;
+  --mode-taxi-text: #fca5a5;
+  --mode-moto-text: #67e8f9;
+  --mode-walk-text: #d1d5db;
+  --mode-tricycle-text: #fdba74;
+  --warning-moto-text: #a5f3fc;
+
+  /* System stacks (PR-10 slice 4): measured self-hosted latin woff2
+     for the 7 actually-used faces (Inter 400-700 + Outfit 600-800;
+     Inter 300 and Outfit 400/500 were loaded but unused) totals
+     290,348B raw. System stack ships 0B and wins per the bytes rule;
+     display stack leads with Avenir Next where present to keep the
+     geometric heading feel. Full table in DECISIONS.md. */
+  --font-display: 'Avenir Next', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  
+  /* 4px spacing grid (PR-10 slice 2). Legacy 6/10/14/18/28px outliers
+     snapped to the nearest grid step; each shift is at most 6px and
+     enumerated in DECISIONS.md. Sub-4px geometry (toggle knob inset,
+     focus-ring widths, shadow blur) is not spacing and stays literal. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Type scale (PR-10 slice 3). Legacy sizes map: 0.65rem -> 2xs
+     (exact), 0.7/0.75rem -> xs, 0.8/0.85rem -> sm, 0.9/0.95rem -> md,
+     1.1/1.2/1.25rem -> lg, 1.4rem -> xl (exact), 1.5rem -> 2xl
+     (exact), 1rem -> md. Absorbed sizes shift by at most 0.1rem
+     (1.6px). */
+  --text-2xs: 0.65rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.85rem;
+  --text-md: 0.95rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.4rem;
+  --text-2xl: 1.5rem;
+
+  /* Blur tiers (PR-10 slice 13). Mobile (<=768px) halves them in each
+     owning file: lg 16->8, md 12->6, sm 10->4. */
+  --blur-lg: 16px;
+  --blur-md: 12px;
+  --blur-sm: 10px;
+
+  /* Control-height scale (PR-10 slice 6): primary controls sit on
+     --control-h (44px touch-ready), secondary/small controls on
+     --control-h-sm (36px). PR-11 enforces target sizes; this slice
+     only puts every control on the one scale. */
+  --control-h: 44px;
+  --control-h-sm: 36px;
+
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+  
+  /* Focus ring + scrollbar (PR-10 slices 14-15). The ring is the accent
+     blue at 2px with a 2px offset: measured >=3:1 against both the dark
+     glass surfaces and light map tiles (DECISIONS.md). */
+  --focus-ring: 2px solid var(--accent-primary);
+  --scrollbar-thumb: var(--surface-raised);
+  --scrollbar-thumb-hover: var(--border-strong);
+  --scrollbar-track: var(--bg-primary);
+
+  --shadow-lg: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 20px rgba(59, 130, 246, 0.15);
+  
+  --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}

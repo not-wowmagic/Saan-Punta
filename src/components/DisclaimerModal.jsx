@@ -38,7 +38,7 @@ export default function DisclaimerModal(props) {
       <div className="modal-content glass-card animate-fade-in">
         <div className="modal-header">
           <div className="modal-title-container">
-            <AlertTriangle className="warning-icon-svg" size={24} style={{ color: 'var(--accent-warning)' }} />
+            <AlertTriangle className="warning-icon-svg" size={24} />
             <h2>Disclaimer & Commuter Notice</h2>
           </div>
         </div>
