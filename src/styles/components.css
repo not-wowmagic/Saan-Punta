@@ -718,19 +718,23 @@ input:checked + .toggle-slider:before {
 
 /* Recent searches + share link (were inline styles in RouteSearch) */
 .recent-searches {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
+/* Chips wrap onto the next line instead of scrolling sideways
+   (PR-10 slice 7); each chip keeps the 44px control height. */
 .recent-searches-row {
   display: flex;
-  gap: 0.5rem;
-  overflow-x: auto;
-  padding-bottom: 0.25rem;
-  margin-top: 0.25rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .recent-search-chip {
-  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-h);
   max-width: 85%;
   flex: 0 0 auto;
   overflow: hidden;
@@ -739,8 +743,13 @@ input:checked + .toggle-slider:before {
 }
 
 .share-link-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   width: 100%;
-  margin-top: 0.75rem;
+  min-height: var(--control-h);
+  margin-top: var(--space-3);
 }
 
 .clipboard-textarea {
