@@ -279,8 +279,34 @@ export default function App() {
 
   const activeRoute = allRoutes[selectedRouteIndex] || null;
 
+  // Polite results announcement (PR-11 slices 4+9 review): owned here,
+  // always mounted, so the zero-results and same-location branches
+  // announce too (the region must not live only in the success branch).
+  // Debounced so rapid arrow-key selection changes announce only the
+  // settled state; endpoint names keep same-count re-searches
+  // re-announcing.
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    /** @type {string} */
+    let text = '';
+    if (!startNode || !destinationNode) {
+      text = '';
+    } else if (startNode === destinationNode) {
+      text = 'Starting point and destination are the same location.';
+    } else if (allRoutes.length === 0) {
+      text = `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
+    } else {
+      text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
+    }
+    const timer = setTimeout(() => setAnnouncement(text), 300);
+    return () => clearTimeout(timer);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById]);
+
   return (
     <div className="app-container">
+      <div className="sr-only" role="status" aria-live="polite" id="routes-live">
+        {announcement}
+      </div>
       {/* Main Branding Header */}
       <header className="app-header">
         <div className="header-content">

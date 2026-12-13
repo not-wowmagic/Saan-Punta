@@ -67,6 +67,7 @@
    muted step, which fails on the light popup; the on-light step keeps
    this line AA on white (PR-11 slice 5). */
 .map-popup .text-muted { color: var(--text-on-light); }
+.map-popup .text-warning { color: var(--warning-on-light); }
 
 /* Map legend control. Background alpha raised from --bg-card's 0.65
    to 0.88 in the PR-09 review wave: #94a3b8 label text over light

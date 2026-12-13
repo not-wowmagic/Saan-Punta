@@ -58,14 +58,49 @@ async function focused(page) {
  * @param {number} [max]
  */
 async function tabUntil(page, match, max = 80) {
+  /** @type {string[]} */
+  const trail = [];
   for (let i = 0; i < max; i++) {
     const d = await focused(page);
+    trail.push(d.id || d.label || d.text.slice(0, 24));
+    if (trail.length > 6) {
+      trail.shift();
+    }
     if (match(d)) {
       return d;
     }
     await page.keyboard.press('Tab');
   }
-  throw new Error(`tabUntil: no match in ${max} tabs; last focused: ${JSON.stringify(await focused(page))}`);
+  throw new Error(`tabUntil: no match in ${max} tabs; last focused stops: ${trail.join(' | ')}`);
+}
+
+/**
+ * Computed outline of the currently focused element — the programmatic
+ * counterpart of the focus-ring screenshots (review-wave fix: the
+ * screenshots alone were never asserted).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{width: string, style: string}>}
+ */
+async function focusedOutline(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a) return { width: '', style: '' };
+    const cs = getComputedStyle(a);
+    return { width: cs.outlineWidth, style: cs.outlineStyle };
+  });
+}
+
+/**
+ * Tab to a preference pill by its visible text and press Enter
+ * (Standards review: helper for the four identical pill blocks).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} text
+ */
+async function pressPillByTab(page, text) {
+  await tabUntil(page, (d) => d.text === text);
+  await page.keyboard.press('Enter');
 }
 
 test('modal: initial focus, Esc is session-only, trap holds, focus returns, Accept persists', async ({ page }) => {
@@ -107,9 +142,24 @@ test('modal: initial focus, Esc is session-only, trap holds, focus returns, Acce
   await page.keyboard.press('Tab');
   await expect.poll(async () => (await focused(page)).id).toBe('btn-accept-disclaimer');
 
-  // Esc again: focus returns to the opener (the banner button).
-  await page.keyboard.press('Escape');
+  // Scroll lock: wheeling over the backdrop cannot scroll the inert
+  // background sidebar (Spec review-wave add).
+  const sidebarScrollBefore = await page.evaluate(
+    () => document.querySelector('.sidebar-panel')?.scrollTop ?? -1
+  );
+  await page.mouse.move(8, 8);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(300);
+  const sidebarScrollAfter = await page.evaluate(
+    () => document.querySelector('.sidebar-panel')?.scrollTop ?? -1
+  );
+  expect(sidebarScrollAfter).toBe(sidebarScrollBefore);
+
+  // Backdrop click dismisses like Esc (session-only, no consent
+  // recorded) and focus returns to the opener (the banner button).
+  await page.mouse.click(8, 8);
   await expect(page.locator('#btn-accept-disclaimer')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('saan_punta_disclaimer_accepted'))).toBeNull();
   await expect(page.locator('#btn-reopen-disclaimer')).toBeFocused();
 
   // Reopen and Accept by keyboard: consent persists across reload.
@@ -143,6 +193,7 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   const startInput = page.locator('#start-node-select');
   await expect(startInput).toHaveAttribute('role', 'combobox');
   await expect(startInput).toHaveAttribute('aria-haspopup', 'listbox');
+  await expect(startInput).toHaveAttribute('aria-autocomplete', 'list');
   await expect(startInput).toHaveAttribute('aria-expanded', 'true');
   await expect(startInput).toHaveAttribute('aria-controls', 'start-node-select-listbox');
 
@@ -161,6 +212,9 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   await expect(startInput).toHaveAttribute('aria-activedescendant', await optionIdAt(optionCount - 1));
   await page.keyboard.press('Home');
   await expect(startInput).toHaveAttribute('aria-activedescendant', await optionIdAt(0));
+  await page.keyboard.press('ArrowUp');
+  await expect(startInput).toHaveAttribute('aria-activedescendant', await optionIdAt(optionCount - 1));
+  await page.keyboard.press('Home');
   await shot(page, 'keyboard-1440-combobox.png');
 
   // Empty state: the pre-mounted polite status announces no matches.
@@ -233,28 +287,42 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   await expect(page.getByRole('button', { name: /Fares & Transport Preferences/ })).toHaveAttribute('aria-expanded', 'true');
 
   await tabUntil(page, (d) => d.text === 'Pinakamadali');
+  const pillOutline = await focusedOutline(page);
+  expect(pillOutline.style).toBe('solid');
+  expect(pillOutline.width).toBe('2px');
   await shot(page, 'keyboard-1440-pref-pill.png');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Pinakamadali', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Pinakamadali', exact: true })).toHaveClass(/active/);
+  await expect(page.getByRole('button', { name: 'Recommended', exact: true })).toHaveAttribute('aria-pressed', 'false');
 
-  await tabUntil(page, (d) => d.text === 'Special (Solo)');
-  await page.keyboard.press('Enter');
+  await pressPillByTab(page, 'Special (Solo)');
   await expect(page.getByRole('button', { name: 'Special (Solo)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Shared (Regular)' })).toHaveAttribute('aria-pressed', 'false');
 
-  await tabUntil(page, (d) => d.text === 'Ordinary Bus');
-  await page.keyboard.press('Enter');
+  await pressPillByTab(page, 'Ordinary Bus');
   await expect(page.getByRole('button', { name: 'Ordinary Bus' })).toHaveAttribute('aria-pressed', 'true');
 
-  await tabUntil(page, (d) => d.text === 'Single Ticket');
-  await page.keyboard.press('Enter');
+  await pressPillByTab(page, 'Single Ticket');
   await expect(page.getByRole('button', { name: 'Single Ticket' })).toHaveAttribute('aria-pressed', 'true');
 
   // --- Route radios by keyboard: arrows move selection + focus.
   await tabUntil(page, (d) => d.role === 'radio');
+  const radioOutline = await focusedOutline(page);
+  expect(radioOutline.style).toBe('solid');
+  expect(radioOutline.width).toBe('2px');
   await shot(page, 'keyboard-1440-radio-focus.png');
   const cardCount = await page.locator('.route-card').count();
   expect(cardCount).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.route-card').first()).toHaveAttribute('tabindex', '0');
+  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('tabindex', '-1');
+  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-posinset', '2');
+  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-setsize', String(cardCount));
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.route-card').first()).toHaveAttribute('aria-checked', 'true');
 
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
@@ -286,6 +354,15 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
     .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
 
+  // --- Map lock by keyboard: aria-pressed mirrors the locked state.
+  const lockHit = await tabUntil(page, (d) => /^(Lock|Unlock) Map$/.test(d.text));
+  expect(lockHit.pressed).toBe('false');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'false');
+
   // --- Share copy by keyboard.
   await tabUntil(page, (d) => d.text.startsWith('Copy share link'));
   await shot(page, 'keyboard-1440-share-focus.png');
@@ -309,8 +386,58 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   expect(overflow.scrollW).toBeLessThanOrEqual(390);
 });
 
+/**
+ * Number of recorded fitBounds calls (spy installed by the fit tests).
+ * @param {import('@playwright/test').Page} page
+ */
+function fitCallCount(page) {
+  return page.evaluate(() => {
+    const w = /** @type {{__fitCalls?: Array<{animate?: boolean, duration?: number}>}} */ (
+      /** @type {unknown} */ (window)
+    );
+    return w.__fitCalls?.length ?? 0;
+  });
+}
+
+/**
+ * Last recorded fitBounds options.
+ * @param {import('@playwright/test').Page} page
+ */
+function lastFitCall(page) {
+  return page.evaluate(() => {
+    const w = /** @type {{__fitCalls?: Array<{animate?: boolean, duration?: number}>}} */ (
+      /** @type {unknown} */ (window)
+    );
+    const calls = w.__fitCalls ?? [];
+    return calls[calls.length - 1];
+  });
+}
+
 test('reduced motion: CSS motion collapses and the JS preference is seen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Spy on Leaflet's fitBounds options (sol-loop R2 nit: a marker
+  // transform is a weak proxy because a bounds change can move it
+  // little or not at all). The wrapper records the options each fit
+  // receives; under reduced motion animate must be false.
+  await page.addInitScript(() => {
+    (/** @type {any} */ (window)).__fitCalls = [];
+    const patch = () => {
+      const leaflet = (/** @type {any} */ (window)).L;
+      const proto = leaflet?.Map?.prototype;
+      if (!proto || proto.__fitPatched) return;
+      const original = proto.fitBounds;
+      proto.fitBounds = function patchedFitBounds(/** @type {any} */ bounds, /** @type {any} */ options) {
+        (/** @type {any} */ (window)).__fitCalls.push({ animate: options?.animate, duration: options?.duration });
+        return original.call(this, bounds, options);
+      };
+      proto.__fitPatched = true;
+    };
+    // L is attached lazily inside the RouteMap chunk, not at document
+    // start: poll briefly until the module provides it.
+    const timer = setInterval(() => {
+      if ((/** @type {any} */ (window)).L) { patch(); clearInterval(timer); }
+    }, 10);
+  });
   await page.goto('/?from=plv&to=monumento');
   await page.getByRole('button', { name: /I Understand/ }).click();
   await expect(page.locator('.route-card').first()).toBeVisible();
@@ -328,21 +455,59 @@ test('reduced motion: CSS motion collapses and the JS preference is seen', async
   expect(probe.swapTransition).toBeLessThanOrEqual(0.001);
   expect(probe.cardAnimation).toBeLessThanOrEqual(0.001);
 
-  // JS side (sol-loop R1 S3): selecting another route must fit the map
-  // instantly, not fly for 1.2s. The start marker's screen transform is
-  // final immediately after the fit and identical after a settle wait;
-  // under animate:true it would still be moving between the samples.
+  // JS side (sol-loop R1 S3 + R2 nit + test review): a bounds-changing
+  // interaction must call fitBounds with animate:false and duration 0,
+  // and the view must be settled right after (no 1.2s flight). A
+  // regression to animate:true fails on the recorded options.
   await expect
     .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
-  await page.locator('.route-card').nth(1).locator('.fare-value').dispatchEvent('click');
-  await expect(page.locator('.route-card').nth(1)).toHaveClass(/active-route-card/);
-  const markerTransform = () =>
-    page.evaluate(() => document.querySelector('.leaflet-marker-icon')?.style.transform ?? '');
-  const firstSample = await markerTransform();
-  expect(firstSample).not.toBe('');
-  await page.waitForTimeout(700);
-  expect(await markerTransform()).toBe(firstSample);
+  await expect.poll(() => fitCallCount(page), { timeout: 15000 }).toBeGreaterThan(0);
+  const fitsBefore = await fitCallCount(page);
+  await page.locator('#dest-node-select').click();
+  await page.locator('#dest-node-select').fill('SM North');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => fitCallCount(page), { timeout: 10000 }).toBeGreaterThan(fitsBefore);
+  const lastFit = await lastFitCall(page);
+  expect(lastFit.animate).toBe(false);
+  expect(lastFit.duration).toBe(0);
+});
+
+test('motion control: without the preference the same fit animates (spy positive control)', async ({ page }) => {
+  // Control for the spy above: same instrumentation, no reduced-motion
+  // emulation. Proves the recorded options actually distinguish the two
+  // branches, so the reduced-motion assertion is not vacuous.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    (/** @type {any} */ (window)).__fitCalls = [];
+    const timer = setInterval(() => {
+      const leaflet = (/** @type {any} */ (window)).L;
+      const proto = leaflet?.Map?.prototype;
+      if (!proto) return;
+      clearInterval(timer);
+      if (proto.__fitPatched) return;
+      const original = proto.fitBounds;
+      proto.fitBounds = function patchedFitBounds(/** @type {any} */ bounds, /** @type {any} */ options) {
+        (/** @type {any} */ (window)).__fitCalls.push({ animate: options?.animate, duration: options?.duration });
+        return original.call(this, bounds, options);
+      };
+      proto.__fitPatched = true;
+    }, 10);
+  });
+  await page.goto('/?from=plv&to=monumento');
+  await page.getByRole('button', { name: /I Understand/ }).click();
+  await expect
+    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
+    .toBeGreaterThanOrEqual(2);
+  await page.locator('#dest-node-select').click();
+  await page.locator('#dest-node-select').fill('SM North');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => fitCallCount(page), { timeout: 15000 }).toBeGreaterThan(0);
+  const lastFit = await lastFitCall(page);
+  expect(lastFit.animate).toBe(true);
+  expect(lastFit.duration).toBe(1.2);
 });
 
 test('target sizes at 390px: every control is at least 44px effective', async ({ page }) => {
@@ -360,6 +525,9 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
   await page.locator('#start-node-select').click();
   await expect(page.locator('.dropdown-option-item').first()).toBeVisible();
 
+  // Subpixel layout reports 43.999996 for a 44px box; round to 2 dp so the
+  // assertion measures the CSS size, not floating-point rendering noise.
+  const round2 = (/** @type {number} */ n) => Math.round(n * 100) / 100;
   const rects = await page.evaluate(() => {
     /**
      * @param {string} sel
@@ -392,34 +560,36 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
     expect(r, `${name} rect missing`).not.toBeNull();
   }
   // Height for wide controls; both dimensions for icon-only controls.
-  expect(rects.prefsToggle.height).toBeGreaterThanOrEqual(44);
-  expect(rects.prefPill.height).toBeGreaterThanOrEqual(44);
-  expect(rects.discountLabel.height).toBeGreaterThanOrEqual(44);
-  expect(rects.share.height).toBeGreaterThanOrEqual(44);
-  expect(rects.viewDetails.height).toBeGreaterThanOrEqual(44);
-  expect(rects.viewDetails.width).toBeGreaterThanOrEqual(44);
-  expect(rects.lock.height).toBeGreaterThanOrEqual(44);
-  expect(rects.lock.width).toBeGreaterThanOrEqual(44);
-  expect(rects.option.height).toBeGreaterThanOrEqual(44);
-  expect(rects.recentChip.height).toBeGreaterThanOrEqual(44);
-  expect(rects.searchControl.height).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.prefsToggle.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.prefPill.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.discountLabel.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.share.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.viewDetails.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.viewDetails.width)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.lock.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.lock.width)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.option.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.recentChip.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.searchControl.height)).toBeGreaterThanOrEqual(44);
   for (const icon of [rects.swap, rects.clear, rects.zoomIn, rects.zoomOut]) {
-    expect(icon.width).toBeGreaterThanOrEqual(44);
-    expect(icon.height).toBeGreaterThanOrEqual(44);
+    expect(round2(icon.width)).toBeGreaterThanOrEqual(44);
+    expect(round2(icon.height)).toBeGreaterThanOrEqual(44);
   }
   // The switch visual (44x24) sits inside the 44px-tall wrapping label,
   // which is the effective target; the visual itself clears the 24px
   // WCAG 2.5.8 minimum.
-  expect(rects.toggleVisual.height).toBeGreaterThanOrEqual(24);
-  expect(rects.toggleVisual.width).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.toggleVisual.height)).toBeGreaterThanOrEqual(24);
+  expect(round2(rects.toggleVisual.width)).toBeGreaterThanOrEqual(44);
 
   // Popup close is a 44px target once a popup is open.
   await page.keyboard.press('Escape');
   await page.locator('.leaflet-marker-icon').first().click();
+  await expect(page.locator('.leaflet-popup-close-button')).toBeVisible();
   const closeBox = await page.locator('.leaflet-popup-close-button').boundingBox();
   expect(closeBox).not.toBeNull();
-  expect(closeBox.width).toBeGreaterThanOrEqual(44);
-  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  expect(round2(closeBox?.width ?? 0)).toBeGreaterThanOrEqual(44);
+  expect(round2(closeBox?.height ?? 0)).toBeGreaterThanOrEqual(44);
   await expect(page.locator('.leaflet-popup-close-button')).toHaveAttribute('aria-label', 'Close popup');
   await expect(page.locator('.leaflet-control-zoom-in')).toHaveAttribute('aria-label', 'Zoom in');
+  await expect(page.locator('.leaflet-control-zoom-out')).toHaveAttribute('aria-label', 'Zoom out');
 });

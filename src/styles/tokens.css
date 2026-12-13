@@ -40,11 +40,15 @@
   --surface-input: #0f172a;
   --surface-raised: #1e293b;
   /* PR-11 slice 5: at #334155 every control boundary measured
-     1.41-1.78:1 against its surface (WCAG 1.4.11 needs 3:1). #52657d
-     reaches ~3:1 against card/input surfaces; residual inside-edge
-     adjacencies are recorded in DECISIONS.md. */
-  --border-strong: #52657d;
+     1.41-1.78:1 against its surface (WCAG 1.4.11 needs 3:1). #64748b
+     clears 3:1 on every adjacent surface (raised 3.07, input 3.75,
+     card 3.87); the intermediate #52657d step left inside edges at
+     2.45-2.99 and was raised in the review wave. */
+  --border-strong: #64748b;
   --text-on-light: #475569;
+  /* Amber warning text step for the light map popup (PR-11 review
+     wave): --accent-warning #f59e0b on white is ~2.2:1. */
+  --warning-on-light: #b45309;
   --bg-deep: #090d16;
   --text-inverse: #ffffff;
   --bg-card-solid: var(--surface-input);

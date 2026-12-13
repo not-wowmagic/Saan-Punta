@@ -1712,7 +1712,10 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
 - **Slice 1 — route radios.** Radiogroup container, roving-tabindex
   radio cards (chosen over `<button>` because cards contain block
   detail markup; role=radio on the existing div keeps markup valid
-  and mouse behavior byte-identical). Arrows wrap and move selection
+  and mouse selection behavior unchanged — click additionally moves
+  focus to the card, which Safari needs since it does not focus divs
+  on click; Standards review corrected the earlier stronger claim).
+  Arrows wrap and move selection
   with focus; Home/End; Enter/Space select. PR-10 inset-bar selected
   cue kept.
 - **Slice 2 — modal.** Native `<dialog>` + `showModal()` chosen over a
@@ -1722,18 +1725,29 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   consent remains the explicit Accept click, so an unaccepted visitor
   is prompted again next load (honest semantics, verified by storage
   assertion in e2e). Initial focus on Accept; opener recorded with a
-  fallback restore. Body scroll lock: the app shell is already
-  `overflow:hidden` and the modal layer inerts the background.
+  fallback restore. First load has no opener element: focus lands at
+  the page top. The a11y review suggested moving it to the start
+  field; declined after probing — focusing a combobox opens its
+  option list over the destination field, which is worse than the
+  page top, and a non-consent modal's departure needs no next action
+  hint. Scroll lock is the native modal inertness over the whole
+  background (wheel/keyboard cannot reach the now-scrollable sidebar
+  behind the dialog; asserted by wheel probe in e2e), with the app
+  shell's own `overflow:hidden` body behind it.
   Screenshot review caught the UA `fit-content` shrink-to-fit
   top-left placement (slice 9 fix: explicit `width/height:auto`).
 - **Slice 3 — combobox.** Full APG combobox/listbox wiring
   (activedescendant + stable option ids, listbox labelled by the
   visible field label via new label ids, Home/End/PageUp/PageDown,
-  `scrollIntoView({block:'nearest'})` with reduced-motion-aware
-  behavior, polite empty-state status). Mouse/typing paths untouched.
-- **Slice 4 — live regions.** Debounced (300ms) sr-only status in
-  RouteList announces count + endpoints + selected route (endpoint
-  names included so same-count re-searches re-announce). Copy button
+  `scrollIntoView({block:'nearest'})`, instant in all cases (smooth
+  made hover-highlight jump; instant is trivially reduced-motion
+  safe), polite empty-state status on an always-mounted region).
+  Mouse/typing paths untouched.
+- **Slice 4 — live regions.** Debounced (300ms) sr-only status owned
+  by App (always mounted, so zero-results and same-location branches
+  announce too — hoisted from RouteList in review) announces count +
+  endpoints + selected route (endpoint names included so same-count
+  re-searches re-announce). Copy button
   loses `aria-live` and its static aria-label (visible text is now
   the name; fixes label-in-name); a sibling polite status announces
   copied/failed. Existing share e2e locator updated to the visible
@@ -1759,8 +1773,9 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   | white on popup badge blue | 3.68 FAIL | 5.17 |
   | white on popup badge red | 3.76 FAIL | 4.83 (`#dc2626` step) |
   | selected option blue on tint wash | 4.16 FAIL | 8.49 (light tint text) |
-  | `--border-strong` vs card/input/raised (1.4.11) | 1.78/1.72/1.41 FAIL | 3.08/2.99/2.45 (see residuals) |
+  | `--border-strong` vs card/input/raised (1.4.11) | 1.78/1.72/1.41 FAIL | 3.87/3.75/3.07 (all edges pass) |
   | white toggle knob on checked track (1.4.11) | 2.54 FAIL | 3.77 (deep green step) |
+  | popup moto warning amber on white | 2.15 FAIL | 5.02 (`--warning-on-light`, review-wave fix) |
 
   `--text-muted #64748b -> #8494ab`: no single value passes both the
   darkest raised surface and the white popup (luminance windows are
@@ -1769,12 +1784,12 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   (5.71-7.18), accent link on page (5.28-5.48), step fares (7.50),
   all seven mode-badge tints (5.94-10.02), taxi/moto warnings
   (9.46/13.75), legend over worst-case tile (4.92), focus ring vs
-  surfaces (3.68-5.00, non-text). Residuals honestly kept: the
-  `--border-strong` inside edges measure 2.45 (vs raised: swap-button
-  inner edge) and 2.99 (vs input) against the 3:1 non-text bar while
-  the outside edges pass; pref-row border now uses the same token
-  (3.08 outside). Recorded as 1.4.11 undetermined-with-mitigation in
-  the PR report, not a clean pass.
+  surfaces (3.68-5.00, non-text). The `--border-strong` token first
+  landed at #52657d (outside edges ~3:1, inside edges 2.45-2.99); the
+  review wave raised it to #64748b so every adjacent pair clears 3:1
+  (raised 3.07 / input 3.75 / card 3.87), closing 1.4.11 for control
+  boundaries. Remaining 1.4.11 undetermineds are recorded in the PR
+  report (scrollbar thumb, map polyline/pin graphics over tiles).
 - **Slice 6 — targets.** Before values are code-derived from PR-10
   CSS (36px step = `--control-h-sm`); after values are measured with
   a Playwright probe at 1440 and 390 (every row identical at both

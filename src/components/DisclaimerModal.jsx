@@ -82,10 +82,15 @@ export default function DisclaimerModal(props) {
       onClose={() => {
         // Native focus restore normally returns focus to the opener;
         // fall back to the recorded opener if focus ended on body while
-        // that element is still in the document.
+        // that element is still in the document. First load has no
+        // opener element: focus lands at the page top. Deliberate — the
+        // a11y review suggested the start field instead, but focusing
+        // it opens its combobox over the destination field, so page top
+        // is the better resting place (recorded in DECISIONS.md).
         const opener = openerRef.current;
         if (
           opener instanceof HTMLElement &&
+          opener !== document.body &&
           document.contains(opener) &&
           (document.activeElement === document.body || document.activeElement === dialogRef.current)
         ) {

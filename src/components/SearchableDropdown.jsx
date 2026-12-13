@@ -64,15 +64,15 @@ export default function SearchableDropdown(props) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [closeDropdown]);
 
-  // Keep the active descendant visible (PR-11 slice 3). block:'nearest'
-  // scrolls only as much as needed; smooth is dropped under reduced motion.
+  // Keep the active descendant visible (PR-11 slice 3). Instant
+  // ('auto') in all cases: smooth scrolling made mouse-hover highlight
+  // changes visibly jump the list, and instant is trivially
+  // reduced-motion safe (a11y rerun nit).
   useEffect(() => {
     if (!isOpen || highlightedIndex < 0) {
       return;
     }
-    const el = document.getElementById(`${id}-option-${highlightedIndex}`);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    document.getElementById(`${id}-option-${highlightedIndex}`)?.scrollIntoView({ block: 'nearest' });
   }, [isOpen, highlightedIndex, id]);
 
   const handleSelect = useCallback(
@@ -87,7 +87,7 @@ export default function SearchableDropdown(props) {
   /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
   const handleKeyDown = (e) => {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
         setIsOpen(true);
         e.preventDefault();
       }
@@ -169,7 +169,7 @@ export default function SearchableDropdown(props) {
           role="combobox"
           aria-haspopup="listbox"
           aria-expanded={isOpen}
-          aria-controls={`${id}-listbox`}
+          aria-controls={isOpen ? `${id}-listbox` : undefined}
           aria-autocomplete="list"
           aria-activedescendant={
             isOpen && filteredOptions[highlightedIndex]
@@ -245,7 +245,7 @@ export default function SearchableDropdown(props) {
               );
             })
           ) : (
-            <li className="dropdown-no-results">No locations match your search</li>
+            <li className="dropdown-no-results" role="presentation">No locations match your search</li>
           )}
         </ul>
       )}
