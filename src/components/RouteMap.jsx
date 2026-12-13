@@ -35,16 +35,28 @@ const createPinMarker = (bgColor, labelText) => {
   });
 };
 
-// Legend entries derived once from MODE_COLORS (static constants).
-const LEGEND_ITEMS = [
-  { label: 'Jeepney', color: MODE_COLORS.jeepney },
-  { label: 'Bus', color: MODE_COLORS.bus },
-  { label: 'Tricycle', color: MODE_COLORS.tricycle },
-  { label: 'Taxi', color: MODE_COLORS.taxi },
-  { label: 'MC Taxi', color: MODE_COLORS.moto_taxi },
-  { label: 'Train', color: MODE_COLORS.train },
-  { label: 'Walk', color: MODE_COLORS.walk, dashed: true }
-];
+// Legend generated from MODE_COLORS (single source for swatch color).
+// Short labels and row order preserve the shipped legend exactly;
+// the walk row is the one dashed special case, derived from its mode.
+const LEGEND_LABELS = {
+  jeepney: 'Jeepney',
+  bus: 'Bus',
+  tricycle: 'Tricycle',
+  taxi: 'Taxi',
+  moto_taxi: 'MC Taxi',
+  train: 'Train',
+  walk: 'Walk'
+};
+const LEGEND_ORDER = ['jeepney', 'bus', 'tricycle', 'taxi', 'moto_taxi', 'train', 'walk'];
+const LEGEND_ITEMS = Object.entries(MODE_COLORS)
+  .filter(([mode]) => mode in LEGEND_LABELS)
+  .map(([mode, color]) => ({
+    mode,
+    label: LEGEND_LABELS[/** @type {keyof typeof LEGEND_LABELS} */ (mode)],
+    color,
+    dashed: mode === 'walk'
+  }))
+  .sort((a, b) => LEGEND_ORDER.indexOf(a.mode) - LEGEND_ORDER.indexOf(b.mode));
 
 const START_MARKER_ICON = createPinMarker("#1e293b", "A"); // Slate-grey pin with 'A'
 const DEST_MARKER_ICON = createPinMarker("#4f46e5", "B");  // Deep Indigo pin with 'B'
@@ -297,11 +309,10 @@ function RouteMap(props) {
         <div className="legend-items">
           {LEGEND_ITEMS.map(item => (
             <div key={item.label} className="legend-item">
-              {item.dashed ? (
-                <span className="legend-line border-dashed" style={{ backgroundColor: 'transparent', borderColor: item.color }}></span>
-              ) : (
-                <span className="legend-line" style={{ backgroundColor: item.color }}></span>
-              )}{' '}
+              <span
+                className={item.dashed ? 'legend-line legend-line--dashed' : 'legend-line'}
+                style={/** @type {import('react').CSSProperties} */ ({ '--legend-color': item.color })}
+              ></span>{' '}
               {item.label}
             </div>
           ))}

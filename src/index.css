@@ -779,11 +779,14 @@ input:checked + .toggle-slider:before {
   width: 16px;
   height: 4px;
   border-radius: 2px;
+  background-color: var(--legend-color, #3b82f6);
 }
 
-.border-dashed {
-  border-bottom: 2px dashed #9ca3af !important;
-  background-color: transparent !important;
+/* Walk swatch: transparent fill with a dashed rule in the mode color
+   (color arrives via the per-row --legend-color custom property). */
+.legend-line--dashed {
+  background-color: transparent;
+  border-bottom: 2px dashed var(--legend-color, #9ca3af);
 }
 
 /* Leaflet theme adjustments */
