@@ -1361,3 +1361,56 @@ input:checked + .toggle-slider:before {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
+
+/* Tile/OSRM failure notice: sits below the zoom controls, clear of
+   the lock button (top-right), legend (bottom-left) and attribution
+   (bottom-right). No animation, so it is reduced-motion safe. */
+.map-notice {
+  position: absolute;
+  top: 76px;
+  left: 12px;
+  z-index: 1000;
+  max-width: min(300px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.map-notice-text {
+  flex: 1;
+}
+
+.map-notice-dismiss {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.map-notice-dismiss:hover {
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.map-notice-dismiss:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

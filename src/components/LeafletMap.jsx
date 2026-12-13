@@ -26,6 +26,8 @@ import 'leaflet/dist/leaflet.css';
  * @property {MapMarker[]} markers
  * @property {[number, number][]} bounds
  * @property {boolean} isLocked
+ * @property {() => void} [onTileError] Fired when a tile fails to load.
+ * @property {() => void} [onTileLoad] Fired when a tile loads.
  */
 
 // Default Valenzuela view (was RouteMap's MapContainer center/zoom).
@@ -37,7 +39,13 @@ const DEFAULT_ZOOM = 13;
  * @returns {import('react').JSX.Element}
  */
 export default function LeafletMap(props) {
-  const { segments, markers, bounds, isLocked } = props;
+  const { segments, markers, bounds, isLocked, onTileError, onTileLoad } = props;
+  // Tile callbacks are read through a ref so the init-once tile layer
+  // always calls the caller's latest handlers.
+  const tileCallbacks = useRef({ onTileError, onTileLoad });
+  useEffect(() => {
+    tileCallbacks.current = { onTileError, onTileLoad };
+  });
   const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const mapRef = useRef(/** @type {import('leaflet').Map | null} */ (null));
   const groupRef = useRef(/** @type {import('leaflet').LayerGroup | null} */ (null));
@@ -52,9 +60,11 @@ export default function LeafletMap(props) {
       return;
     }
     const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
+    tiles.on('tileerror', () => tileCallbacks.current.onTileError?.());
+    tiles.on('tileload', () => tileCallbacks.current.onTileLoad?.());
     groupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     const segmentsByIndex = segmentLayers.current;

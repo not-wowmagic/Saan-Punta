@@ -1,4 +1,4 @@
-import React, { useEffect, useState, memo } from 'react';
+import React, { useEffect, useRef, useState, memo } from 'react';
 import L from 'leaflet';
 import LeafletMap from './LeafletMap';
 import { Lock, Unlock } from './icons';
@@ -63,6 +63,9 @@ const DEST_MARKER_ICON = createPinMarker("#4f46e5", "B");  // Deep Indigo pin wi
 const TRANSFER_MARKER_ICON = createPinMarker("#3b82f6", "T"); // Blue pin with 'T'
 const GENERIC_MARKER_ICON = createPinMarker("#6b7280", "•"); // Grey pin for other points
 
+const NOTICE_TILES_TEXT = 'Map tiles failed to load.';
+const NOTICE_OSRM_TEXT = 'Road routing unavailable. Showing straight lines between stops.';
+
 // Popup HTML builders. react-leaflet rendered these as JSX; direct
 // Leaflet takes HTML strings, so the markup and classes below reproduce
 // the old popup DOM exactly (dataset text is escaped before insertion).
@@ -114,6 +117,18 @@ function RouteMap(props) {
   const legCoordinates =
     !activeRoute || activeRoute.legs.length === 0 ? {} : fetchedLegCoordinates;
 
+  // Failure notice (slice 9): tile failures arrive as Leaflet events;
+  // OSRM failures are recorded against the route that produced them,
+  // so a stale failure never shows on the next route. Dismissal is
+  // keyed to the exact notice text and re-arms on the next settle.
+  const [tileFailed, setTileFailed] = useState(false);
+  const tileFailedRef = useRef(false);
+  const [osrmFailureRoute, setOsrmFailureRoute] = useState(
+    /** @type {import('../utils/types.js').RouteResult | null} */ (null)
+  );
+  const [dismissedNotice, setDismissedNotice] = useState(/** @type {string | null} */ (null));
+  const osrmFailed = activeRoute !== null && osrmFailureRoute === activeRoute;
+
   // Fetch street-accurate coordinates from OSRM (debounced & in parallel).
   // Slice 3: one AbortController per route; cleanup (route change or
   // unmount) aborts in-flight requests so a stale trace can never land
@@ -147,13 +162,13 @@ function RouteMap(props) {
           // Check cache first
           const cachedCoords = traceCache.get(legKey);
           if (cachedCoords) {
-            return { id: legKey, coords: cachedCoords };
+            return { id: legKey, coords: cachedCoords, failed: false };
           }
 
           // For walking, draw a straight line directly to avoid overloading routing API
           if (step.leg.mode === 'walk') {
             traceCache.set(legKey, fallbackCoords);
-            return { id: legKey, coords: fallbackCoords };
+            return { id: legKey, coords: fallbackCoords, failed: false };
           }
 
           // Direct OSRM only (PR-09 slice 2: the proxy fallback is
@@ -161,12 +176,12 @@ function RouteMap(props) {
           const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj, { signal: controller.signal });
           if (osrm.status === 'ok') {
             traceCache.set(legKey, osrm.coords);
-            return { id: legKey, coords: osrm.coords };
+            return { id: legKey, coords: osrm.coords, failed: false };
           }
           if (osrm.status === 'failed') {
             logger.warn(`OSRM fetch failed for leg ${step.leg.id} (${osrm.reason}); using straight line`);
           }
-          return { id: legKey, coords: fallbackCoords };
+          return { id: legKey, coords: fallbackCoords, failed: osrm.status === 'failed' };
         });
 
         const results = await Promise.all(fetchPromises);
@@ -181,6 +196,19 @@ function RouteMap(props) {
 
         if (!controller.signal.aborted) {
           setFetchedLegCoordinates(newLegCoords);
+          const anyFailed = results.some((res) => res?.failed === true);
+          setOsrmFailureRoute(anyFailed ? activeRoute : null);
+          // Re-arm the dismissal only when the failure signature
+          // changes; a settle for the same failures the user already
+          // dismissed (e.g. tiles failed before OSRM settled) must
+          // not un-dismiss it.
+          const settledText = [
+            tileFailedRef.current ? NOTICE_TILES_TEXT : null,
+            anyFailed ? NOTICE_OSRM_TEXT : null
+          ]
+            .filter(Boolean)
+            .join(' ');
+          setDismissedNotice((previous) => (previous === settledText ? previous : null));
         }
       };
 
@@ -305,6 +333,14 @@ function RouteMap(props) {
     };
   });
 
+  const noticeText = [
+    tileFailed ? NOTICE_TILES_TEXT : null,
+    osrmFailed ? NOTICE_OSRM_TEXT : null
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const noticeVisible = noticeText !== '' && dismissedNotice !== noticeText;
+
   return (
     <div className="map-wrapper glass-card animate-fade-in" id="saan-punta-map-container">
       <button
@@ -317,7 +353,39 @@ function RouteMap(props) {
         {isMapLocked ? <Lock size={14} /> : <Unlock size={14} />}
         <span>{isMapLocked ? "Unlock Map" : "Lock Map"}</span>
       </button>
-      <LeafletMap segments={mapSegments} markers={mapMarkers} bounds={bounds} isLocked={isMapLocked} />
+      <LeafletMap
+        segments={mapSegments}
+        markers={mapMarkers}
+        bounds={bounds}
+        isLocked={isMapLocked}
+        onTileError={() => {
+          tileFailedRef.current = true;
+          setTileFailed(true);
+        }}
+        onTileLoad={() => {
+          if (tileFailedRef.current) {
+            tileFailedRef.current = false;
+            setTileFailed(false);
+            setDismissedNotice(null);
+          }
+        }}
+      />
+
+      {/* Failure notice: non-blocking, dismissible, same card
+          treatment as the legend (no motion, so reduced-motion safe). */}
+      {noticeVisible && (
+        <div className="map-notice" role="status" aria-live="polite">
+          <span className="map-notice-text">{noticeText}</span>
+          <button
+            type="button"
+            className="map-notice-dismiss"
+            aria-label="Dismiss map notice"
+            onClick={() => setDismissedNotice(noticeText)}
+          >
+            <span aria-hidden="true">&#215;</span>
+          </button>
+        </div>
+      )}
       
       {/* Map Legend */}
       <div className="map-legend">

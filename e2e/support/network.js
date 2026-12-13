@@ -28,6 +28,10 @@ const PNG_1X1 = Buffer.from(
 
 /**
  * Registers the lockdown handler on `page` before navigation.
+ * `flags` is read per request, so a test can flip failure modes
+ * mid-flight: `flags.osrmFail` aborts OSRM requests,
+ * `flags.tileFail` aborts tile requests (both off by default).
+ * @param {{osrmFail?: boolean, tileFail?: boolean}} [flags]
  * @returns {Promise<string[]>} live array of attempted unmocked external URLs (assert empty per test)
  */
 const OSRM_HOST = 'router.project-osrm.org';
@@ -43,7 +47,7 @@ function isTileHost (hostname) {
   return hostname === TILE_HOST || hostname.endsWith(TILE_SUBDOMAIN_SUFFIX);
 }
 
-export async function installNetworkLockdown(page) {
+export async function installNetworkLockdown(page, flags = {}) {
   const attemptedExternal = [];
   await page.route('**/*', async (route) => {
     const url = route.request().url();
@@ -54,13 +58,21 @@ export async function installNetworkLockdown(page) {
     if (LOCAL_HOSTS.has(hostname)) {
       await route.continue();
     } else if (hostname === OSRM_HOST) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(OSRM_FIXED_GEOMETRY)
-      });
+      if (flags.osrmFail) {
+        await route.abort();
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(OSRM_FIXED_GEOMETRY)
+        });
+      }
     } else if (isTileHost(hostname)) {
-      await route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 });
+      if (flags.tileFail) {
+        await route.abort();
+      } else {
+        await route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 });
+      }
     } else if (hostname === 'fonts.googleapis.com' || hostname === 'fonts.gstatic.com') {
       await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     } else {

@@ -58,6 +58,59 @@ test('polyline popup shows leg distance and fare', async ({ page }) => {
   expect(attemptedExternal).toEqual([]);
 });
 
+test('legend renders all seven modes with the walk swatch dashed', async ({ page }) => {
+  const attemptedExternal = await installNetworkLockdown(page);
+  await searchValenzuelaToSmNorth(page);
+
+  await expect(page.locator('.legend-item')).toHaveCount(7);
+  for (const label of ['Jeepney', 'Bus', 'Tricycle', 'Taxi', 'MC Taxi', 'Train', 'Walk']) {
+    await expect(page.locator('.map-legend')).toContainText(label);
+  }
+  await expect(page.locator('.legend-item').last()).toContainText('Walk');
+  const walkLine = page.locator('.legend-item').last().locator('.legend-line');
+  await expect(walkLine).toHaveClass(/legend-line--dashed/);
+  const borderStyle = await walkLine.evaluate((el) => getComputedStyle(el).borderBottomStyle);
+  expect(borderStyle).toBe('dashed');
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('OSRM failure shows the straight-line notice and clears on the next success', async ({ page }) => {
+  const flags = { osrmFail: true };
+  const attemptedExternal = await installNetworkLockdown(page, flags);
+  await searchValenzuelaToSmNorth(page);
+
+  const notice = page.locator('.map-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Road routing unavailable');
+  await expect(notice).toContainText('straight lines');
+  // Fallback geometry is still drawn while the notice is up.
+  await expect(page.locator('.leaflet-container svg path').first()).toBeVisible();
+
+  // Next successful fetch (different route selected) clears it.
+  flags.osrmFail = false;
+  await page.locator('.route-card').nth(1).locator('.fare-value').dispatchEvent('click');
+  await expect(notice).toHaveCount(0);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('tile failure shows the map notice, dismisses, and keeps geometry', async ({ page }) => {
+  const flags = { tileFail: true };
+  const attemptedExternal = await installNetworkLockdown(page, flags);
+  await searchValenzuelaToSmNorth(page);
+
+  const notice = page.locator('.map-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Map tiles failed to load');
+  await expect(page.locator('.leaflet-container svg path').first()).toBeVisible();
+
+  await page.locator('.map-notice-dismiss').click();
+  await expect(notice).toHaveCount(0);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
 test('lock default follows viewport width until the user overrides it', async ({ page }) => {
   const attemptedExternal = await installNetworkLockdown(page);
   await searchValenzuelaToSmNorth(page);
