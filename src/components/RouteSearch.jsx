@@ -74,8 +74,7 @@ function RouteSearch(props) {
       try {
         const textarea = document.createElement('textarea');
         textarea.value = url;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
+        textarea.className = 'clipboard-textarea';
         document.body.appendChild(textarea);
         textarea.select();
         copied = document.execCommand('copy');
@@ -164,18 +163,9 @@ function RouteSearch(props) {
       </div>
 
       {recentSearches.length > 0 && (
-        <div id="recent-searches" style={{ marginTop: '0.75rem' }}>
+        <div id="recent-searches" className="recent-searches">
           <span className="input-label">Recent searches</span>
-          <div
-            className="recent-searches-row"
-            style={{
-              display: 'flex',
-              gap: '0.5rem',
-              overflowX: 'auto',
-              paddingBottom: '0.25rem',
-              marginTop: '0.25rem'
-            }}
-          >
+          <div className="recent-searches-row">
             {recentSearches.map((entry) => (
               <button
                 key={`${entry.from}->${entry.to}`}
@@ -184,14 +174,6 @@ function RouteSearch(props) {
                 onClick={() => onSelectRecent?.(entry)}
                 aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
                 title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
-                style={{
-                  minHeight: '44px',
-                  maxWidth: '85%',
-                  flex: '0 0 auto',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
-                }}
               >
                 {recentName(entry.from)} → {recentName(entry.to)}
               </button>
@@ -333,11 +315,10 @@ function RouteSearch(props) {
 
       <button
         type="button"
-        className={`pref-btn ${linkCopied ? 'active' : ''}`}
+        className={`pref-btn share-link-btn ${linkCopied ? 'active' : ''}`}
         onClick={handleCopyShareLink}
         aria-label="Copy shareable route link"
         aria-live="polite"
-        style={{ width: '100%', marginTop: '0.75rem' }}
       >
         {linkCopied ? <Check size={16} /> : <Link2 size={16} />} {linkCopied ? 'Link copied!' : 'Copy share link'}
       </button>
