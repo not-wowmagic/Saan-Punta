@@ -22,7 +22,6 @@
  * preserved exactly — default cap 5, signature-only dedupe.
  */
 import {
-  accumulateEdgeResources,
   calculateEdgeCost,
   calculateLegWalkDistance,
   getEdgeTransition,
@@ -118,6 +117,7 @@ function edgeSeqKey(edges) {
  * @param {number} transferPenalty
  * @returns {{
  *   keys: string[],
+ *   sigs: string[],
  *   scores: {totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[],
  *   fares: number[],
  *   walks: number[]
@@ -126,6 +126,8 @@ function edgeSeqKey(edges) {
 function indexPath(edges, pricing, transferPenalty) {
   /** @type {string[]} */
   const keys = [''];
+  /** @type {string[]} */
+  const sigs = [''];
   /** @type {{totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[]} */
   const scores = [{ totalCost: 0, lastServiceKey: null }];
   /** @type {number[]} */
@@ -143,22 +145,25 @@ function indexPath(edges, pricing, transferPenalty) {
     lastServiceKey = transition.nextServiceKey;
     const previousKey = keys[keys.length - 1];
     keys.push(previousKey === '' ? edgeKey(edge) : `${previousKey}>${edgeKey(edge)}`);
+    const previousSig = sigs[sigs.length - 1];
+    const token = signatureToken(edge);
+    sigs.push(previousSig === '' ? token : `${previousSig}>${token}`);
     fares.push(fares[fares.length - 1] + pricing.fare(edge));
     walks.push(walks[walks.length - 1] + calculateLegWalkDistance(edge));
   }
-  return { keys, scores, fares, walks };
+  return { keys, sigs, scores, fares, walks };
 }
 
 /**
- * Commuter-facing similarity signature: line/mode journey sequence.
+ * Per-edge token of the commuter-facing similarity signature: line/mode
+ * journey leg. Joined with '>' by indexPath, so the final string is identical
+ * to the historical whole-array signature.
  *
- * @param {import('./types.js').RoutingEdge[]} edges
+ * @param {import('./types.js').RoutingEdge} edge
  * @returns {string}
  */
-function signature(edges) {
-  return edges
-    .map((e) => `${e.direction === 'reverse' ? '<' : ''}${e.leg.route_name ?? e.mode}|${e.mode}`)
-    .join('>');
+function signatureToken(edge) {
+  return `${edge.direction === 'reverse' ? '<' : ''}${edge.leg.route_name ?? edge.mode}|${edge.mode}`;
 }
 
 /**
@@ -306,30 +311,31 @@ export function findRouteAlternatives(
   }
 
   /**
-   * Fare band of a path: Math.round of its total post-discount fare
-   * (canonical basis, minimum for ranged fares). One representative per band.
-   * Only consulted on explicit-K calls; legacy calls never compute bands.
-   *
-   * @param {import('./types.js').RoutingEdge[]} edges
-   * @returns {number}
-   */
-  const fareBand = (edges) =>
-    Math.round(accumulateEdgeResources(edges, searchOptions, profile).totalFare);
-
-  /**
-   * One explored path plus its prefix index (see indexPath): keys/scores/
-   * fares/walks[i] cover edges.slice(0, i).
+   * One explored path plus its prefix index (see indexPath): keys/sigs/
+   * scores/fares/walks[i] cover edges.slice(0, i).
    *
    * @typedef {{
    *   edges: import('./types.js').RoutingEdge[],
    *   totalCost: number,
    *   hops: number,
    *   keys: string[],
+   *   sigs: string[],
    *   scores: {totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[],
    *   fares: number[],
    *   walks: number[]
    * }} AcceptedPath
    */
+
+  /**
+   * Fare band of a path: Math.round of its total post-discount fare
+   * (canonical basis, minimum for ranged fares). One representative per band.
+   * Only consulted on explicit-K calls; legacy calls never compute bands.
+   *
+   * @param {AcceptedPath} path
+   * @returns {number}
+   */
+  const fareBand = (path) => Math.round(path.fares[path.edges.length]);
+
   // explored drives spur generation (signature duplicates included);
   // results holds only signature-unique paths (plus fare-band-unique on
   // explicit-K calls) and is what gets returned.
@@ -344,8 +350,8 @@ export function findRouteAlternatives(
   const explored = [firstPath];
   /** @type {AcceptedPath[]} */
   const results = [firstPath];
-  const seenSignatures = new Set([signature(first.edges)]);
-  const seenFareBands = explicitK ? new Set([fareBand(first.edges)]) : null;
+  const seenSignatures = new Set([firstPath.sigs[first.edges.length]]);
+  const seenFareBands = explicitK ? new Set([fareBand(firstPath)]) : null;
   const seenCandidates = new Set([edgeSeqKey(first.edges)]);
 
   /**
@@ -452,8 +458,8 @@ export function findRouteAlternatives(
     // Candidates surface in active-profile rank order, so the first path to
     // claim a signature (and, on explicit-K calls, a fare band) is its
     // better-ranked representative.
-    const sig = signature(best.edges);
-    const band = seenFareBands === null ? null : fareBand(best.edges);
+    const sig = accepted.sigs[accepted.edges.length];
+    const band = seenFareBands === null ? null : fareBand(accepted);
     if (!seenSignatures.has(sig) && (band === null || seenFareBands === null || !seenFareBands.has(band))) {
       seenSignatures.add(sig);
       if (band !== null && seenFareBands !== null) {
