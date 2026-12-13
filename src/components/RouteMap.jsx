@@ -121,10 +121,13 @@ function RouteMap(props) {
   const legCoordinates =
     !activeRoute || activeRoute.legs.length === 0 ? {} : fetchedLegCoordinates;
 
-  // Fetch street-accurate coordinates from OSRM (debounced & in parallel)
+  // Fetch street-accurate coordinates from OSRM (debounced & in parallel).
+  // Slice 3: one AbortController per route; cleanup (route change or
+  // unmount) aborts in-flight requests so a stale trace can never land
+  // on the new route and setState never fires after unmount.
   useEffect(() => {
-    let active = true;
-    
+    const controller = new AbortController();
+
     if (!activeRoute || activeRoute.legs.length === 0) {
       return;
     }
@@ -162,7 +165,7 @@ function RouteMap(props) {
 
           // Direct OSRM only (PR-09 slice 2: the proxy fallback is
           // gone). Any failure draws the straight-line fallback below.
-          const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj);
+          const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj, { signal: controller.signal });
           if (osrm.status === 'ok') {
             roadCoordsCache.set(legKey, osrm.coords);
             saveCoordsCache();
@@ -184,7 +187,7 @@ function RouteMap(props) {
           }
         });
 
-        if (active) {
+        if (!controller.signal.aborted) {
           setFetchedLegCoordinates(newLegCoords);
         }
       };
@@ -193,7 +196,7 @@ function RouteMap(props) {
     }, 350); // ponytail: increased debounce from 200ms to 350ms to throttle map API hits on mobile
 
     return () => {
-      active = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [activeRoute, nodesById]);
