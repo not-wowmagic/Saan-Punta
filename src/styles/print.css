@@ -77,6 +77,7 @@
 
   /* Controls and map do not belong on paper; the trip and its cards do. */
   .map-panel,
+  .offline-banner,
   .search-actions,
   .recent-searches,
   .preferences-wrapper,

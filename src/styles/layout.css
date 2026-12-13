@@ -116,6 +116,35 @@
   letter-spacing: 0.05em;
 }
 
+/* Offline status strip (PR-14 slice 4): in flow between the header and the
+   dashboard, so it never covers content and needs no dismiss control. No
+   animation, so it is reduced-motion safe as shipped. Amber is the warning
+   token: chip 8.4:1 and body text ~17:1 on the composited strip. */
+.offline-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: rgba(245, 158, 11, 0.12);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.offline-banner-chip {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--accent-warning);
+  border-radius: 20px;
+  color: var(--accent-warning);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 /* Dashboard Grid (Desktop & Tablet) */
 .main-content {
   flex: 1;
