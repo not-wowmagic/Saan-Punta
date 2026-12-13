@@ -516,7 +516,7 @@ function RouteSearch(props) {
       )}
 
       {actionMessage !== '' && <p className="search-hint">{actionMessage}</p>}
-      <span className="sr-only" role="status" aria-live="polite">
+      <span className="sr-only" role="status" aria-live="polite" id="search-actions-status">
         {actionMessage}
       </span>
 

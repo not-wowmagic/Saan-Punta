@@ -22,7 +22,9 @@ async function pick(page, inputId, query, { expectRoutes = false } = {}) {
 }
 
 function chips(page) {
-  return page.locator('#recent-searches button');
+  // One chip wrapper per entry; it holds the re-run button and its own
+  // remove button (PR-13 slice 3).
+  return page.locator('#recent-searches .search-chip');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -52,7 +54,7 @@ test('records completed searches, shows newest first (max 5), one-tap re-run mov
   await expect(chips(page).first()).toContainText('Recto');
 
   // One-tap re-run of the Monumento entry: routes render and it moves to front.
-  await chips(page).filter({ hasText: 'Monumento' }).click();
+  await chips(page).filter({ hasText: 'Monumento' }).locator('.search-chip-main').click();
   await expect(page.locator('#dest-node-select')).toHaveAttribute('placeholder', /Monumento/);
   await expect(page.locator('.route-card').first()).toBeVisible();
   await expect(chips(page)).toHaveCount(3);
@@ -105,7 +107,7 @@ test('keyboard activation at 390px: focused chip re-runs search, main form stays
   expect(startBox).not.toBeNull();
   expect(startBox.y).toBeLessThan(844);
 
-  const chip = chips(page).first();
+  const chip = chips(page).first().locator('.search-chip-main');
   await expect(chip).toBeVisible();
   const chipBox = await chip.boundingBox();
   expect(chipBox.height).toBeGreaterThanOrEqual(40);
@@ -115,3 +117,4 @@ test('keyboard activation at 390px: focused chip re-runs search, main form stays
   await expect(page.locator('#dest-node-select')).toHaveAttribute('placeholder', /Monumento/);
   await expect(page.locator('.route-card').first()).toBeVisible();
 });
+
