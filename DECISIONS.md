@@ -1002,7 +1002,7 @@ baseline median is >20% in the second run. Bench is informational.
 - Bundle (gzip, repo script): JS 131,773 -> 132,199 B (+426B; index
   84,373 -> 84,798, RouteMap 47,400 -> 47,401); CSS 10,742 B unchanged
   (PASS); dataset 8,492 B unchanged (separate asset).
-- Unit suite: 339/339 pass (23 files), up from 328. Lint: the same exactly
+- Unit suite: 342/342 pass (23 files), up from 328. Lint: the same exactly
   five pre-existing `react(set-state-in-effect)` warnings. Typecheck clean.
 - `npm run check:full`: 8/8 PASS (validate 1.5s, lint 1.1s, typecheck 1.3s,
   unit 78.8s, parity 64.0s, build 2.4s, bundle 0.8s, e2e 32.3s). The first
@@ -1011,3 +1011,46 @@ baseline median is >20% in the second run. Bench is informational.
   mid-run. No listener remained; nothing was ours to kill. The immediate
   rerun with the port free started the repo's own preview and passed 15/15.
   CI e2e on 4173 remains authoritative.
+
+### Review wave
+
+- **sol-loop R1** on `51ce6a8..HEAD` (session default model): **APPROVE**.
+  One nit: `poppedNodes` increments before the ban check. Declined: every
+  edge into a banned node is filtered, so a banned node is never pushed, and
+  Yen never bans the spur start; the clone-equivalent result/counter is also
+  now covered by a test that bans the spur start and the destination
+  explicitly. Recorded as a follow-up (move the counter after the check if a
+  future caller bans its own start).
+- **code-review, Standards axis:** fixed the real duplication by extracting
+  `MinHeap` (comparator-driven, shared by dijkstra and Yen) and
+  `makeEdgePricing` (shared by dijkstra, Yen and the prefix test); replaced
+  the 9th/10th `dijkstraSearch` positionals with one `SearchContext`;
+  added `EdgePricing`/`CoordsById` typedefs; moved the clone oracle and
+  route helpers into `__tests__/fixtures/`; added the missing `astar-task5`
+  test-suite note; trimmed the App comment. Declined: collapsing the
+  remaining eight `dijkstraSearch` parameters (the public engine API is
+  base-frozen, call sites are few and types disambiguate, and the assignment
+  is not a signature refactor) and removing test-only exports
+  (`indexPath`, `compareYenCandidates`, `joinEdgeKeys` - the assignment
+  requires those tests, and `__tests__/fixtures/` cannot reach a private
+  helper).
+- **code-review, Spec axis:** fixed the partial ban-set oracle (now bans
+  multiple real edges, matching the multi-deviation production sets, plus
+  banned-start/end cases) and the latent empty-side candidate-key
+  divergence (`joinEdgeKeys`, with a direct test). Declined: committing the
+  interleaved A/B harness or raw-dump script - they span two engine
+  snapshots outside the repo, the assignment says to reuse the PR-06 child's
+  method, and PR-06's review already accepted method + hashes in DECISIONS;
+  a render-level App assertion (no DOM test stack; e2e covers the rendered
+  app and the default engine ignores coords by design); removing the
+  lead-assigned regression section (it was the explicit first task).
+- **sol-loop R2** on the fixes (`cd68923..6f0078e`): **APPROVE**, one
+  resolved note plus two nits - self-referential heap expectation (now an
+  inline comparator) and no test for the empty-side key (now
+  `joinEdgeKeys` with direct cases). Nits fixed without another round.
+- **Test runtime.** Per-edge `expect()` calls in the dataset-wide proofs were
+  replaced with violation collection plus one assertion; the Yen+A* matrix
+  was trimmed to 6 pairs x 8 profiles. Unit suite is 342 tests in ~22s wall
+  (was 339 / ~28s with the heavier loops). No assertion was removed: the A*
+  pruning check became a property (never more pops/relaxations than
+  Dijkstra across all pairs x profiles) plus a strict witness.

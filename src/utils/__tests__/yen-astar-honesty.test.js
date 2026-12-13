@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import routesData from '../../data/routes.json';
 import { buildRoutingGraph } from '../routing-graph';
 import { dijkstraSearch } from '../dijkstra';
-import { compareYenCandidates, findRouteAlternatives, indexPath } from '../k-shortest';
+import { compareYenCandidates, findRouteAlternatives, indexPath, joinEdgeKeys } from '../k-shortest';
 import { MinHeap } from '../min-heap';
 import {
   accumulateEdgeResources,
@@ -156,7 +156,9 @@ describe('candidate heap ordering', () => {
         seq
       });
     }
-    const expected = [...candidates].sort(compareYenCandidates);
+    const expected = [...candidates].sort(
+      (a, b) => a.totalCost - b.totalCost || a.hops - b.hops || a.seq - b.seq
+    );
 
     const heap = new MinHeap(compareYenCandidates);
     for (const candidate of candidates) {
@@ -180,6 +182,19 @@ describe('candidate heap ordering', () => {
       order.push(heap.pop()?.seq);
     }
     expect(order).toEqual([...Array(12).keys()]);
+  });
+});
+
+describe('candidate key concatenation', () => {
+  it('joins root and spur keys exactly like edgeSeqKey, with no dangling separator', () => {
+    expect(joinEdgeKeys('', '')).toBe('');
+    expect(joinEdgeKeys('a:forward', '')).toBe('a:forward');
+    expect(joinEdgeKeys('', 'b:reverse')).toBe('b:reverse');
+    expect(joinEdgeKeys('a:forward', 'b:reverse')).toBe('a:forward>b:reverse');
+    // Real key tokens are `${leg.id}:${direction}`.
+    const root = 'leg-1:forward>leg-2:reverse';
+    const spur = 'leg-3:forward';
+    expect(joinEdgeKeys(root, spur)).toBe(`${root}>${spur}`);
   });
 });
 

@@ -102,6 +102,19 @@ function edgeSeqKey(edges) {
 }
 
 /**
+ * Concatenates two edge-sequence keys exactly like `edgeSeqKey` does, without
+ * a dangling '>' when either side is empty (an empty spur is unreachable
+ * today, but the key must not depend on that).
+ *
+ * @param {string} prefix
+ * @param {string} suffix
+ * @returns {string}
+ */
+export function joinEdgeKeys(prefix, suffix) {
+  return prefix === '' ? suffix : suffix === '' ? prefix : `${prefix}>${suffix}`;
+}
+
+/**
  * Prefix index for one accepted edge sequence. Everything Yen asks about a
  * root prefix - identity key, incremental score (including transfer
  * semantics), and cumulative constraint resources - is computed in one pass
@@ -363,11 +376,7 @@ export function findRouteAlternatives(
 
       const candEdges = [...rootEdges, ...spur.edges];
       const spurKey = edgeSeqKey(spur.edges);
-      // Same string as edgeSeqKey(candEdges), including no dangling separator
-      // if a side is empty (an empty spur is unreachable today, but the key
-      // must not depend on that).
-      const candKey =
-        rootKey === '' ? spurKey : spurKey === '' ? rootKey : `${rootKey}>${spurKey}`;
+      const candKey = joinEdgeKeys(rootKey, spurKey);
       if (seenCandidates.has(candKey)) {
         continue;
       }
