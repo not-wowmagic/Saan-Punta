@@ -11,6 +11,17 @@ async function pick(page, inputId, query) {
   await page.locator('.dropdown-option-item', { hasText: query }).first().click();
 }
 
+/** Drags the map to force a fresh tile batch at the same zoom. */
+async function dragMap(page) {
+  const box = await page.locator('.leaflet-container').boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 180, cy + 120, { steps: 10 });
+  await page.mouse.up();
+}
+
 /** Waits for an OSRM response (settle evidence); swallows timeout when every leg was cached. */
 async function waitForOsrmSettle(page) {
   await page
@@ -147,16 +158,18 @@ test('tile failure shows the map notice, clears on a clean batch, then dismisses
   await expect(notice).toContainText('Some map tiles failed to load');
   await expect(page.locator('.leaflet-container svg path').first()).toBeVisible();
 
-  // A clean tile batch (zoom out+in with tiles succeeding) clears it.
+  // A clean tile batch (dragging with tiles succeeding) clears it.
+  // Two drags: the first clean batch may only consume the previous
+  // errored batch's flag; the second is unambiguously clean.
   flags.tileFail = false;
-  await page.locator('.leaflet-bar a').first().click();
-  await page.locator('.leaflet-bar a').nth(1).click();
+  await dragMap(page);
+  await dragMap(page);
   await expect(notice).toHaveCount(0);
 
   // Failing again brings it back; dismiss hides it and returns
   // keyboard focus to the lock button.
   flags.tileFail = true;
-  await page.locator('.leaflet-bar a').first().click();
+  await dragMap(page);
   await expect(notice).toBeVisible();
   await page.locator('.map-notice-dismiss').click();
   await expect(notice).toHaveCount(0);

@@ -1396,12 +1396,22 @@ PR-09 assignment; no saved preference file exists).
   Screenshot hash-identity claim superseded by the legend-alpha
   AA fix above (after-shots recaptured).
 - **Bundle delta** (final build after the review wave,
-  `check-bundle-size` method): JS 128,911B -> 130,302B (+1,391B;
-  index 82,841B -> 82,843B, RouteMap 46,070B -> 47,459B: the two
+  `check-bundle-size` method): JS 128,911B -> 130,350B (+1,439B;
+  index 82,841B -> 82,843B, RouteMap 46,070B -> 47,507B: the two
   new modules + notice/lock wiring), CSS 10,906B -> 11,135B
   (+229B, PASS vs 15,360B budget), dataset asset unchanged
   8,492B. JS stays in REPORT mode under the PR-08 §6 waiver
   (`JS_HARD_FAIL=false` untouched; PR-15 makes the final call).
+  Local final gate: `npm run check` PASS 7/7 plus the full e2e
+  suite via a temporary alt-port Playwright config (41737,
+  deleted uncommitted) because 127.0.0.1:4173 was occupied by an
+  unrelated `preview-headers.mjs` server (PID verified, never
+  killed); CI runs the repo config on the standard port and is
+  authoritative. The tile e2e initially drove batches with zoom
+  clicks and flaked once under full-suite load (a click lost
+  during the fitBounds animation); it now drags the map to force
+  batches deterministically and passed the full suite locally
+  (25/25) after hardening.
 - **Invariants.** `routes.json`, parity goldens, engine, fares and
   ordering untouched (`git diff` on those paths empty at delivery);
   no existing test weakened (network mock gained flags, assertions
