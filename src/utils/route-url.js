@@ -5,6 +5,9 @@
  *
  * Query params (short names, matching URL convention):
  *   from=<nodeId>  to=<nodeId>  profile=<profileId>  discount=1|0
+ *   budget=<pesos>  walk=<km>  (PR-12 fare/walk ceilings)
+ *   tricycle=shared|special  bus=aircon|ordinary  train=svc|sjt
+ *   exclude=<mode,mode>  route=<route signature>  (PR-12 slices 5-9)
  *
  * Precedence (enforced by the caller in App.jsx): a valid URL param wins
  * over persisted preferences; invalid/unknown/malformed params are omitted
@@ -12,6 +15,7 @@
  * are omitted from encoded links.
  */
 import { ROUTING_PROFILES } from './profiles';
+import { MAX_FARE_CAP, MAX_WALK_CAP, normalizeCap, parseCapParam } from './caps';
 
 /** @type {Readonly<{from: string, to: string, profile: string, discount: string}>} */
 export const ROUTE_URL_PARAMS = {
@@ -21,6 +25,24 @@ export const ROUTE_URL_PARAMS = {
   discount: 'discount'
 };
 
+/** Fare/walk ceiling params (PR-12 slice 2). */
+/** @type {Readonly<{budget: string, walk: string}>} */
+export const ROUTE_URL_CAP_PARAMS = {
+  budget: 'budget',
+  walk: 'walk'
+};
+
+/**
+ * Every param this module encodes, in emission order. App's URL sync uses
+ * this list so no param is ever forgotten or left stale in the address bar.
+ *
+ * @type {readonly string[]}
+ */
+export const ROUTE_URL_PARAM_NAMES = Object.freeze([
+  ...Object.values(ROUTE_URL_PARAMS),
+  ...Object.values(ROUTE_URL_CAP_PARAMS)
+]);
+
 /**
  * The shareable subset of search inputs.
  *
@@ -29,6 +51,8 @@ export const ROUTE_URL_PARAMS = {
  * @property {string} [destinationNode] Destination node id.
  * @property {import('./types.js').RoutingProfileId} [profileId] Routing profile id.
  * @property {boolean} [isDiscounted] Concessionary discount toggle.
+ * @property {number} [maxFare] Positive total-fare cap in pesos.
+ * @property {number} [maxWalkDistanceKm] Positive total-walk cap in km.
  */
 
 /** @type {readonly import('./types.js').RoutingProfileId[]} */
@@ -58,6 +82,14 @@ export function encodeRouteParams(params) {
   }
   if (params.isDiscounted === true) {
     search.set(ROUTE_URL_PARAMS.discount, '1');
+  }
+  const maxFare = normalizeCap(params.maxFare, MAX_FARE_CAP);
+  if (maxFare !== undefined) {
+    search.set(ROUTE_URL_CAP_PARAMS.budget, String(maxFare));
+  }
+  const maxWalk = normalizeCap(params.maxWalkDistanceKm, MAX_WALK_CAP);
+  if (maxWalk !== undefined) {
+    search.set(ROUTE_URL_CAP_PARAMS.walk, String(maxWalk));
   }
   return search.toString();
 }
@@ -117,6 +149,14 @@ export function decodeRouteParams(search, options = {}) {
   const discount = parseDiscount(params.get(ROUTE_URL_PARAMS.discount));
   if (discount !== undefined) {
     decoded.isDiscounted = discount;
+  }
+  const maxFare = parseCapParam(params.get(ROUTE_URL_CAP_PARAMS.budget), MAX_FARE_CAP);
+  if (maxFare !== undefined) {
+    decoded.maxFare = maxFare;
+  }
+  const maxWalkDistanceKm = parseCapParam(params.get(ROUTE_URL_CAP_PARAMS.walk), MAX_WALK_CAP);
+  if (maxWalkDistanceKm !== undefined) {
+    decoded.maxWalkDistanceKm = maxWalkDistanceKm;
   }
   return decoded;
 }

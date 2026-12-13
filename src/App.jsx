@@ -3,7 +3,7 @@ import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
-import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAMS } from './utils/route-url';
+import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES } from './utils/route-url';
 import { ROUTING_PROFILES } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
@@ -213,9 +213,9 @@ export default function App() {
     }
     const params = new URLSearchParams(window.location.search);
     const encoded = new URLSearchParams(
-      encodeRouteParams({ startNode, destinationNode, profileId, isDiscounted })
+      encodeRouteParams({ startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm })
     );
-    for (const key of Object.values(ROUTE_URL_PARAMS)) {
+    for (const key of ROUTE_URL_PARAM_NAMES) {
       if (encoded.has(key)) {
         params.set(key, encoded.get(key) ?? '');
       } else {
@@ -228,7 +228,7 @@ export default function App() {
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
     );
-  }, [hydrated, startNode, destinationNode, profileId, isDiscounted]);
+  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm]);
   
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 
