@@ -5,6 +5,7 @@ import { Lock, Unlock } from './icons';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
 import { logger } from '../utils/logger';
+import { fetchOsrmCoords } from '../utils/osrm.js';
 
 // Custom SVG Pin Marker Factory (removes green and red circle dots)
 // Start pin (A): Slate-grey background
@@ -159,61 +160,16 @@ function RouteMap(props) {
             return { id: step.leg.id, coords: fallbackCoords };
           }
 
-          /** @type {[number, number][] | null} */
-          let coords = null;
-          const directUrl = `https://router.project-osrm.org/route/v1/driving/${fromNodeObj.lng},${fromNodeObj.lat};${toNodeObj.lng},${toNodeObj.lat}?overview=full&geometries=geojson`;
-          const proxyUrl = `https://corsproxy.io/?https://router.project-osrm.org/route/v1/driving/${fromNodeObj.lng},${fromNodeObj.lat};${toNodeObj.lng},${toNodeObj.lat}?overview=full&geometries=geojson`;
-
-          // Try direct first with timeout
-          try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(directUrl, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            
-            if (response.ok) {
-              const data = /** @type {{code?: string, routes?: Array<{geometry?: {coordinates?: [number, number][]}}>}} */ (
-                await response.json()
-              );
-              if (data.code === 'Ok' && data.routes && data.routes[0]?.geometry?.coordinates) {
-                const geojsonCoords = data.routes[0].geometry.coordinates;
-                coords = geojsonCoords.map((coord) => {
-                  return (/** @type {[number, number]} */ ([coord[1], coord[0]]));
-                });
-              }
-            }
-          } catch (error) {
-            logger.warn(`Direct OSRM fetch failed for leg ${step.leg.id}, trying proxy...`, error);
-          }
-
-          // Try proxy if direct failed
-          if (!coords) {
-            try {
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 5000);
-              const response = await fetch(proxyUrl, { signal: controller.signal });
-              clearTimeout(timeoutId);
-
-              if (response.ok) {
-                const data = /** @type {{code?: string, routes?: Array<{geometry?: {coordinates?: [number, number][]}}>}} */ (
-                  await response.json()
-                );
-                if (data.code === 'Ok' && data.routes && data.routes[0]?.geometry?.coordinates) {
-                  const geojsonCoords = data.routes[0].geometry.coordinates;
-                  coords = geojsonCoords.map((coord) => {
-                    return (/** @type {[number, number]} */ ([coord[1], coord[0]]));
-                  });
-                }
-              }
-            } catch (error) {
-              logger.warn(`Proxy OSRM fetch failed for leg ${step.leg.id}:`, error);
-            }
-          }
-
-          if (coords) {
-            roadCoordsCache.set(legKey, coords);
+          // Direct OSRM only (PR-09 slice 2: the proxy fallback is
+          // gone). Any failure draws the straight-line fallback below.
+          const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj);
+          if (osrm.status === 'ok') {
+            roadCoordsCache.set(legKey, osrm.coords);
             saveCoordsCache();
-            return { id: step.leg.id, coords };
+            return { id: step.leg.id, coords: osrm.coords };
+          }
+          if (osrm.status === 'failed') {
+            logger.warn(`OSRM fetch failed for leg ${step.leg.id} (${osrm.reason}); using straight line`);
           }
           return { id: step.leg.id, coords: fallbackCoords };
         });

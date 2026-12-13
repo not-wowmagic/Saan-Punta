@@ -31,7 +31,6 @@ const PNG_1X1 = Buffer.from(
  * @returns {Promise<string[]>} live array of attempted unmocked external URLs (assert empty per test)
  */
 const OSRM_HOST = 'router.project-osrm.org';
-const OSRM_PROXY_HOST = 'corsproxy.io';
 const TILE_HOST = 'tile.openstreetmap.org';
 const TILE_SUBDOMAIN_SUFFIX = '.tile.openstreetmap.org';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -54,7 +53,7 @@ export async function installNetworkLockdown(page) {
     const hostname = parsed.hostname;
     if (LOCAL_HOSTS.has(hostname)) {
       await route.continue();
-    } else if (hostname === OSRM_HOST || hostname === OSRM_PROXY_HOST) {
+    } else if (hostname === OSRM_HOST) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
