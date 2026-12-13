@@ -2065,3 +2065,108 @@ before push:
 caps empty state, all-modes empty state, profile-exclusion note, restored
 full share (prefs) and restored selection (route list). Same capture steps
 and network lockdown as the e2e helper.
+
+## PR-13 — Missed features: saved trips, recents curation, copy, print, location, node search (2026-12-13)
+
+### Wave-0 absence proof (re-run before implementing)
+
+- favorites / pinned trips: `rg -i "favorite|pin" src e2e` had zero
+  feature hits (only map pin markers in `RouteMap.jsx`).
+- geolocation: `getCurrentPosition` / `geolocation` had zero hits in
+  `src` and `e2e`.
+- print: `window.print` / `@media print` had zero hits in `src`.
+- itinerary copy: only the share-link copy existed; no itinerary payload.
+- recents: a chip row with one-tap re-run and a 5-entry cap existed
+  (`recent-searches-task11.test.js`), but no per-chip delete and no
+  clear-all. The gap was curation, not persistence, so slice 3 covered
+  remove + confirmed clear-all instead of re-implementing recents.
+
+### Storage schemas
+
+- `saan_punta_favorites` — `{ version: 1, entries: [{ from, to }, ...] }`
+  (newest first, cap 10). Third independent key, so corrupting favorites
+  cannot touch preferences or recents and vice versa.
+- `saan_punta_recent_searches` — unchanged
+  (`{ version: 1, entries: [{ from, to }] }`, cap 5). Curation writes the
+  same sanitized payload `loadRecentSearches` already validates.
+- `saan_punta_preferences` v1 and the trace cache v2 are untouched.
+
+### Decisions (with reasons)
+
+- **A favorite is a pair, not a node.** The thing a commuter re-runs is a
+  journey; unpinning "PLV → Monumento" must not remove
+  "PLV → Cubao". Pair identity is ordered (from,to).
+- **The 11th favorite is refused, never evicted.** Silently deleting a
+  trip the user chose to keep is worse than saying the list is full; the
+  UI announces "Saved trips are full (10). Remove one to save another."
+  The data-layer `addFavorite` still refreshes an existing pair's position
+  when a caller saves one again; the UI toggle unpins a pressed pair
+  instead, so that branch is only reachable from a future bulk add.
+- **Favorites are labelled "Saved trips".** "Favorite" reads as a
+  starred POI; the stored object is a saved commute. Chip labels stay
+  "A → B" like recents, with a separate 44 px remove button.
+- **Recents removal is per chip; clear-all uses the native confirm.**
+  One destructive action gets one honest question; no snackbar/undo
+  redesign. Declining leaves storage untouched. After a chip or the row
+  unmounts, focus moves to the search panel itself, never to the start
+  combobox: focusing that input opens its listbox (onFocus), which would
+  leave the user inside an open dropdown after a removal.
+  Both curation paths (recents and saved trips) move UI state only after
+  storage accepts the write; a blocked write (quota/denied) keeps the chip
+  and announces that the browser blocked storage.
+- **Print is light-on-white.** Ink economy beats brand fidelity in a
+  different medium; the map is dropped (tiled map is not paper content),
+  controls/preferences/hints are hidden, cards avoid page breaks.
+- **Location snap radius is 500 m (inclusive).** ~6-7 minutes of walking,
+  a usual "walk to the stop" tolerance, and small enough that a snap
+  never teleports a commuter across a river or expressway. The radius
+  compares the same whole-metre distance the copy prints, so "500 m away"
+  always snaps and a miss starts at 501 m. Beyond it the app names the
+  true nearest stop and its true distance and fills nothing.
+- **The filled field is the start when empty, else the destination.**
+  One request fills one endpoint; it never overwrites both.
+- **No fabricated fixes.** `getCurrentPosition` only returns the
+  platform fix, validates it (finite, in range) and maps failures to
+  denied / unavailable / timeout / unsupported with distinct copy; its
+  own watchdog settles even if a provider never calls back.
+- **Node ranking tiers: exact > prefix > word-start > substring, tiebreak
+  = dataset order.** The dataset is curated geographically; alphabetical
+  order would reshuffle familiar stops for no gain. Matching is
+  case-insensitive and diacritic-insensitive (NFD + combining-mark
+  strip); unknown characters are kept, not dropped.
+- **One clipboard helper.** The share-link copy and the itinerary copy
+  share `utils/clipboard.js` (async Clipboard API, then the textarea +
+  execCommand fallback).
+- **No route-result change.** Node ranking is dropdown-only; the engine,
+  fares and parity goldens are untouched.
+
+### Skipped, with reason
+
+- **Stop aliases / alternate names** (e.g. "Monumento" vs "Monumento
+  Terminal"): inventing synonyms or landmarks not present in the dataset
+  would fabricate transit facts. Skipped; the diacritic/case matcher and
+  ranking improve the real names only.
+- **City groupings / regions in search**: no city field exists in
+  `routes.json`; deriving one would be unverifiable. Skipped.
+- **Schedules / real-time arrivals**: no schedule data in the dataset;
+  out of scope and not fakeable. Skipped.
+- **Diacritic demo against real data**: `routes.json` has no non-ASCII
+  node names (verified), so diacritic equivalence is unit-tested with
+  synthetic names and the e2e/screenshot shows the honest empty state for
+  an accented query plus the ranking order change. The dataset was not
+  edited.
+- **Undo snackbar for recents**: larger interaction redesign for one
+  destructive action. Native confirm chosen and logged.
+- **Static map fallback in print**: a static map would add an asset and
+  is not readable at paper scale; the map is hidden instead.
+- **Evict-oldest favorite cap**: rejected above; refusal is the logged
+  behaviour.
+
+### TDD seams and tests
+
+Pure seams first: favorites add/remove/sanitize/round-trip, itinerary
+formatter (verbatim text), geolocation wrapper (injected provider),
+haversine/nearest/threshold copy, normalize + rank. Component behaviour
+(chips, pressed states, 44 px targets, live announcements, print media,
+clipboard payload, geolocation granted/denied/miss, ranked dropdown) is
+covered by Playwright with platform-level mocks.

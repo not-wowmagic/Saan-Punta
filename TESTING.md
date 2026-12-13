@@ -194,11 +194,15 @@ The validator never mutates data.
 ## End-to-end tests (Playwright)
 
 `npm run test:e2e` runs the Playwright suite in `e2e/` against the
-production build (`vite preview` over `dist/` — run `npm run build` first).
+production build (`vite preview` over `dist/` - run `npm run build` first).
 OSRM and map tiles are mocked/aborted in-spec; nothing hits a live API.
 The first spec (`share-link.spec.js`) covers shareable route URLs: deep-link
 restore of origin/destination/profile/discount, precedence over persisted
 preferences, invalid-param fall-through, and the copy-link button.
+Platform capabilities are driven at the browser boundary: geolocation via
+Playwright context permissions/fixes (including a denied context and a
+slow-provider double), clipboard via granted permissions and `readText`.
+The app's wrappers stay unit-tested with injected providers.
 
 ## Production build & SEO fallback
 

@@ -566,7 +566,8 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
       zoomIn: rect('.leaflet-control-zoom-in'),
       zoomOut: rect('.leaflet-control-zoom-out'),
       option: rect('.dropdown-option-item'),
-      recentChip: rect('.recent-search-chip'),
+      recentChip: rect('.search-chip-main'),
+      recentChipRemove: rect('.chip-remove-btn'),
       searchControl: rect('.searchable-dropdown-control')
     };
   });
@@ -585,6 +586,8 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
   expect(round2(rects.lock.width)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.option.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.recentChip.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.recentChipRemove.height)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.recentChipRemove.width)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.searchControl.height)).toBeGreaterThanOrEqual(44);
   for (const icon of [rects.swap, rects.clear, rects.zoomIn, rects.zoomOut]) {
     expect(round2(icon.width)).toBeGreaterThanOrEqual(44);

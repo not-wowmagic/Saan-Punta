@@ -1,9 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X } from './icons';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X, Star, LocateFixed } from './icons';
 import { PROFILE_LIST, ROUTING_PROFILES, ALL_MODES } from '../utils/profiles';
 import { MODE_LABELS } from '../utils/constants';
 import { buildShareUrl } from '../utils/route-url';
 import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
+import { MAX_FAVORITES, isFavorite } from '../utils/persistence';
+import { copyTextToClipboard } from '../utils/clipboard';
+import { GeolocationError, geolocationErrorMessage, getCurrentPosition } from '../utils/geolocation';
+import { describeNearestStop, findNearestNode } from '../utils/nearest-node';
 import SearchableDropdown from './SearchableDropdown';
 
 /**
@@ -32,6 +36,12 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
+ * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => boolean} [onRemoveRecent]
+ * @property {() => boolean} [onClearRecents]
+ * @property {import('../utils/persistence.js').FavoriteEntry[]} [favorites]
+ * @property {() => boolean} [onToggleFavorite] Returns false when storage refused the write.
+ * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => boolean} [onRemoveFavorite]
+ * @property {(entry: import('../utils/persistence.js').FavoriteEntry) => void} [onSelectFavorite]
  */
 
 /**
@@ -208,7 +218,13 @@ function RouteSearch(props) {
     setExcludedModes,
     routeSignature,
     recentSearches = [],
-    onSelectRecent
+    onSelectRecent,
+    onRemoveRecent,
+    onClearRecents,
+    favorites = [],
+    onToggleFavorite,
+    onRemoveFavorite,
+    onSelectFavorite
   } = props;
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -217,6 +233,11 @@ function RouteSearch(props) {
   // announced here instead of via aria-live on the button itself.
   const [copyStatus, setCopyStatus] = useState('');
   const copiedTimer = useRef(/** @type {number | null} */ (null));
+  // Favorites feedback (PR-13 slice 2). One message serves as the visible
+  // hint AND the polite announcement: the region stays mounted and only its
+  // text changes, so a repeated message is still announced reliably.
+  const [actionMessage, setActionMessage] = useState('');
+  const [isLocating, setIsLocating] = useState(false);
 
   const handleCopyShareLink = async () => {
     const url = buildShareUrl(`${window.location.origin}${window.location.pathname}`, {
@@ -232,29 +253,7 @@ function RouteSearch(props) {
       excludedModes,
       routeSignature
     });
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    if (!copied) {
-      // Fallback for browsers/contexts without the async clipboard API.
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.className = 'clipboard-textarea';
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
+    const copied = await copyTextToClipboard(url);
     setLinkCopied(copied);
     setCopyStatus(copied ? 'Link copied to clipboard' : 'Copy failed. The share link could not be copied automatically.');
     if (copiedTimer.current) {
@@ -262,6 +261,137 @@ function RouteSearch(props) {
     }
     copiedTimer.current = setTimeout(() => { setLinkCopied(false); setCopyStatus(''); }, 2500);
   };
+
+  const pairComplete = startNode !== '' && destinationNode !== '' && startNode !== destinationNode;
+  const pairSaved = pairComplete && isFavorite(favorites, { from: startNode, to: destinationNode });
+
+  // Toggle the current pair. A full list is refused in the data layer, so
+  // the copy here says why instead of pretending the save worked (PR-13
+  // decision: reject the 11th, never silently evict a saved trip).
+  const handleToggleFavorite = () => {
+    if (!pairComplete) {
+      return;
+    }
+    if (pairSaved) {
+      const removed = onToggleFavorite?.() !== false;
+      setActionMessage(
+        removed ? 'Removed from saved trips.' : 'Could not remove this trip: your browser blocked storage.'
+      );
+      return;
+    }
+    if (favorites.length >= MAX_FAVORITES) {
+      setActionMessage(`Saved trips are full (${MAX_FAVORITES}). Remove one to save another.`);
+      return;
+    }
+    const saved = onToggleFavorite?.() !== false;
+    setActionMessage(
+      saved ? 'Saved this trip.' : 'Could not save this trip: your browser blocked storage.'
+    );
+  };
+
+  // Focus after a chip/row unmounts goes to the panel itself, never to the
+  // start combobox: focusing that input opens its listbox (onFocus), which
+  // would leave the user inside an open dropdown after a removal.
+  const focusSearchPanel = () => {
+    window.setTimeout(() => document.getElementById('route-search-panel')?.focus(), 0);
+  };
+
+  const handleRemoveFavorite = (/** @type {import('../utils/persistence.js').FavoriteEntry} */ entry) => {
+    const removed = onRemoveFavorite?.(entry) !== false;
+    setActionMessage(
+      removed ? 'Removed from saved trips.' : 'Could not remove this trip: your browser blocked storage.'
+    );
+    if (removed) {
+      // The removed chip (and possibly the whole row) unmounts; a failed
+      // write keeps the chip and the focus where the user left it.
+      focusSearchPanel();
+    }
+  };
+
+  // Recent-search curation (PR-13 slice 3). The confirmation is the
+  // browser's own honest confirm dialog rather than a snackbar/undo
+  // redesign: one destructive action, one clear question.
+  const handleRemoveRecent = (/** @type {import('../utils/persistence.js').RecentSearchEntry} */ entry) => {
+    const removed = onRemoveRecent?.(entry) !== false;
+    setActionMessage(
+      removed
+        ? 'Removed from recent searches.'
+        : 'Could not remove this recent search: your browser blocked storage.'
+    );
+    if (removed) {
+      focusSearchPanel();
+    }
+  };
+
+  const handleClearRecents = () => {
+    if (!window.confirm('Clear all recent searches?')) {
+      return;
+    }
+    const cleared = onClearRecents?.() !== false;
+    setActionMessage(
+      cleared
+        ? 'Recent searches cleared.'
+        : 'Could not clear recent searches: your browser blocked storage.'
+    );
+    if (cleared) {
+      focusSearchPanel();
+    }
+  };
+
+  // "Use my location" (PR-13 slices 6-7+10): resolve one real platform fix,
+  // snap to the nearest shipped stop only inside the 500 m radius, and
+  // otherwise say exactly why nothing was filled. While resolving, the
+  // button is disabled so a second request can't race the first.
+  const handleUseLocation = async () => {
+    setActionMessage('');
+    setIsLocating(true);
+    try {
+      const fix = await getCurrentPosition();
+      const nearest = findNearestNode(nodes, fix);
+      if (nearest === null) {
+        setActionMessage('No transit stops are available yet. Choose a stop manually.');
+        return;
+      }
+      const verdict = describeNearestStop(nearest);
+      if (!verdict.withinThreshold) {
+        setActionMessage(verdict.message);
+        return;
+      }
+      const fillsStart = startNode === '';
+      setActionMessage(`${verdict.message} ${fillsStart ? 'Starting point set.' : 'Destination set.'}`);
+      if (fillsStart) {
+        setStartNode(nearest.node.id);
+      } else {
+        setDestinationNode(nearest.node.id);
+      }
+    } catch (error) {
+      setActionMessage(
+        error instanceof GeolocationError ? error.message : geolocationErrorMessage('unknown')
+      );
+    } finally {
+      setIsLocating(false);
+    }
+  };
+
+  // Feedback is transient: the hint clears itself so a stale "Saved this
+  // trip." cannot be mistaken for the current state. The live region keeps
+  // its node across clears, so the next message is announced again.
+  const actionTimer = useRef(/** @type {number | null} */ (null));
+  useEffect(() => {
+    if (actionMessage === '') {
+      return;
+    }
+    if (actionTimer.current !== null) {
+      clearTimeout(actionTimer.current);
+    }
+    actionTimer.current = window.setTimeout(() => setActionMessage(''), 6000);
+    return () => {
+      if (actionTimer.current !== null) {
+        clearTimeout(actionTimer.current);
+        actionTimer.current = null;
+      }
+    };
+  }, [actionMessage]);
 
   const handleSwap = () => {
     const temp = startNode;
@@ -300,7 +430,7 @@ function RouteSearch(props) {
   };
 
   return (
-    <div className="search-container glass-card animate-fade-in" id="route-search-panel">
+    <div className="search-container glass-card animate-fade-in" id="route-search-panel" tabIndex={-1}>
       <div className="search-header">
         <h2 className="section-title">Plan Your Commute</h2>
         <p className="section-subtitle">Search locations in Valenzuela & Caloocan</p>
@@ -346,21 +476,97 @@ function RouteSearch(props) {
         </div>
       </div>
 
+      <div className="search-actions">
+        <button
+          type="button"
+          className="pref-btn action-btn"
+          onClick={handleUseLocation}
+          disabled={isLocating}
+        >
+          <LocateFixed size={16} /> {isLocating ? 'Locating…' : 'Use my location'}
+        </button>
+        <button
+          type="button"
+          className={`pref-btn action-btn ${pairSaved ? 'active' : ''}`}
+          aria-pressed={pairSaved}
+          disabled={!pairComplete}
+          title={pairComplete ? 'Save this trip for one-tap reuse' : 'Choose two different stops first'}
+          onClick={handleToggleFavorite}
+        >
+          <Star size={16} /> Save this trip
+        </button>
+      </div>
+
+      {favorites.length > 0 && (
+        <div id="favorites-row" className="recent-searches" role="group" aria-labelledby="favorites-label">
+          <span className="input-label" id="favorites-label">Saved trips</span>
+          <div className="recent-searches-row">
+            {favorites.map((entry) => (
+              <div className="search-chip" key={`${entry.from}->${entry.to}`}>
+                <button
+                  type="button"
+                  className="pref-btn search-chip-main"
+                  onClick={() => onSelectFavorite?.(entry)}
+                  aria-label={`Run saved trip from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
+                >
+                  <Star size={12} className="chip-star" />
+                  <span className="recent-search-chip-text">
+                    {recentName(entry.from)} → {recentName(entry.to)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="chip-remove-btn"
+                  onClick={() => handleRemoveFavorite(entry)}
+                  aria-label={`Remove saved trip from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title="Remove from saved trips"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {actionMessage !== '' && <p className="search-hint">{actionMessage}</p>}
+      <span className="sr-only" role="status" aria-live="polite" id="search-actions-status">
+        {actionMessage}
+      </span>
+
       {recentSearches.length > 0 && (
         <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">
-          <span className="input-label" id="recent-searches-label">Recent searches</span>
+          <div className="chips-header">
+            <span className="input-label" id="recent-searches-label">Recent searches</span>
+            <button type="button" className="chips-clear-btn" onClick={handleClearRecents}>
+              Clear all
+            </button>
+          </div>
           <div className="recent-searches-row">
             {recentSearches.map((entry) => (
-              <button
-                key={`${entry.from}->${entry.to}`}
-                type="button"
-                className="pref-btn recent-search-chip"
-                onClick={() => onSelectRecent?.(entry)}
-                aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
-                title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
-              >
-                <span className="recent-search-chip-text">{recentName(entry.from)} → {recentName(entry.to)}</span>
-              </button>
+              <div className="search-chip" key={`${entry.from}->${entry.to}`}>
+                <button
+                  type="button"
+                  className="pref-btn search-chip-main"
+                  onClick={() => onSelectRecent?.(entry)}
+                  aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
+                >
+                  <span className="recent-search-chip-text">
+                    {recentName(entry.from)} → {recentName(entry.to)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="chip-remove-btn"
+                  onClick={() => handleRemoveRecent(entry)}
+                  aria-label={`Remove recent search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  title="Remove from recent searches"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             ))}
           </div>
         </div>
