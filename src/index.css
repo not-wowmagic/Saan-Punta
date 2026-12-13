@@ -7,3 +7,34 @@
 @import './styles/components.css';
 @import './styles/map.css';
 @import './styles/modal.css';
+
+/* Cascade-last global media overrides (PR-10 slices 13-14). These live
+   after the imports on purpose: the glass surfaces and motion rules
+   they override are spread across base/layout/map/modal, and equal
+   specificity here wins by source order without !important. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-card,
+  .map-lock-btn {
+    background: var(--bg-card-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .app-header {
+    background: var(--bg-primary);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .map-legend,
+  .map-notice {
+    background: var(--bg-card-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .modal-overlay {
+    background-color: var(--overlay-solid);
+    backdrop-filter: none;
+  }
+}

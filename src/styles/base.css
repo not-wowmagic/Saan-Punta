@@ -50,8 +50,8 @@ h1, h2, h3, h4, h5, h6 {
 /* Glassmorphism utility card */
 .glass-card {
   background: var(--bg-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -82,4 +82,13 @@ h1, h2, h3, h4, h5, h6 {
 @keyframes slideDown {
   from { transform: translateY(-100%); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
+}
+
+/* Mobile blur reduction (PR-10 slice 13): lg 16px -> 8px at <=768px in
+   each owning file (sm 10->4, md 12->6). */
+@media (max-width: 768px) {
+  .glass-card {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
 }

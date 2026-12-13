@@ -89,6 +89,12 @@
      --control-h (44px touch-ready), secondary/small controls on
      --control-h-sm (36px). PR-11 enforces target sizes; this slice
      only puts every control on the one scale. */
+  /* Blur tiers (PR-10 slice 13). Mobile (<=768px) halves them in each
+     owning file: lg 16->8, md 12->6, sm 10->4. */
+  --blur-lg: 16px;
+  --blur-md: 12px;
+  --blur-sm: 10px;
+
   --control-h: 44px;
   --control-h-sm: 36px;
 

@@ -56,7 +56,7 @@
    tiles measured ~2.17:1 at 0.65 (WCAG AA fail); 0.88 passes. */
 .map-legend {
   background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--blur-sm));
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
@@ -171,8 +171,8 @@
   right: var(--space-4);
   z-index: 1000;
   background: var(--bg-card);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
   border: 1px solid var(--border-light);
   color: var(--text-primary);
   border-radius: var(--radius-md);
@@ -243,8 +243,8 @@
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--blur-sm));
+  -webkit-backdrop-filter: blur(var(--blur-sm));
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg);
@@ -297,5 +297,16 @@
 @media (max-width: 768px) {
   .map-legend {
     display: none; /* Hide map legend overlay to free up map touch area */
+  }
+
+  /* Mobile blur reduction (PR-10 slice 13): md 12px -> 6px, sm 10px -> 4px. */
+  .map-lock-btn {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .map-notice {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
   }
 }

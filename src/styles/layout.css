@@ -58,7 +58,7 @@
   padding: var(--space-5) var(--space-6);
   border-bottom: 1px solid var(--border-light);
   background: rgba(2, 6, 23, 0.5);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--blur-sm));
 }
 
 .header-content {
@@ -184,6 +184,8 @@
   
   .app-header {
     padding: var(--space-4) var(--space-3);
+    /* Mobile blur reduction (PR-10 slice 13): sm 10px -> 4px. */
+    backdrop-filter: blur(4px);
   }
   
   .logo-icon {

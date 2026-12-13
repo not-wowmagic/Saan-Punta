@@ -9,7 +9,7 @@
   right: 0;
   bottom: 0;
   background-color: rgba(2, 6, 23, 0.85);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--blur-md));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -119,6 +119,11 @@
     padding: var(--space-5);
     max-height: 90vh;
     max-height: 90dvh;
+  }
+
+  /* Mobile blur reduction (PR-10 slice 13): md 12px -> 6px. */
+  .modal-overlay {
+    backdrop-filter: blur(6px);
   }
 }
 
