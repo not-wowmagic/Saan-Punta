@@ -30,5 +30,6 @@ export function capLimitMessage({ maxFare, maxWalkDistanceKm }) {
   if (limits.length === 0) {
     return null;
   }
-  return `No routes ${limits.join(' and ')}. Raise the limit or clear it.`;
+  const limitText = limits.length === 1 ? limits[0] : `${limits[0]} ${limits[1]}`;
+  return `No routes ${limitText}. Raise the limit or clear it.`;
 }
