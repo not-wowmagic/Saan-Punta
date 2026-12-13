@@ -953,24 +953,34 @@ baseline flag remains informational.
 - **Shared pricing across spur searches.** All spur searches differ only in
   remaining ceilings, which do not participate in edge cost, so one pricer +
   cost memo is exact. Measured separately from the structural slices: Yen
-  K=15 median 47.79ms -> 40.11ms (-16.1%) with disjoint medians. Without it
-  the structural work alone was only ~6%.
+  K=15 median 47.79ms -> 40.11ms (-16.1%) in that round; the final combined
+  K=15 gain across clean rounds is 12-23% (bench section).
 - **No new dependency, npm only; no test deleted or weakened.** `routes.json`
   and goldens untouched.
 
-### Bench (interleaved process A/B/B/A; base `51ce6a8` vs final head)
+### Bench (interleaved A/B/B/A; base `51ce6a8` vs final head)
 
-| case | base median | head median | median delta | trimmed delta | IQR base | IQR head |
+Primary run (8 pairs, fresh process per leg, K=15):
+
+| case | base median | head median | median delta | trimmed delta | leg-median IQR base | leg-median IQR head |
 | --- | --- | --- | --- | --- | --- | --- |
-| yen k=5 recommended | 6.146 | 6.033 | -1.8% | -11.4% | 5.838-7.647 | 5.265-6.397 |
-| yen k=15 recommended + coords | 47.79 | 40.11 | -16.1% | -17.3% | 46.75-52.51 | 39.34-41.84 |
+| yen k=15 recommended + coords | 61.15 | 47.31 | -22.6% | -16.2% | 48.25-69.29 | 44.33-57.77 |
+| yen k=5 recommended | 6.791 | 6.730 | -0.9% | -1.2% | 6.475-8.044 | 5.695-8.765 |
 
-K=5 is within noise (the two runs gave -6.7% and -1.8% median); K=15 is the
-production shape and its medians are disjoint. A CI-style `npm run
-bench:routing` after the change gave Yen K=5 8.04ms and K=15 63.45ms; the
-first run flagged 40x40 dijkstra at +25.9% vs the PR-01 baseline, and the
-immediate rerun cleared it (4.96ms vs 7.42ms baseline). No baseline median
-is >20% in the second run. Bench is informational.
+The host is noisy, so the same change was measured three ways. K=15 medians:
+-16.1% / -17.3% trimmed (6 pairs, process A/B), -11.6% / -11.9% trimmed with
+leg-median IQRs 47.63-51.29 vs 41.58-46.28 (in-process A/B, both engines
+loaded), and -22.6% / -16.2% trimmed (8 pairs, process A/B). One host-loaded
+round showed -0.8% / -7.7% while absolute times ran ~65ms, which is why
+per-round absolutes are not comparable across rounds. Honest read: K=15 is
+12-23% faster in clean rounds; K=5 swings from -6.7% to +0.6% (no reliable
+change). The mechanism - no per-spur clone, one shared pricing memo,
+prefix indexing, candidate heap - is what changed; the machine is the noise.
+
+A CI-style `npm run bench:routing` after the change gave Yen K=5 8.04ms and
+K=15 63.45ms; the first run flagged 40x40 dijkstra at +25.9% vs the PR-01
+baseline, and the immediate rerun cleared it (4.96ms vs 7.42ms baseline). No
+baseline median is >20% in the second run. Bench is informational.
 
 ### Parity, raw dump, bundle, gates
 
@@ -994,5 +1004,10 @@ is >20% in the second run. Bench is informational.
   (PASS); dataset 8,492 B unchanged (separate asset).
 - Unit suite: 339/339 pass (23 files), up from 328. Lint: the same exactly
   five pre-existing `react(set-state-in-effect)` warnings. Typecheck clean.
-- `npm run check:full` and e2e port handling are recorded in the PR body /
-  below after the run.
+- `npm run check:full`: 8/8 PASS (validate 1.5s, lint 1.1s, typecheck 1.3s,
+  unit 78.8s, parity 64.0s, build 2.4s, bundle 0.8s, e2e 32.3s). The first
+  e2e attempt hit the recurring foreign-4173-preview race: 13 tests passed,
+  then two reloads got `ERR_CONNECTION_REFUSED` as that server died
+  mid-run. No listener remained; nothing was ours to kill. The immediate
+  rerun with the port free started the repo's own preview and passed 15/15.
+  CI e2e on 4173 remains authoritative.
