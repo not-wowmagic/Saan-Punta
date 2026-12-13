@@ -59,8 +59,8 @@
   background-color: var(--surface-raised);
   border: 1px solid var(--border-strong);
   color: var(--text-secondary);
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
+  width: var(--control-h);
+  height: var(--control-h);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -595,8 +595,8 @@ input:checked + .toggle-slider:before {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--control-h-sm);
-  min-height: var(--control-h-sm);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
   padding: var(--space-1);
   margin-right: var(--space-2);
   border-radius: 50%;
@@ -644,7 +644,7 @@ input:checked + .toggle-slider:before {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
   color: var(--text-secondary);
@@ -704,7 +704,7 @@ input:checked + .toggle-slider:before {
   justify-content: space-between;
   width: 100%;
   cursor: pointer;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) 0;
   transition: color var(--transition-fast);
 }
@@ -772,7 +772,7 @@ input:checked + .toggle-slider:before {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: 600;
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h);
   padding: var(--space-2) var(--space-1);
   border-radius: calc(var(--radius-sm) - 2px);
   cursor: pointer;

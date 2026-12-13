@@ -49,7 +49,11 @@
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
-  padding: 0;
+  /* PR-11 slice 6: 44px effective target (was a ~14px tall text span). */
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
   font-family: inherit;
   font-size: inherit;
   transition: color var(--transition-fast);
