@@ -13,6 +13,12 @@
   position: fixed;
   inset: 0;
   margin: 0;
+  /* Explicit auto sizing beats the UA dialog fit-content shrink-to-fit;
+     with inset:0 the box then stretches over the viewport and the
+     [open] flex centering applies (probed: without this the dialog
+     hugs its content at the top-left corner). */
+  width: auto;
+  height: auto;
   padding: var(--space-6);
   border: none;
   background: transparent;

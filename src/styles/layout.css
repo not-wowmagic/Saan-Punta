@@ -134,7 +134,13 @@
   flex-direction: column;
   gap: var(--space-5);
   height: 100%;
-  overflow: hidden;
+  /* PR-11 slice 9: was overflow:hidden on desktop. With preferences
+     expanded, the route cards were pushed past the clipped fold and a
+     keyboard-focused card sat off-screen (focus ring invisible,
+     WCAG 2.4.7). The panel now scrolls as one column (as it already
+     did at <=768px); the card stack keeps its own internal scroll
+     within its floored flex share below. */
+  overflow-y: auto;
   padding-right: var(--space-1);
 }
 
