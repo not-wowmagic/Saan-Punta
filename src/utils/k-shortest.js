@@ -130,7 +130,7 @@ function cloneGraphWithout(graph, bannedNodes, bannedEdges) {
  * @param {string} startNodeId
  * @param {string} endNodeId
  * @param {boolean} [isDiscounted] Concessionary discount eligibility.
- * @param {import('./types.js').RoutingOptions} [options] Fare preferences, profileId, ceilings, maxRoutes (explicit K; see resolveMaxRoutes), and algorithm. Note: Yen spur searches ALWAYS use Dijkstra regardless of options.algorithm — the option is validated (unknown values throw) so typos cannot silently pass, but 'astar' is accepted-and-ignored here.
+ * @param {import('./types.js').RoutingOptions} [options] Fare preferences, profileId, ceilings, maxRoutes (explicit K; see resolveMaxRoutes), algorithm ('dijkstra' default | 'astar'), and coordsById (enables the A* heuristic). The first search AND every Yen spur search run the requested algorithm; 'astar' without coordsById degenerates to Dijkstra (h ≡ 0), so output is unchanged unless a caller opts in with coordinates.
  * @param {number} [maxRoutes] Legacy positional alias for options.maxRoutes; passing it (or options.maxRoutes) enables fare-band dedupe. Absent both = legacy default behavior.
  * @returns {import('./types.js').RouteResult[]}
  * @throws {RangeError} When profileId, a ceiling, K, or algorithm is invalid.
@@ -144,7 +144,11 @@ export function findRouteAlternatives(
   maxRoutes = undefined
 ) {
   const profile = resolveProfile(options.profileId);
+  // Validation only: the requested algorithm is threaded through searchOptions
+  // and resolved again by each dijkstraSearch call (first search and every
+  // spur), so an unknown value still throws here before any early return.
   resolveAlgorithm(options);
+  const { coordsById } = options;
   const constraints = resolveConstraints(options);
   const { limit, explicitK } = resolveMaxRoutes({
     optionValue: options.maxRoutes,
@@ -158,7 +162,15 @@ export function findRouteAlternatives(
   /** @type {import('./types.js').RoutingOptions} */
   const searchOptions = { ...options, isDiscounted };
 
-  const first = dijkstraSearch(baseGraph, startNodeId, endNodeId, searchOptions);
+  const first = dijkstraSearch(
+    baseGraph,
+    startNodeId,
+    endNodeId,
+    searchOptions,
+    undefined,
+    null,
+    coordsById
+  );
   if (!first) {
     return [];
   }
@@ -247,7 +259,8 @@ export function findRouteAlternatives(
         endNodeId,
         spurOptions,
         undefined,
-        rootScore.lastServiceKey
+        rootScore.lastServiceKey,
+        coordsById
       );
       if (!spur) {
         continue;
