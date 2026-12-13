@@ -7,8 +7,9 @@
 // and is called on component teardown so no settled write is lost.
 //
 // Slice 4 ships the debounced writer over the existing payload shape
-// (bare entries array, 200-entry cap); slices 5-6 add the byte cap,
-// LRU touch order, and the versioned legKey+direction keys.
+// (bare entries array, 200-entry cap); slice 5 adds the byte cap and
+// LRU touch order; slice 6 versions the payload and keys entries by
+// legKey+direction.
 import { readStorageValue, writeStorageValue } from './persistence.js';
 import { logger } from './logger.js';
 
@@ -16,6 +17,12 @@ import { logger } from './logger.js';
 export const TRACE_CACHE_STORAGE_KEY = 'saan_punta_road_coords_cache';
 /** @type {number} */
 export const MAX_TRACE_ENTRIES = 200;
+// ponytail: 256 KiB serialized cap. Typical entry is ~0.5-2 KB of
+// coordinates, so the 200-entry cap binds first; the byte cap only
+// bites on pathologically long geometries. 256 KiB stays far below
+// the ~5 MB localStorage quota shared with prefs/recents (both tiny).
+/** @type {number} */
+export const MAX_TRACE_BYTES = 262144;
 /** @type {number} */
 export const TRACE_CACHE_DEBOUNCE_MS = 300;
 
@@ -46,15 +53,47 @@ function isCoords(value) {
 }
 
 /**
- * @param {TraceCacheStorage} [storage] Injectable storage for tests; the
- *   app default goes through utils/persistence.js.
- * @param {number} [debounceMs]
+ * Serialized size of one `[key, coords]` entry (the eviction unit).
+ *
+ * @param {string} key
+ * @param {[number, number][]} coords
+ * @returns {number}
  */
-export function createTraceCache(storage = undefined, debounceMs = TRACE_CACHE_DEBOUNCE_MS) {
+function entryBytes(key, coords) {
+  return JSON.stringify([key, coords]).length;
+}
+
+/**
+ * @param {Object} [options]
+ * @param {TraceCacheStorage} [options.storage] Injectable storage for
+ *   tests; the app default goes through utils/persistence.js.
+ * @param {number} [options.debounceMs]
+ * @param {number} [options.maxEntries]
+ * @param {number} [options.maxBytes]
+ */
+export function createTraceCache(options = {}) {
+  const {
+    storage = undefined,
+    debounceMs = TRACE_CACHE_DEBOUNCE_MS,
+    maxEntries = MAX_TRACE_ENTRIES,
+    maxBytes = MAX_TRACE_BYTES
+  } = options;
   /** @type {Map<string, [number, number][]>} */
   const entries = new Map();
+  /** @type {number} Sum of entryBytes over the map (LRU order = Map order). */
+  let totalBytes = 0;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
+
+  /** Evicts least-recently-used entries (Map head) until both caps hold. */
+  function evictOverflow() {
+    while (entries.size > 0 && (entries.size > maxEntries || totalBytes > maxBytes)) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      totalBytes -= entryBytes(oldest, entries.get(oldest) ?? []);
+      entries.delete(oldest);
+    }
+  }
 
   const readRaw = () =>
     storage === undefined
@@ -78,20 +117,20 @@ export function createTraceCache(storage = undefined, debounceMs = TRACE_CACHE_D
       if (list !== null) {
         for (const entry of list) {
           if (Array.isArray(entry) && typeof entry[0] === 'string' && isCoords(entry[1])) {
+            const previous = entries.get(entry[0]);
+            if (previous) totalBytes -= entryBytes(entry[0], previous);
+            entries.delete(entry[0]);
             entries.set(entry[0], entry[1]);
+            totalBytes += entryBytes(entry[0], entry[1]);
           }
         }
-        // Keep only the newest MAX_TRACE_ENTRIES on load.
-        while (entries.size > MAX_TRACE_ENTRIES) {
-          const oldest = entries.keys().next().value;
-          if (oldest === undefined) break;
-          entries.delete(oldest);
-        }
+        evictOverflow();
       }
     }
   } catch (error) {
     logger.warn('Failed to load road coords cache from localStorage', error);
     entries.clear();
+    totalBytes = 0;
   }
 
   function flush() {
@@ -111,24 +150,37 @@ export function createTraceCache(storage = undefined, debounceMs = TRACE_CACHE_D
 
   return {
     /**
+     * Reads and touches: a hit becomes most-recently-used, so repeated
+     * reads protect an entry from eviction.
+     *
      * @param {string} key
      * @returns {[number, number][] | undefined}
      */
     get(key) {
-      return entries.get(key);
+      const coords = entries.get(key);
+      if (coords !== undefined) {
+        entries.delete(key);
+        entries.set(key, coords);
+      }
+      return coords;
     },
     /**
      * @param {string} key
      * @param {[number, number][]} coords
      */
     set(key, coords) {
+      const bytes = entryBytes(key, coords);
+      // One entry larger than the whole budget is never retained; it
+      // also must not flush out healthy entries first.
+      if (bytes > maxBytes) {
+        return;
+      }
+      const previous = entries.get(key);
+      if (previous) totalBytes -= entryBytes(key, previous);
       entries.delete(key);
       entries.set(key, coords);
-      while (entries.size > MAX_TRACE_ENTRIES) {
-        const oldest = entries.keys().next().value;
-        if (oldest === undefined) break;
-        entries.delete(oldest);
-      }
+      totalBytes += bytes;
+      evictOverflow();
       scheduleSave();
     },
     flush,
