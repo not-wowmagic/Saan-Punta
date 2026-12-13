@@ -1157,20 +1157,27 @@ temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
   e2e strengthened (no assertion existed on this copy): heading must
   equal `Available Route Options (<rendered card count>)`.
 - **Slice 13 - BUDGET CHECKPOINT.** Final build (repo script method,
-  Node zlib gzipSync default): JS total 128,706B (index 82,783B +
-  RouteMap 45,923B), CSS total 10,906B PASS (hard gate, < 15,360B),
-  dataset asset 8,492B gzip (reported, unchanged). Deltas vs base
-  132,044B JS / 10,742B CSS: JS -3,338B (rung 2 react-leaflet -1,354B;
-  rung 5 lucide inline -1,945B in-bundle; slices 6-12 net -39B), CSS
+  Node zlib gzipSync default; numbers after the review-wave fixes
+  below): JS total 128,895B (index 82,841B + RouteMap 46,054B), CSS
+  total 10,906B PASS (hard gate, < 15,360B), dataset asset 8,492B gzip
+  (reported, unchanged). Deltas vs base 132,044B JS / 10,742B CSS: JS
+  -3,149B (rung 2 react-leaflet -1,354B; rung 5 lucide inline -1,945B
+  in-bundle; slices 6-12 + review fixes net +150B), CSS
   +164B (new classes, still PASS with 4,454B headroom). Rung 6 lazy
-  modal/dropdown EVALUATED + DECLINED: DisclaimerModal auto-opens for
-  new users - lazy-loading it delays the compliance notice behind a
-  chunk fetch and a Suspense gap for <1KB; SearchableDropdown is the
-  primary input control in both search fields - lazy makes the first
-  interaction wait on a chunk for a similar saving. RouteMap/Leaflet
-  is already the lazy chunk. Arithmetic: 128,706B is still OVER the
-  102,400B (100KB) budget by 26,306B. The index chunk alone
-  (82,783B) is under budget; total-JS counts the lazy Leaflet chunk per
+  modal/dropdown EVALUATED + DECLINED (measured in review wave): Vite
+  lib probes (react external) give DisclaimerModal bundle gzip 4,828B
+  and SearchableDropdown 4,332B INCLUDING shared deps (persistence,
+  icons) that stay in the index chunk either way, so lazy savings are
+  strictly smaller than those upper bounds - and even the full upper
+  bounds leave the total ~21KB over budget. Declined on UX grounds,
+  not size: DisclaimerModal auto-opens for new users (lazy delays the
+  compliance notice behind a chunk fetch + Suspense gap on first
+  paint), and SearchableDropdown is the primary input control in both
+  search fields (lazy makes first interaction wait on a chunk).
+  RouteMap/Leaflet is already the lazy chunk. Arithmetic: 128,895B is
+  still OVER the
+  102,400B (100KB) budget by 26,495B. The index chunk alone
+  (82,841B) is under budget; total-JS counts the lazy Leaflet chunk per
   §4 literal. No remaining ladder rung reaches 100KB total without
   removing Leaflet or React (out of scope) - floor is structural.
   **§6 WAIVER DECISION: JS stays in explicit REPORT mode**
@@ -1198,6 +1205,41 @@ temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
   mobile diff. Visual inspection of both mobile searched shots: identical.
 - **Invariants.** `routes.json` + parity goldens byte-frozen (untouched
   paths); fares/ordering/dedupe untouched (parity diff-empty in gate);
-  no test deleted or weakened (one e2e assertion strengthened);
-  npm only; zero new runtime deps (two removed: react-leaflet,
-  lucide-react); same dark-glass layout at both viewports.
+  no test deleted or weakened (one e2e assertion strengthened, one spec
+  added in review wave); npm only; zero new runtime deps (two removed:
+  react-leaflet, lucide-react); same dark-glass layout at both viewports.
+- **Review wave (five parallel read-only subagents).** UI/screenshot
+  axis PASS (desktop pixel-identical; mobile within noise; one latent
+  nit declined: icons factory forwards only size/strokeWidth/className/
+  style - every current call site uses only those). Standards axis: no
+  hard violations; fixed its cheap points (single node.type branch for
+  icon+badge; boundsKey deps comment in oxlint form - the earlier
+  eslint-form suppression was in fact honored by oxlint), declined
+  Message Chains (migrated pattern) and setter/data-clump observations
+  (prop-interface seam; PersistedPreferences shape). Spec axis findings
+  dispositioned: react-leaflet deletion is its own commit containing
+  exactly package.json+lock (the "same commit" requirement); index-CSS
+  `.leaflet-*` rules are pre-existing app overrides (zero leaflet.css
+  rules measured - core selectors count 0 in index chunk); fitBounds
+  value-keying keeps params, desktop shots byte-identical; heading
+  count is routes returned by the configured Yen search (maxRoutes 15),
+  locked by the strengthened e2e. Fixed for real: dropdown highlight
+  now resets only on query change (exact old semantics), disclaimer
+  storage read uses the old Boolean truthiness, rung-6 declined with
+  measured probe numbers above. Test axis PASS on integrity (zero test
+  lines removed; counts unchanged; frozen paths clean) with five
+  [should] coverage gaps on changed mechanisms - closed by new
+  `e2e/map-interactions.spec.js` (marker popup survives lock toggle,
+  polyline popup content, disclaimer lifecycle, dropdown Enter/Escape,
+  selection reset). Sol-loop R1 CHANGES: S1 [should] layer
+  clear-and-rebuild closed open popups on lock toggle/OSRM arrival -
+  fixed by keyed in-place reconciliation in LeafletMap
+  (setLatLngs/setStyle/setIcon/bindPopup; marker `id` is the reconcile
+  key, answering the Standards dead-field note); S2 no-op SET_PREFS
+  guard; S3 useCallback-stable setters - all fixed. S4 (drop slice-6
+  useCallbacks as dead memoization) DECLINED: slice 6 explicitly
+  mandated them, cost is two lines, identities are ready for any
+  future memo boundary. Re-gate after fixes: `check:full` PASS 8/8
+  (validate 1.2s, lint 0.9s zero warnings, typecheck 1.0s, unit 342
+  21.6s, parity 47.1s diff-empty, build 1.5s, bundle 1.0s, e2e 20/20
+  42.8s). Bundle final: JS 128,895B, CSS 10,906B PASS, dataset 8,492B.

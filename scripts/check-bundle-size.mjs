@@ -18,8 +18,8 @@
  * re-evaluated and exhausted. react-leaflet deleted (-1,354B), lucide-react
  * replaced by inline SVGs from its own icon data (-1,945B in-bundle),
  * lazy DisclaimerModal/SearchableDropdown DECLINED (auto-open compliance
- * modal; primary input control). Final: JS 128,706B (index 82,783B +
- * RouteMap 45,923B), still OVER the 100KB budget by 26,306B. Per the §6
+ * modal; primary input control). Final: JS 128,895B (index 82,841B +
+ * RouteMap 46,054B), still OVER the 100KB budget by 26,495B. Per the §6
  * waiver recorded in DECISIONS.md, JS stays in explicit REPORT mode
  * (JS_HARD_FAIL=false) until PR-15 makes the final hard-fail-or-waiver
  * call. The index chunk alone (82,783B) is under 100KB; the lazy
