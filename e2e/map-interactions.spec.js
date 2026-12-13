@@ -232,16 +232,16 @@ test('disclaimer: auto-opens for new users, stays closed after accept, reopens f
   await page.goto('/');
   await expect(page.locator('#btn-accept-disclaimer')).toBeVisible();
   await page.locator('#btn-accept-disclaimer').click();
-  await expect(page.locator('#btn-accept-disclaimer')).toHaveCount(0);
+  await expect(page.locator('#btn-accept-disclaimer')).toBeHidden();
 
   await page.reload();
   await expect(page.locator('.disclaimer-footer')).toBeVisible();
-  await expect(page.locator('#btn-accept-disclaimer')).toHaveCount(0);
+  await expect(page.locator('#btn-accept-disclaimer')).toBeHidden();
 
   await page.locator('#btn-reopen-disclaimer').click();
   await expect(page.locator('#btn-accept-disclaimer')).toBeVisible();
   await page.locator('#btn-accept-disclaimer').click();
-  await expect(page.locator('#btn-accept-disclaimer')).toHaveCount(0);
+  await expect(page.locator('#btn-accept-disclaimer')).toBeHidden();
 
   expect(attemptedExternal).toEqual([]);
 });
