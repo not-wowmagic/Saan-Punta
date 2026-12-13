@@ -5,7 +5,6 @@ import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 /**
  * @typedef {Object} Props
  * @property {import('../utils/types.js').RouteResult[]} routes
- * @property {number} totalRoutesCount
  * @property {number} selectedRouteIndex
  * @property {(index: number) => void} setSelectedRouteIndex
  * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
@@ -20,7 +19,6 @@ import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 function RouteList(props) {
   const {
     routes,
-    totalRoutesCount,
     selectedRouteIndex,
     setSelectedRouteIndex,
     nodesById,
@@ -72,7 +70,7 @@ function RouteList(props) {
   return (
     <div className="routes-list-container" id="routes-results-list">
       <h3 className="section-title-sm mb-3">
-        Available Route Options ({totalRoutesCount > routes.length ? `Showing top ${routes.length} of ${totalRoutesCount}` : routes.length})
+        Available Route Options ({routes.length})
       </h3>
       
       <div className="routes-cards-stack">

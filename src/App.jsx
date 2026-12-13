@@ -238,8 +238,6 @@ export default function App() {
     });
   }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, coordsById]);
 
-  const routes = allRoutes;
-
   // Record a search only when it actually ran successfully: both endpoints
   // set and distinct, and at least one route computed. Recomputations for
   // the same pair (profile/discount changes) do not re-record; selecting a
@@ -262,7 +260,7 @@ export default function App() {
     );
   }, [startNode, destinationNode, allRoutes.length, validNodeIds]);
 
-  const activeRoute = routes[selectedRouteIndex] || null;
+  const activeRoute = allRoutes[selectedRouteIndex] || null;
 
   return (
     <div className="app-container">
@@ -348,8 +346,7 @@ export default function App() {
               />
 
               <RouteList
-                routes={routes}
-                totalRoutesCount={allRoutes.length}
+                routes={allRoutes}
                 selectedRouteIndex={selectedRouteIndex}
                 setSelectedRouteIndex={setSelectedRouteIndex}
                 nodesById={nodesById}
