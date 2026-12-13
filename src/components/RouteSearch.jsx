@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, memo } from 'react';
+import React, { useState, useRef, useMemo, useCallback, memo } from 'react';
 import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from './icons';
 import { PROFILE_LIST } from '../utils/profiles';
 import { buildShareUrl } from '../utils/route-url';
@@ -98,17 +98,23 @@ function RouteSearch(props) {
   };
 
   // Convert nodes list to the format expected by SearchableDropdown
-  const dropdownOptions = nodes.map(node => ({
-    value: node.id,
-    label: node.name
-  }));
+  const dropdownOptions = useMemo(
+    () => nodes.map(node => ({
+      value: node.id,
+      label: node.name
+    })),
+    [nodes]
+  );
 
   const nodeNameById = useMemo(
     () => Object.fromEntries(nodes.map(node => [node.id, node.name])),
     [nodes]
   );
-  /** @param {string} id @returns {string} */
-  const recentName = (id) => nodeNameById[id] ?? id;
+  const recentName = useCallback(
+    /** @param {string} id @returns {string} */
+    (id) => nodeNameById[id] ?? id,
+    [nodeNameById]
+  );
 
   return (
     <div className="search-container glass-card animate-fade-in" id="route-search-panel">

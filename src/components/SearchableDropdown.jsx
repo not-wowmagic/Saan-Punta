@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ChevronDown, Search, X } from './icons';
 
 /**
@@ -27,11 +27,17 @@ export default function SearchableDropdown(props) {
   const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
 
   // Find the selected option's label to display in the input
-  const selectedOption = options.find(opt => opt.value === value);
+  const selectedOption = useMemo(
+    () => options.find(opt => opt.value === value),
+    [options, value]
+  );
 
   // Filtered options based on search query
-  const filteredOptions = options.filter(opt =>
-    opt.label.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredOptions = useMemo(
+    () => options.filter(opt =>
+      opt.label.toLowerCase().includes(searchQuery.toLowerCase())
+    ),
+    [options, searchQuery]
   );
 
   // Reset highlighted index when filtered options change
@@ -58,12 +64,15 @@ export default function SearchableDropdown(props) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  /** @param {string} optionValue */
-  const handleSelect = (optionValue) => {
-    onChange(optionValue);
-    setIsOpen(false);
-    setSearchQuery('');
-  };
+  const handleSelect = useCallback(
+    /** @param {string} optionValue */
+    (optionValue) => {
+      onChange(optionValue);
+      setIsOpen(false);
+      setSearchQuery('');
+    },
+    [onChange]
+  );
 
   /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
   const handleKeyDown = (e) => {

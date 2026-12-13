@@ -34,6 +34,17 @@ const createPinMarker = (bgColor, labelText) => {
   });
 };
 
+// Legend entries derived once from MODE_COLORS (static constants).
+const LEGEND_ITEMS = [
+  { label: 'Jeepney', color: MODE_COLORS.jeepney },
+  { label: 'Bus', color: MODE_COLORS.bus },
+  { label: 'Tricycle', color: MODE_COLORS.tricycle },
+  { label: 'Taxi', color: MODE_COLORS.taxi },
+  { label: 'MC Taxi', color: MODE_COLORS.moto_taxi },
+  { label: 'Train', color: MODE_COLORS.train },
+  { label: 'Walk', color: MODE_COLORS.walk, dashed: true }
+];
+
 const START_MARKER_ICON = createPinMarker("#1e293b", "A"); // Slate-grey pin with 'A'
 const DEST_MARKER_ICON = createPinMarker("#4f46e5", "B");  // Deep Indigo pin with 'B'
 const TRANSFER_MARKER_ICON = createPinMarker("#3b82f6", "T"); // Blue pin with 'T'
@@ -349,13 +360,16 @@ function RouteMap(props) {
       <div className="map-legend">
         <span className="legend-title">Legend:</span>
         <div className="legend-items">
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.jeepney}}></span> Jeepney</div>
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.bus}}></span> Bus</div>
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.tricycle}}></span> Tricycle</div>
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.taxi}}></span> Taxi</div>
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.moto_taxi}}></span> MC Taxi</div>
-          <div className="legend-item"><span className="legend-line" style={{backgroundColor: MODE_COLORS.train}}></span> Train</div>
-          <div className="legend-item"><span className="legend-line border-dashed" style={{backgroundColor: 'transparent', borderColor: MODE_COLORS.walk}}></span> Walk</div>
+          {LEGEND_ITEMS.map(item => (
+            <div key={item.label} className="legend-item">
+              {item.dashed ? (
+                <span className="legend-line border-dashed" style={{ backgroundColor: 'transparent', borderColor: item.color }}></span>
+              ) : (
+                <span className="legend-line" style={{ backgroundColor: item.color }}></span>
+              )}{' '}
+              {item.label}
+            </div>
+          ))}
         </div>
       </div>
     </div>
