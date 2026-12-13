@@ -1395,10 +1395,11 @@ PR-09 assignment; no saved preference file exists).
   labels instead of needing all three edits to appear at all.
   Screenshot hash-identity claim superseded by the legend-alpha
   AA fix above (after-shots recaptured).
-- **Bundle delta** (pre-review final build, `check-bundle-size`
-  method): JS 128,911B -> 130,177B (+1,266B; the two new modules +
-  notice/lock wiring in the RouteMap chunk), CSS 10,906B ->
-  11,030B (+124B, PASS vs 15,360B budget), dataset asset unchanged
+- **Bundle delta** (final build after the review wave,
+  `check-bundle-size` method): JS 128,911B -> 130,302B (+1,391B;
+  index 82,841B -> 82,843B, RouteMap 46,070B -> 47,459B: the two
+  new modules + notice/lock wiring), CSS 10,906B -> 11,135B
+  (+229B, PASS vs 15,360B budget), dataset asset unchanged
   8,492B. JS stays in REPORT mode under the PR-08 §6 waiver
   (`JS_HARD_FAIL=false` untouched; PR-15 makes the final call).
 - **Invariants.** `routes.json`, parity goldens, engine, fares and
