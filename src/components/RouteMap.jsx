@@ -86,7 +86,22 @@ const escapeHtml = (text) =>
  */
 function RouteMap(props) {
   const { activeRoute, nodesById, allNodes } = props;
-  const [isMapLocked, setIsMapLocked] = useState(window.innerWidth <= 768);
+  // Lock precedence (PR-09 slice 8): the viewport default (locked at
+  // <=768px, unlocked above) applies until the user clicks the lock
+  // button; an explicit user choice then wins across resizes for the
+  // rest of the session.
+  const [userLockOverride, setUserLockOverride] = useState(/** @type {boolean | null} */ (null));
+  const [isNarrowViewport, setIsNarrowViewport] = useState(
+    () => window.matchMedia('(max-width: 768px)').matches
+  );
+  const isMapLocked = userLockOverride ?? isNarrowViewport;
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 768px)');
+    const onChange = (/** @type {MediaQueryListEvent} */ event) => setIsNarrowViewport(event.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
 
   // Flush any pending debounced trace-cache write on unmount.
   useEffect(() => () => traceCache.flush(), []);
@@ -292,10 +307,11 @@ function RouteMap(props) {
 
   return (
     <div className="map-wrapper glass-card animate-fade-in" id="saan-punta-map-container">
-      <button 
-        type="button" 
+      <button
+        type="button"
         className="map-lock-btn"
-        onClick={() => setIsMapLocked(!isMapLocked)}
+        aria-pressed={isMapLocked}
+        onClick={() => setUserLockOverride(!isMapLocked)}
         title={isMapLocked ? "Unlock map dragging & zoom" : "Lock map dragging & zoom"}
       >
         {isMapLocked ? <Lock size={14} /> : <Unlock size={14} />}

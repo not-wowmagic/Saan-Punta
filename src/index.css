@@ -1356,3 +1356,8 @@ input:checked + .toggle-slider:before {
 .map-lock-btn:active {
   transform: translateY(0);
 }
+
+.map-lock-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

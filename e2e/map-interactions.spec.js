@@ -58,6 +58,35 @@ test('polyline popup shows leg distance and fare', async ({ page }) => {
   expect(attemptedExternal).toEqual([]);
 });
 
+test('lock default follows viewport width until the user overrides it', async ({ page }) => {
+  const attemptedExternal = await installNetworkLockdown(page);
+  await searchValenzuelaToSmNorth(page);
+
+  // Desktop default: unlocked.
+  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
+  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'false');
+
+  // Narrow viewport: default becomes locked.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'true');
+
+  // Explicit user choice: lock on desktop, then cross breakpoints.
+  // The override must survive both moves (mobile default is also
+  // locked, so the proof is returning to desktop and staying locked
+  // where the viewport default would have unlocked).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
+  await page.locator('.map-lock-btn').click();
+  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+
+  expect(attemptedExternal).toEqual([]);
+});
+
 test('disclaimer: auto-opens for new users, stays closed after accept, reopens from banner', async ({ page }) => {
   const attemptedExternal = await installNetworkLockdown(page);
 
