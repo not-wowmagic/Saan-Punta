@@ -1871,3 +1871,197 @@ playwright-best-practices, file-pr, babysit-pr, code-review.
   Details footer, larger Leaflet zoom buttons, visible focus rings
   (new on cards), and the sidebar scroll container change. Everything
   else is layout-identical.
+
+## PR-12 - Expose dormant engine (caps + share prefs + route selection)
+
+Base `2ffbca1` (PR-11 merged). Eleven slices, one commit per slice (plus a
+copy fix in slice 4), branch `slim/pr12-dormant-engine`.
+
+### Decisions (recorded before implementation where they shaped tests)
+
+- **D1 - Cap domain and "unset" representation.** `maxFare` /
+  `maxWalkDistanceKm` live in `PersistedPreferences` as optional positive
+  numbers. Unset is `undefined`: omitted from the stored JSON (legacy
+  payload keys stay byte-stable) and passed to the engine as absent.
+  Accepted domain is `(0, 100000]` pesos and `(0, 1000]` km, constants in
+  `src/utils/caps.js` shared by persistence, URL and the UI so the three can
+  never drift. Invalid persisted values are ignored per field (no throw).
+  UI semantics: empty input means "no cap"; `0` is never a usable cap.
+  Persistence and URLs ignore it (fall back to unconstrained), while the
+  panel flags it as invalid instead of silently clearing the cap - a zero
+  budget is never what a commuter means to type, and silence would hide the
+  mistake. All three layers round accepted values to cents, so a restored
+  link can never show a value the panel itself calls invalid (review fix:
+  `budget=0.004` used to restore as an invalid draft). The ENGINE contract is
+  untouched: direct library callers still get
+  `resolveConstraints({ maxFare: 0 }).maxFare === 0` (pinned by a test).
+  Bounds rationale: ₱100,000 is ~2 orders of magnitude above the most
+  expensive curated route; 1,000 km is far beyond any walking total in a
+  Metro-Manila commute; both stop `1e309`/absurd input classes.
+- **D2 - URL thresholds.** `budget=` / `walk=` accept plain trimmed decimal
+  text (`12`, `12.5`; no sign, exponent, hex or thousands separator), finite,
+  `> 0` after rounding to cents, within the same bounds. Values are rounded
+  to cents on decode so they always agree with the panel's validator. `NaN`,
+  `Infinity`, `0`, negatives, empty, malformed and oversized values are
+  omitted by the decoder (fall through to persisted prefs, then defaults).
+  Encoded only when set. Links without the params decode exactly as before.
+- **D3 - Share encoding keeps the legacy "omitted means fall through"
+  philosophy.** `tricycle=special`, `bus=ordinary`, `train=sjt`,
+  `exclude=mode,mode`, `budget=`, `walk=`, `route=` are emitted only when
+  non-default/set; defaults are not encoded. Unknown wire values are omitted
+  on decode (never thrown), so an older/newer link degrades to persisted
+  prefs or defaults instead of failing. `discount=0` remains omitted on
+  encode for the same reason it always was.
+- **D4 - Selected route is a leg signature, not an index.**
+  `route=` carries `legId[^],legId[^],...` (ordered legs, `^` = reversed),
+  the same identity convention the parity fixtures use. Tradeoff: the index
+  is simpler but config-dependent - adding a cap, changing profile or
+  updating the dataset reorders results and would silently select a
+  different route; the signature either matches the same route or fails
+  visibly (no selection). Applied once after results settle; unknown /
+  absent keeps the default first route. Writes use the existing
+  `history.replaceState` sync (no new history entries), so no debounce is
+  needed: replaceState cannot spam history.
+- **D5 - `options.excludedModes` validation follows engine convention.**
+  Effective exclusion = `union(profile.excludedModes, options.excludedModes)`.
+  Absent/null/empty is byte-identical (all-pairs test). Unknown modes and
+  non-arrays throw `RangeError` for direct API callers, matching profile,
+  algorithm, K and ceiling validation; validation runs before the
+  endpoint/same-node early returns, so an invalid list throws even for
+  unroutable input. Untrusted persisted/URL lists are
+  sanitized (deduped, canonical order, unknown dropped) before they reach the
+  engine. The A* heuristic still uses profile-only exclusions: that minimum is
+  over a superset of traversable modes, so it remains admissible when the
+  option removes a cheaper mode.
+- **D6 - Mode toggles show effective state; profile exclusions are
+  disclosed and locked.** Pressed = the mode is excluded by the user OR the
+  active profile. A mode the profile already excludes is pressed AND
+  disabled, with a note naming the profile and the modes, so it cannot be
+  mistaken for a toggle that works and the UI never persists a useless user
+  exclusion. Effective state is the union, and the all-modes empty state is
+  derived from that union (profile exclusions count), not from the user's
+  list length. Excluding all seven modes is a valid persisted state and gets
+  dedicated empty-state copy plus a working "Re-enable all modes" action.
+
+### Empty-state copy (final text)
+
+- Fare only: `No routes within ₱50. Raise the limit or clear it.`
+- Walk only: `No routes with at most 2 km of walking. Raise the limit or clear it.`
+- Both: `No routes within ₱50 with at most 1.5 km of walking. Raise the limit or clear it.`
+- All modes: `Every transport mode is excluded, so no route can be built. Re-enable the modes you can use.`
+  (heading `All Modes Excluded`, action `Re-enable all modes`).
+- Caps heading `No Routes Within Limits`, action `Clear limits`.
+  One helper (`src/utils/empty-state.js`) feeds both the visible card and
+  App's `role=status` live region.
+- The fare wording is "within" because the engine prunes only fares above
+  the ceiling (inclusive cap). When a capped search is empty, the app runs one
+  uncapped probe with the same profile/modes: if that probe finds routes, the
+  cap is the proven cause and the specific card + `Clear limits` action are
+  shown; if it also finds nothing, exclusions/network are to blame and the
+  generic "No Routes Found" copy is used. This keeps the caps case reachable
+  even when exclusions are active (review fix) without misattributing a
+  mode-caused zero.
+- Both empty-state actions move focus to the first restored route card, so
+  keyboard users are not dropped on `<body>` when the button unmounts.
+- Cap inputs commit after a 450ms idle (or immediately on blur/Enter), so
+  typing "45" no longer flashes a ₱4 cap or announces a bogus zero-route
+  state; invalid text explains itself once the user pauses, and the error is
+  a `role=alert`.
+
+### Share format table
+
+| param | wire value | emitted | decoded | legacy behaviour |
+| --- | --- | --- | --- | --- |
+| `from` / `to` | node ids | when set | valid ids only (when a set is supplied) | unchanged |
+| `profile` | profile id | when set | known ids only | unchanged |
+| `discount` | `1` | only when true | `1/true` -> true, `0/false` -> false | unchanged (0 stays omitted on encode) |
+| `budget` | positive pesos, plain decimal | when set | finite `(0,100000]` after cent rounding, else omitted | absent |
+| `walk` | positive km, plain decimal | when set | finite `(0,1000]` after cent rounding, else omitted | absent |
+| `tricycle` | `special` | non-default only | `shared|special` | absent |
+| `bus` | `ordinary` | non-default only | `aircon|ordinary` | absent |
+| `train` | `sjt` | non-default only | `svc|sjt` | absent |
+| `exclude` | comma list | non-empty only | known modes, deduped, canonical order | absent |
+| `route` | leg signature | when a route is selected | matched against current results; unknown -> none | absent |
+
+Legacy proof: `src/utils/__tests__/fixtures/share/links.json` freezes three
+legacy links (full, no-discount, discount=0), the two old single-param
+cases, and the PR-12 full link; `route-url-task10.test.js` is untouched and
+still green. The exhaustive matrix adds per-param, combo, shuffled-order,
+garbage/oversized and malformed-query cases.
+
+### TDD seams
+
+Pure seams got failing tests first: cap normalization/validation
+(`caps.js`), persistence round-trip/invalid/0 semantics, URL cap/pref/mode/
+selection encode-decode, route signature matching, engine exclusion union,
+and empty-state copy. Component behaviour (ARIA, 44px, focus/keyboard,
+inline errors, live announcements, persistence across reload, full-share
+restore) is covered by Playwright specs that were run against the local
+match-port preview before the gate.
+
+### Parity extension
+
+Five NEW all-pairs configs (`caps-fare` maxFare 50, `caps-walk` walk 2,
+`caps-both` 60/3, `caps-excluded` no tricycle, `caps-profile-excluded`
+no-taxi profile + no jeepney) at 3080 pairs each. Suite total is now 36
+configs / 110,880 comparisons. The pre-existing default, profile and
+farepref fixtures were not regenerated or edited (git diff empty for
+`default.json`, `profile-*.json`, `farepref-*.json`); only new `caps-*.json`
+files exist.
+
+### Invariants
+
+`src/data/routes.json` byte-untouched. No fare/ordering/dedupe change on
+existing configs (proven by untouched goldens and the absent/empty
+byte-identical engine test). Engine RangeError contracts preserved including
+`maxFare: 0`. No test weakened: `route-url-task10.test.js` and the parity
+fixtures are unmodified; the only config edits are additive test-discovery
+entries for the new parity file. No new dependencies. Lint zero.
+
+### Local e2e port
+
+`127.0.0.1:4173` was again held by the foreign
+`node scripts/preview-headers.mjs` process (PID 29708 verified via
+`Win32_Process`; script absent from this repo). Not killed. Local e2e ran
+through a temporary `playwright.pr12.config.js` mirror on port 41737
+(deleted before commit), per the PR-04/PR-11 precedent; CI runs the repo
+config on the standard port and is authoritative.
+
+### Review wave (sol-loop + standards/spec/UI/test reviewers)
+
+Two should-level defects and several smaller ones were found and fixed
+before push:
+
+- Effective all-modes detection now uses
+  `areAllModesExcluded(userList, profile)` (profile exclusions count), so
+  "No Taxi / No Moto-Taxi" + the other five toggles shows the all-modes state
+  instead of generic copy.
+- The caps empty-state card is shown only when an uncapped probe proves the
+  cap filtered an otherwise available route; a mode-caused zero keeps the
+  generic copy. Both visible copy and the live region share the same rule.
+- `options.excludedModes` is validated before the endpoint/same-node early
+  returns, matching every other engine option.
+- Cap precision is one domain: all layers round to cents, so
+  `budget=0.004` no longer restores as an invalid draft; URL wire text is
+  plain decimal only; the panel accepts thousands separators because its
+  error text prints them.
+- Cap inputs commit after a 450ms idle or on blur/Enter (no partial-value
+  flashes or bogus announcements); the inline error is `role=alert`.
+- Profile-excluded mode toggles render pressed AND disabled (effective
+  state), with the note; empty-state actions move focus to the first
+  restored route.
+- Empty-state copy uses "within ₱X" (inclusive ceiling), "Re-enable the
+  modes you can use", and the action is "Clear limits".
+- Share fixtures/matrix now cover `exclude=` and `route=`; capped goldens
+  carry an independent property check (fares within the ceiling, walk within
+  the ceiling, excluded modes absent) so a regeneration cannot bake in a cap
+  bug; URL-over-prefs precedence, localStorage persistence without the URL,
+  and stale-route-param removal each have a test.
+
+### Screenshots
+
+`.github/pr-assets/pr12-before-*` (base 2ffbca1) and `pr12-after-*` at
+1440x900 and 390x844: prefs panel empty/valid/invalid, mode toggles,
+caps empty state, all-modes empty state, profile-exclusion note, restored
+full share (prefs) and restored selection (route list). Same capture steps
+and network lockdown as the e2e helper.

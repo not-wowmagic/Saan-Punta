@@ -38,9 +38,51 @@ const nodes = /** @type {import('../types.js').TransitNode[]} */ (routesData.nod
  * @typedef {Object} ParityConfig
  * @property {string} id
  * @property {string} file Fixture filename under fixtures/parity/.
- * @property {'default'|'profiles'|'fareprefs'} group
+ * @property {'default'|'profiles'|'fareprefs'|'caps'} group
  * @property {import('../types.js').RoutingOptions} options
  */
+
+/**
+ * PR-12 capped-search goldens (NEW files only; the pre-existing default,
+ * profile and farepref fixtures stay byte-frozen). Each config exercises a
+ * different newly exposed engine path: a fare ceiling, a walk ceiling, both,
+ * additive mode exclusion, and the union of a profile exclusion with an
+ * additive one.
+ *
+ * @type {ParityConfig[]}
+ */
+const CAP_PARITY_CONFIGS = [
+  {
+    id: 'caps-fare',
+    file: 'caps-fare.json',
+    group: 'caps',
+    options: { maxFare: 50 }
+  },
+  {
+    id: 'caps-walk',
+    file: 'caps-walk.json',
+    group: 'caps',
+    options: { maxWalkDistanceKm: 2 }
+  },
+  {
+    id: 'caps-both',
+    file: 'caps-both.json',
+    group: 'caps',
+    options: { maxFare: 60, maxWalkDistanceKm: 3 }
+  },
+  {
+    id: 'caps-excluded',
+    file: 'caps-excluded.json',
+    group: 'caps',
+    options: { excludedModes: ['tricycle'] }
+  },
+  {
+    id: 'caps-profile-excluded',
+    file: 'caps-profile-excluded.json',
+    group: 'caps',
+    options: { profileId: 'no-taxi-no-moto-taxi', excludedModes: ['jeepney'] }
+  }
+];
 
 /** @type {ParityConfig[]} */
 export const PARITY_CONFIGS = [
@@ -81,11 +123,12 @@ export const PARITY_CONFIGS = [
         })
       )
     )
-  )
+  ),
+  ...CAP_PARITY_CONFIGS
 ];
 
 /**
- * @param {'default'|'profiles'|'fareprefs'} group
+ * @param {'default'|'profiles'|'fareprefs'|'caps'} group
  * @returns {ParityConfig[]}
  */
 export function configsForGroup(group) {

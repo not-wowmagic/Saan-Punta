@@ -1,7 +1,9 @@
-import React, { useState, useRef, useMemo, useCallback, memo } from 'react';
-import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check } from './icons';
-import { PROFILE_LIST } from '../utils/profiles';
+import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import { ArrowUpDown, GraduationCap, Settings, ChevronDown, ChevronUp, Link2, Check, X } from './icons';
+import { PROFILE_LIST, ROUTING_PROFILES, ALL_MODES } from '../utils/profiles';
+import { MODE_LABELS } from '../utils/constants';
 import { buildShareUrl } from '../utils/route-url';
+import { MAX_FARE_CAP, MAX_WALK_CAP, formatCap, validateCapInput } from '../utils/caps';
 import SearchableDropdown from './SearchableDropdown';
 
 /**
@@ -21,9 +23,161 @@ import SearchableDropdown from './SearchableDropdown';
  * @property {(value: 'svc'|'sjt') => void} setTrainPreference
  * @property {import('../utils/types.js').RoutingProfileId} profileId
  * @property {(value: import('../utils/types.js').RoutingProfileId) => void} setProfileId
+ * @property {number} [maxFare]
+ * @property {(value: number|undefined) => void} setMaxFare
+ * @property {number} [maxWalkDistanceKm]
+ * @property {(value: number|undefined) => void} setMaxWalkDistanceKm
+ * @property {import('../utils/types.js').TransportMode[]} excludedModes
+ * @property {(value: import('../utils/types.js').TransportMode[]) => void} setExcludedModes
+ * @property {string} [routeSignature] Selected route identity for share links.
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
  */
+
+/**
+ * One validated cap input. Keeps the user's draft text (so invalid input is
+ * visible and explained, never silently swallowed) while committing only
+ * empty or valid values upward. The draft re-syncs when the stored value
+ * changes from outside (share-link restore, empty-state clear).
+ *
+ * @param {{id: string, label: string, unit: string, value: number|undefined, max: number, errorText: string, onChange: (value: number|undefined) => void}} props
+ * @returns {import('react').JSX.Element}
+ */
+function CapField({ id, label, unit, value, max, errorText, onChange }) {
+  const [draft, setDraft] = useState(() => formatCap(value));
+  const [syncedValue, setSyncedValue] = useState(value);
+  const [showError, setShowError] = useState(false);
+  const commitTimer = useRef(/** @type {number | null} */ (null));
+  // Adjust the draft during render when the stored cap changes from outside
+  // (share-link restore, empty-state clear). Typing commits the same value it
+  // already shows, so no adjustment fires mid-edit.
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    setDraft(formatCap(value));
+    setShowError(false);
+  }
+  const result = validateCapInput(draft, max);
+  const invalid = result.status === 'invalid' && showError;
+  const errorId = `${id}-error`;
+  // A lone '.' / '-' is not a number at all; a trailing dot on digits ("50.")
+  // already parses as 50, so it must commit rather than be discarded on blur.
+  const incomplete = /^\s*(-|\.)\s*$/.test(draft);
+
+  const clearTimer = () => {
+    if (commitTimer.current !== null) {
+      clearTimeout(commitTimer.current);
+      commitTimer.current = null;
+    }
+  };
+
+  /** @param {string} text */
+  const commit = (text) => {
+    const next = validateCapInput(text, max);
+    if (next.status === 'empty') {
+      setShowError(false);
+      if (value !== undefined) {
+        onChange(undefined);
+      }
+      return;
+    }
+    if (next.status === 'valid') {
+      setShowError(false);
+      if (next.value !== value) {
+        onChange(next.value);
+      }
+      return;
+    }
+    if (!incomplete) {
+      setShowError(true);
+    }
+  };
+
+  // Committing on every keystroke flashed caps like "4" while typing "45"
+  // and could announce a bogus zero-route state. Commit after a short idle,
+  // or immediately on blur/Enter; invalid text only explains itself once the
+  // user pauses.
+  useEffect(() => clearTimer, []);
+
+  /** @param {string} text */
+  const handleChange = (text) => {
+    setDraft(text);
+    setShowError(false);
+    clearTimer();
+    commitTimer.current = window.setTimeout(() => commit(text), 450);
+  };
+
+  return (
+    <div className="caps-field">
+      <label className="caps-label" htmlFor={id}>
+        {label} ({unit})
+      </label>
+      <div className={`caps-input-wrap ${invalid ? 'is-invalid' : ''}`}>
+        <input
+          id={id}
+          className="caps-input"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="No limit"
+          value={draft}
+          aria-invalid={invalid ? 'true' : undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          onChange={(e) => handleChange(e.target.value)}
+          onBlur={() => {
+            clearTimer();
+            if (incomplete) {
+              // A pending '.'/'-' is not a value: leave the field empty/clear.
+              setDraft('');
+              setShowError(false);
+              if (value !== undefined) {
+                onChange(undefined);
+              }
+              return;
+            }
+            commit(draft);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              clearTimer();
+              if (incomplete) {
+                setDraft('');
+                setShowError(false);
+                if (value !== undefined) {
+                  onChange(undefined);
+                }
+                return;
+              }
+              commit(draft);
+            }
+          }}
+        />
+        {draft !== '' && (
+          <button
+            type="button"
+            className="caps-clear-btn"
+            aria-label={`Clear ${label.toLowerCase()} limit`}
+            title="Clear limit"
+            onClick={() => {
+              clearTimer();
+              setDraft('');
+              setShowError(false);
+              if (value !== undefined) {
+                onChange(undefined);
+              }
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {invalid && (
+        <p className="caps-error" id={errorId} role="alert">
+          {errorText}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * @param {Props} props
@@ -46,6 +200,13 @@ function RouteSearch(props) {
     setTrainPreference,
     profileId,
     setProfileId,
+    maxFare,
+    setMaxFare,
+    maxWalkDistanceKm,
+    setMaxWalkDistanceKm,
+    excludedModes,
+    setExcludedModes,
+    routeSignature,
     recentSearches = [],
     onSelectRecent
   } = props;
@@ -62,7 +223,14 @@ function RouteSearch(props) {
       startNode,
       destinationNode,
       profileId,
-      isDiscounted
+      isDiscounted,
+      maxFare,
+      maxWalkDistanceKm,
+      tricycleMode,
+      busPreference,
+      trainPreference,
+      excludedModes,
+      routeSignature
     });
     let copied = false;
     try {
@@ -119,6 +287,17 @@ function RouteSearch(props) {
     (id) => nodeNameById[id] ?? id,
     [nodeNameById]
   );
+
+  const activeProfile = ROUTING_PROFILES[profileId];
+  const profileExcludedModes = activeProfile.excludedModes ?? [];
+  /** @param {import('../utils/types.js').TransportMode} mode */
+  const toggleExcludedMode = (mode) => {
+    setExcludedModes(
+      excludedModes.includes(mode)
+        ? excludedModes.filter((entry) => entry !== mode)
+        : [...excludedModes, mode]
+    );
+  };
 
   return (
     <div className="search-container glass-card animate-fade-in" id="route-search-panel">
@@ -296,6 +475,67 @@ function RouteSearch(props) {
                   Single Ticket
                 </button>
               </div>
+            </div>
+
+            {/* Hard ceilings (PR-12 slice 3): optional, validated inline. */}
+            <div className="preference-item">
+              <span className="preference-title" id="limits-label">Fare & Walk Limits:</span>
+              <div className="caps-fields" role="group" aria-labelledby="limits-label">
+                <CapField
+                  id="max-fare-input"
+                  label="Maximum fare"
+                  unit="pesos"
+                  value={maxFare}
+                  max={MAX_FARE_CAP}
+                  errorText={`Enter a fare above ₱0 and up to ₱${MAX_FARE_CAP.toLocaleString('en-US')}.`}
+                  onChange={setMaxFare}
+                />
+                <CapField
+                  id="max-walk-input"
+                  label="Maximum walking distance"
+                  unit="km"
+                  value={maxWalkDistanceKm}
+                  max={MAX_WALK_CAP}
+                  errorText={`Enter a distance above 0 and up to ${MAX_WALK_CAP.toLocaleString('en-US')} km.`}
+                  onChange={setMaxWalkDistanceKm}
+                />
+              </div>
+            </div>
+
+            {/* Per-mode exclusion (PR-12 slice 9). Pressed = the mode is
+                excluded by the user OR the active profile (profile modes are
+                disabled and disclosed below); the engine unions both. */}
+            <div className="preference-item">
+              <span className="preference-title" id="excluded-modes-label">Modes to avoid:</span>
+              <div
+                className="preference-options-row mode-options-row"
+                role="group"
+                aria-labelledby="excluded-modes-label"
+              >
+                {ALL_MODES.map((mode) => {
+                  const profileExcluded = profileExcludedModes.includes(mode);
+                  const isExcluded = profileExcluded || excludedModes.includes(mode);
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`pref-btn ${isExcluded ? 'active' : ''}`}
+                      aria-pressed={isExcluded}
+                      disabled={profileExcluded}
+                      title={profileExcluded ? 'Excluded by the active profile' : undefined}
+                      onClick={() => toggleExcludedMode(mode)}
+                    >
+                      {MODE_LABELS[mode]}
+                    </button>
+                  );
+                })}
+              </div>
+              {profileExcludedModes.length > 0 && (
+                <p className="pref-note">
+                  Profile "{activeProfile.label}" already excludes{' '}
+                  {profileExcludedModes.map((mode) => MODE_LABELS[mode]).join(', ')}.
+                </p>
+              )}
             </div>
           </div>
         )}

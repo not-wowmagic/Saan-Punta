@@ -13,8 +13,12 @@
  * INPUTS ONLY — never derived results:
  *   { version, startNode, destinationNode, isDiscounted,
  *     tricycleMode, busPreference, trainPreference, profileId }
+ * Optional inputs (maxFare, maxWalkDistanceKm, excludedModes) are written only
+ * when set: absent means "no cap / no exclusions", keeping older payloads and
+ * the persisted key list stable.
  */
-import { DEFAULT_PROFILE_ID, ROUTING_PROFILES } from './profiles';
+import { DEFAULT_PROFILE_ID, ROUTING_PROFILES, sanitizeModeList } from './profiles';
+import { MAX_FARE_CAP, MAX_WALK_CAP, normalizeCap } from './caps';
 
 /** @type {string} */
 export const PREFERENCES_STORAGE_KEY = 'saan_punta_preferences';
@@ -30,8 +34,10 @@ export const PREFERENCES_SCHEMA_VERSION = 1;
  * @property {'aircon'|'ordinary'} busPreference Bus class toggle.
  * @property {'svc'|'sjt'} trainPreference Train ticket toggle.
  * @property {import('./types.js').RoutingProfileId} profileId Active routing profile.
+ * @property {number} [maxFare] Positive fare cap in pesos; absent = no cap.
+ * @property {number} [maxWalkDistanceKm] Positive walking cap in km; absent = no cap.
+ * @property {import('./types.js').TransportMode[]} [excludedModes] User-excluded modes; absent/empty = none.
  */
-
 /** @type {PersistedPreferences} */
 export const DEFAULT_PREFERENCES = {
   startNode: '',
@@ -147,6 +153,7 @@ export function sanitizePreferences(parsed, validNodeIds = undefined) {
     typeof value === 'string' && (validNodeIds === undefined || validNodeIds.has(value))
       ? value
       : '';
+  const excludedModes = sanitizeModeList(source.excludedModes);
   return {
     startNode: nodeId(source.startNode),
     destinationNode: nodeId(source.destinationNode),
@@ -154,7 +161,10 @@ export function sanitizePreferences(parsed, validNodeIds = undefined) {
     tricycleMode: pickAllowed(source.tricycleMode, ['shared', 'special'], 'shared'),
     busPreference: pickAllowed(source.busPreference, ['aircon', 'ordinary'], 'aircon'),
     trainPreference: pickAllowed(source.trainPreference, ['svc', 'sjt'], 'svc'),
-    profileId: pickAllowed(source.profileId, profileIds, DEFAULT_PROFILE_ID)
+    profileId: pickAllowed(source.profileId, profileIds, DEFAULT_PROFILE_ID),
+    maxFare: normalizeCap(source.maxFare, MAX_FARE_CAP),
+    maxWalkDistanceKm: normalizeCap(source.maxWalkDistanceKm, MAX_WALK_CAP),
+    excludedModes: excludedModes.length === 0 ? undefined : excludedModes
   };
 }
 

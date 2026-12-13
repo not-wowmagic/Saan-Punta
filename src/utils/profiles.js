@@ -64,6 +64,79 @@ export const ROUTING_PROFILES = {
 
 /** @type {import('./types.js').RoutingProfileId} */
 export const DEFAULT_PROFILE_ID = 'recommended';
+
+/**
+ * Every transport mode the engine can traverse, in dataset order. Derived
+ * from MODE_SPEED_KMH so a future mode cannot be addable to the UI but
+ * unknown to validation.
+ *
+ * @type {readonly import('./types.js').TransportMode[]}
+ */
+export const ALL_MODES = Object.freeze(
+  /** @type {import('./types.js').TransportMode[]} */ (Object.keys(MODE_SPEED_KMH))
+);
+
+/**
+ * Effective hard mode exclusion for one search: the union of the active
+ * profile's exclusions and the caller's additive `options.excludedModes`.
+ * Absent/null/empty options change nothing, so legacy callers are
+ * byte-identical. Unknown entries are programmer errors and throw, matching
+ * the engine's profile/algorithm/ceiling validation convention; the UI only
+ * ever sends the known mode list.
+ *
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile.
+ * @returns {Set<string>}
+ * @throws {RangeError} When excludedModes is not an array of known modes.
+ */
+export function resolveExcludedModes(options = {}, profile = undefined) {
+  const excluded = new Set(profile?.excludedModes ?? []);
+  const configured = options.excludedModes;
+  if (configured === undefined || configured === null) {
+    return excluded;
+  }
+  if (!Array.isArray(configured)) {
+    throw new RangeError(`Invalid excludedModes: ${configured}`);
+  }
+  for (const mode of configured) {
+    if (!ALL_MODES.includes(mode)) {
+      throw new RangeError(`Unknown excluded mode: ${mode}`);
+    }
+    excluded.add(mode);
+  }
+  return excluded;
+}
+
+/**
+ * Normalizes an untrusted mode list (persisted prefs, share URL) to known
+ * modes only, de-duplicated and in canonical dataset order. Unknown entries
+ * are dropped rather than thrown: untrusted storage/URL data must never
+ * crash a load, while direct engine callers keep the RangeError contract.
+ *
+ * @param {unknown} value
+ * @returns {import('./types.js').TransportMode[]}
+ */
+export function sanitizeModeList(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const provided = new Set(value);
+  return ALL_MODES.filter((mode) => provided.has(mode));
+}
+
+/**
+ * True when the union of the profile's exclusions and the user's list leaves
+ * no traversable mode. Derived here (next to ALL_MODES) so the UI cannot
+ * re-implement the subset invariant with a length comparison.
+ *
+ * @param {import('./types.js').TransportMode[]|undefined} excludedModes
+ * @param {import('./types.js').RoutingProfile} [profile]
+ * @returns {boolean}
+ */
+export function areAllModesExcluded(excludedModes, profile = undefined) {
+  const effective = new Set([...(profile?.excludedModes ?? []), ...sanitizeModeList(excludedModes)]);
+  return ALL_MODES.every((mode) => effective.has(mode));
+}
 /** @type {ReadonlyArray<{id: import('./types.js').RoutingProfileId, label: string}>} */
 export const PROFILE_LIST = Object.values(ROUTING_PROFILES).map(({ id, label }) => ({
   id: /** @type {import('./types.js').RoutingProfileId} */ (id),

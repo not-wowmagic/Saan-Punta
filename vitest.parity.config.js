@@ -11,7 +11,8 @@ export default mergeConfig(
       include: [
         'src/utils/__tests__/parity-default.test.js',
         'src/utils/__tests__/parity-profiles.test.js',
-        'src/utils/__tests__/parity-fareprefs.test.js'
+        'src/utils/__tests__/parity-fareprefs.test.js',
+        'src/utils/__tests__/parity-caps.test.js'
       ]
     }
   })

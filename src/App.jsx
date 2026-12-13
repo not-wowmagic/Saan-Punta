@@ -1,10 +1,12 @@
 import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
+import { getCheapestRoute } from './utils/dijkstra';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
-import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAMS } from './utils/route-url';
-import { ROUTING_PROFILES } from './utils/profiles';
+import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, ROUTE_URL_FIELD_BY_PARAM, routeSignature, findRouteIndexBySignature } from './utils/route-url';
+import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state';
+import { ROUTING_PROFILES, sanitizeModeList, areAllModesExcluded } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
 import RouteSearch from './components/RouteSearch';
@@ -21,6 +23,8 @@ const DATASET_URL = `${import.meta.env.BASE_URL}${DATASET_ASSET_PATH}`;
 const EMPTY_NODES = [];
 /** @type {import('./utils/types.js').TransitLeg[]} */
 const EMPTY_LEGS = [];
+/** @type {import('./utils/types.js').TransportMode[]} */
+const EMPTY_MODES = [];
 
 /**
  * One reducer for the seven persisted inputs plus the selected route
@@ -77,7 +81,72 @@ const samePrefs = (a, b) =>
   a.tricycleMode === b.tricycleMode &&
   a.busPreference === b.busPreference &&
   a.trainPreference === b.trainPreference &&
-  a.profileId === b.profileId;
+  a.profileId === b.profileId &&
+  a.maxFare === b.maxFare &&
+  a.maxWalkDistanceKm === b.maxWalkDistanceKm &&
+  sameModes(a.excludedModes, b.excludedModes);
+
+/**
+ * Order-insensitive mode-list equality (lists are stored canonically, but
+ * the guard must not persist on an equal set reordered by any caller).
+ *
+ * @param {string[]|undefined} a
+ * @param {string[]|undefined} b
+ * @returns {boolean}
+ */
+function sameModes(a, b) {
+  const left = a ?? EMPTY_MODES;
+  const right = b ?? EMPTY_MODES;
+  return left.length === right.length && left.every((mode) => right.includes(mode));
+}
+
+/**
+ * Drops address-bar params the decoder rejected, so a link never advertises
+ * state the app does not use (`budget=banana` with a persisted cap, etc.).
+ * replaceState only: no history entry.
+ *
+ * @param {Set<string>} decodedFields
+ */
+function dropRejectedUrlParams(decodedFields) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  for (const [param, field] of Object.entries(ROUTE_URL_FIELD_BY_PARAM)) {
+    if (params.has(param) && !decodedFields.has(field)) {
+      params.delete(param);
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return;
+  }
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  );
+}
+
+/** Drops a route= signature that selected nothing (replaceState only). */
+function dropRouteParamFromUrl() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('route')) {
+    return;
+  }
+  params.delete('route');
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  );
+}
 
 
 /**
@@ -102,7 +171,10 @@ export default function App() {
     ...DEFAULT_PREFERENCES,
     selectedRouteIndex: 0
   });
-  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, selectedRouteIndex } = prefsState;
+  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, excludedModes: excludedModesPref, selectedRouteIndex } = prefsState;
+  const excludedModes = excludedModesPref ?? EMPTY_MODES;
+  const activeProfileConfig = ROUTING_PROFILES[profileId];
+  const allModesExcluded = areAllModesExcluded(excludedModes, activeProfileConfig);
 
   // Stable setter identities so memoized RouteSearch/RouteList keep
   // bailing out on unrelated renders (dispatch itself is stable).
@@ -118,6 +190,18 @@ export default function App() {
   const setBusPreference = useCallback((/** @type {'aircon'|'ordinary'} */ value) => setPrefs({ busPreference: value }), [setPrefs]);
   const setTrainPreference = useCallback((/** @type {'svc'|'sjt'} */ value) => setPrefs({ trainPreference: value }), [setPrefs]);
   const setProfileId = useCallback((/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value }), [setPrefs]);
+  const setMaxFare = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxFare: value }), [setPrefs]);
+  const setMaxWalkDistanceKm = useCallback((/** @type {number|undefined} */ value) => setPrefs({ maxWalkDistanceKm: value }), [setPrefs]);
+  const clearCaps = useCallback(
+    () => setPrefs({ maxFare: undefined, maxWalkDistanceKm: undefined }),
+    [setPrefs]
+  );
+  const setExcludedModes = useCallback(
+    (/** @type {import('./utils/types.js').TransportMode[]} */ modes) =>
+      setPrefs({ excludedModes: modes.length === 0 ? undefined : sanitizeModeList(modes) }),
+    [setPrefs]
+  );
+  const clearExcludedModes = useCallback(() => setPrefs({ excludedModes: undefined }), [setPrefs]);
   const setSelectedRouteIndex = useCallback(
     (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index }),
     []
@@ -128,6 +212,9 @@ export default function App() {
   );
   const recordedPairRef = useRef(/** @type {string | null} */ (null));
   const lastSavedPrefs = useRef({ ...DEFAULT_PREFERENCES });
+  // Route selection requested by a share link, applied once results settle
+  // (the route list needs the dataset and the active inputs first).
+  const pendingRouteSignature = useRef(/** @type {string | null} */ (null));
 
   // Load once, then hydrate inputs once. Precedence: valid URL deep-link
   // params WIN over persisted preferences, which win over defaults.
@@ -150,8 +237,11 @@ export default function App() {
           typeof window !== 'undefined' ? window.location.search : '',
           { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
         );
-        const merged = { ...persisted, ...fromUrl };
+        const { routeSignature: requestedRoute, ...fromUrlPrefs } = fromUrl;
+        dropRejectedUrlParams(new Set(Object.keys(fromUrl)));
+        const merged = { ...persisted, ...fromUrlPrefs };
         lastSavedPrefs.current = { ...merged };
+        pendingRouteSignature.current = requestedRoute ?? null;
         setDataset(expanded);
         dispatchPrefs({ type: 'HYDRATE', prefs: merged });
         setRecentSearches(loadRecentSearches(undefined, ids));
@@ -182,50 +272,18 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
-      profileId
+      profileId,
+      maxFare,
+      maxWalkDistanceKm,
+      excludedModes
     };
     if (samePrefs(current, lastSavedPrefs.current)) {
       return;
     }
     lastSavedPrefs.current = current;
     savePreferences(current);
-  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId]);
+  }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm, excludedModes]);
 
-  // Keep the URL in sync after user changes (replaceState only — no history
-  // spam, back/forward intact). Loading and mount runs are skipped so
-  // applying a deep link never rewrites the URL by itself; unrelated
-  // params are preserved.
-  const urlSyncInitialized = useRef(false);
-  useEffect(() => {
-    if (!hydrated) {
-      return;
-    }
-    if (!urlSyncInitialized.current) {
-      urlSyncInitialized.current = true;
-      return;
-    }
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const params = new URLSearchParams(window.location.search);
-    const encoded = new URLSearchParams(
-      encodeRouteParams({ startNode, destinationNode, profileId, isDiscounted })
-    );
-    for (const key of Object.values(ROUTE_URL_PARAMS)) {
-      if (encoded.has(key)) {
-        params.set(key, encoded.get(key) ?? '');
-      } else {
-        params.delete(key);
-      }
-    }
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-    );
-  }, [hydrated, startNode, destinationNode, profileId, isDiscounted]);
-  
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 
   // ponytail: Pre-build an O(1) index map for node lookups to avoid O(N) array search on every render/leg
@@ -250,10 +308,55 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
+      maxFare,
+      maxWalkDistanceKm,
       maxRoutes: 15,
+      excludedModes,
       coordsById
     });
-  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, coordsById]);
+  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, maxFare, maxWalkDistanceKm, excludedModes, coordsById]);
+
+  // Is the fare/walk ceiling the actual cause of an empty result? Only ask
+  // when a capped search came back empty: re-run once WITHOUT the caps but
+  // with the same modes/profile. If that yields routes, the cap filtered
+  // them; if it also yields nothing, the exclusions are to blame and the
+  // generic copy is the honest one. One extra search only in the empty case.
+  const capped = maxFare !== undefined || maxWalkDistanceKm !== undefined;
+  const capsAreCause = useMemo(() => {
+    if (
+      !capped ||
+      allRoutes.length > 0 ||
+      !startNode ||
+      !destinationNode ||
+      startNode === destinationNode
+    ) {
+      return false;
+    }
+    return (
+      getCheapestRoute(legs, startNode, destinationNode, {
+        profileId,
+        tricycleMode,
+        busPreference,
+        trainPreference,
+        isDiscounted,
+        excludedModes,
+        coordsById
+      }) !== null
+    );
+  }, [
+    capped,
+    allRoutes.length,
+    legs,
+    startNode,
+    destinationNode,
+    isDiscounted,
+    profileId,
+    tricycleMode,
+    busPreference,
+    trainPreference,
+    excludedModes,
+    coordsById
+  ]);
 
   // Record a search only when it actually ran successfully: both endpoints
   // set and distinct, and at least one route computed. Recomputations for
@@ -278,6 +381,85 @@ export default function App() {
   }, [startNode, destinationNode, allRoutes.length, validNodeIds]);
 
   const activeRoute = allRoutes[selectedRouteIndex] || null;
+  const activeSignature = activeRoute ? routeSignature(activeRoute) : undefined;
+
+  // Apply a share link's selected route once results exist. The pending
+  // signature is consumed exactly once: an unknown route (caps/profile
+  // changed it away) leaves the default first-route selection alone.
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    const pending = pendingRouteSignature.current;
+    if (pending === null) {
+      return;
+    }
+    // Consume the pending signature on the first hydrated render even when
+    // the endpoints are unusable: a later unrelated search must not adopt it.
+    pendingRouteSignature.current = null;
+    if (!startNode || !destinationNode) {
+      dropRouteParamFromUrl();
+      return;
+    }
+    const index = findRouteIndexBySignature(allRoutes, pending);
+    if (index >= 0) {
+      if (index !== selectedRouteIndex) {
+        setSelectedRouteIndex(index);
+      }
+      return;
+    }
+    // Unknown route: keep the default selection and drop the stale param so
+    // the address bar never advertises a route that is not displayed.
+    dropRouteParamFromUrl();
+  }, [hydrated, startNode, destinationNode, allRoutes, selectedRouteIndex, setSelectedRouteIndex]);
+
+  // Keep the URL in sync after user changes (replaceState only — no history
+  // spam, back/forward intact). Loading and mount runs are skipped so
+  // applying a deep link never rewrites the URL by itself; unrelated
+  // params are preserved. Selection changes ride the same replaceState.
+  const urlSyncInitialized = useRef(false);
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    if (!urlSyncInitialized.current) {
+      urlSyncInitialized.current = true;
+      return;
+    }
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const encoded = new URLSearchParams(
+      encodeRouteParams({
+        startNode,
+        destinationNode,
+        profileId,
+        isDiscounted,
+        maxFare,
+        maxWalkDistanceKm,
+        tricycleMode,
+        busPreference,
+        trainPreference,
+        excludedModes,
+        routeSignature: activeSignature
+      })
+    );
+    for (const key of ROUTE_URL_PARAM_NAMES) {
+      if (encoded.has(key)) {
+        params.set(key, encoded.get(key) ?? '');
+      } else {
+        params.delete(key);
+      }
+    }
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    );
+  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference, excludedModes, activeSignature]);
+
 
   // Polite results announcement (PR-11 slices 4+9 review): owned here,
   // always mounted, so the zero-results and same-location branches
@@ -293,14 +475,18 @@ export default function App() {
       text = '';
     } else if (startNode === destinationNode) {
       text = 'Starting point and destination are the same location.';
+    } else if (allModesExcluded) {
+      text = ALL_MODES_EXCLUDED_MESSAGE;
     } else if (allRoutes.length === 0) {
-      text = `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
+      text =
+        (capsAreCause ? capLimitMessage({ maxFare, maxWalkDistanceKm }) : null) ??
+        `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
     } else {
       text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
     }
     const timer = setTimeout(() => setAnnouncement(text), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById]);
+  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, capsAreCause]);
 
   return (
     <div className="app-container">
@@ -382,6 +568,13 @@ export default function App() {
                 setTrainPreference={setTrainPreference}
                 profileId={profileId}
                 setProfileId={setProfileId}
+                maxFare={maxFare}
+                setMaxFare={setMaxFare}
+                maxWalkDistanceKm={maxWalkDistanceKm}
+                setMaxWalkDistanceKm={setMaxWalkDistanceKm}
+                excludedModes={excludedModes}
+                setExcludedModes={setExcludedModes}
+                routeSignature={activeSignature}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
                   setPrefs({ startNode: entry.from, destinationNode: entry.to });
@@ -395,6 +588,12 @@ export default function App() {
                 nodesById={nodesById}
                 startNode={startNode}
                 destinationNode={destinationNode}
+                maxFare={maxFare}
+                maxWalkDistanceKm={maxWalkDistanceKm}
+                onClearCaps={clearCaps}
+                allModesExcluded={allModesExcluded}
+                capsAreCause={capsAreCause}
+                onClearExcludedModes={clearExcludedModes}
               />
             </section>
 
