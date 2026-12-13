@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
-
 :root {
   --bg-primary: #020617;
   --bg-secondary: #0b1329;
@@ -49,8 +47,14 @@
   --mode-tricycle-text: #fdba74;
   --warning-moto-text: #a5f3fc;
 
-  --font-display: 'Outfit', 'Inter', sans-serif;
-  --font-sans: 'Inter', sans-serif;
+  /* System stacks (PR-10 slice 4): measured self-hosted latin woff2
+     for the 7 actually-used faces (Inter 400-700 + Outfit 600-800;
+     Inter 300 and Outfit 400/500 were loaded but unused) totals
+     290,348B raw. System stack ships 0B and wins per the bytes rule;
+     display stack leads with Avenir Next where present to keep the
+     geometric heading feel. Full table in DECISIONS.md. */
+  --font-display: 'Avenir Next', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   
   /* 4px spacing grid (PR-10 slice 2). Legacy 6/10/14/18/28px outliers
      snapped to the nearest grid step; each shift is at most 4px and
