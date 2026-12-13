@@ -26,7 +26,7 @@ import {
 import { MinHeap } from './min-heap';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
-import { resolveProfile } from './profiles';
+import { resolveExcludedModes, resolveProfile } from './profiles';
 
 /** @typedef {{nodeId: string, serviceKey: import('./types.js').ServiceKey|null}} SearchState */
 /**
@@ -437,7 +437,7 @@ export function dijkstraSearch(
   }
 
   const { transferPenalty } = profile.weights;
-  const excludedModes = new Set(profile.excludedModes ?? []);
+  const excludedModes = resolveExcludedModes(options, profile);
   /** @type {HeuristicFunction} */
   const heuristic =
     algorithm === 'astar' ? buildHeuristic(coordsById, endNodeId, profile) : () => 0;

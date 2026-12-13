@@ -31,7 +31,7 @@ import { MinHeap } from './min-heap';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
 import { dijkstraSearch, resolveAlgorithm } from './dijkstra';
-import { resolveProfile } from './profiles';
+import { resolveExcludedModes, resolveProfile } from './profiles';
 
 const DEFAULT_MAX_ROUTES = 5;
 
@@ -226,6 +226,8 @@ export function findRouteAlternatives(
   // and resolved again by each dijkstraSearch call (first search and every
   // spur), so an unknown value still throws here before any early return.
   resolveAlgorithm(options);
+  // Validation only: the union is rebuilt per search with the same result.
+  resolveExcludedModes(options, profile);
   const { coordsById } = options;
   const constraints = resolveConstraints(options);
   const { limit, explicitK } = resolveMaxRoutes({

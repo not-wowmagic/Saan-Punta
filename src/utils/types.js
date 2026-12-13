@@ -74,6 +74,7 @@
  * @property {RoutingProfileId} [profileId] Routing profile id (see utils/profiles.js); omitted = pure-fare legacy ranking.
  * @property {number|null} [maxFare] Hard ceiling (pesos) on the TOTAL post-discount fare of the complete path; undefined/null = unconstrained.
  * @property {number|null} [maxWalkDistanceKm] Hard ceiling (km) on the TOTAL walking distance of the complete path; undefined/null = unconstrained.
+ * @property {import('./types.js').TransportMode[]|null} [excludedModes] ADDITIVE mode exclusions unioned with the active profile's excludedModes; absent/null/empty = profile-only. Unknown modes throw RangeError.
  * @property {number|null} [maxRoutes] Explicit alternatives cap K for findRouteAlternatives (must be a non-negative integer when set; 0 returns []). Passing K also enables fare-band dedupe; absent/null keeps the legacy default (5, signature-only dedupe).
  * @property {'dijkstra'|'astar'} [algorithm] Search algorithm for the single-best engines and for k-shortest spur searches (default 'dijkstra'); 'astar' uses a profile-derived admissible heuristic when coordinates are supplied.
  * @property {CoordsById} [coordsById] Optional node coordinate index (id → lat/lng) enabling the A* heuristic. Omitted = h ≡ 0, so 'astar' behaves exactly like 'dijkstra'. Threaded from App into findRouteAlternatives; it never changes Dijkstra output.
