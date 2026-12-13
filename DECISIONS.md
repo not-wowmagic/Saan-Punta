@@ -1158,11 +1158,11 @@ temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
   equal `Available Route Options (<rendered card count>)`.
 - **Slice 13 - BUDGET CHECKPOINT.** Final build (repo script method,
   Node zlib gzipSync default; numbers after the review-wave fixes
-  below): JS total 128,895B (index 82,841B + RouteMap 46,054B), CSS
+  below): JS total 128,911B (index 82,841B + RouteMap 46,070B), CSS
   total 10,906B PASS (hard gate, < 15,360B), dataset asset 8,492B gzip
   (reported, unchanged). Deltas vs base 132,044B JS / 10,742B CSS: JS
-  -3,149B (rung 2 react-leaflet -1,354B; rung 5 lucide inline -1,945B
-  in-bundle; slices 6-12 + review fixes net +150B), CSS
+  -3,133B (rung 2 react-leaflet -1,354B; rung 5 lucide inline -1,945B
+  in-bundle; slices 6-12 + review fixes net +166B), CSS
   +164B (new classes, still PASS with 4,454B headroom). Rung 6 lazy
   modal/dropdown EVALUATED + DECLINED (measured in review wave): Vite
   lib probes (react external) give DisclaimerModal bundle gzip 4,828B
@@ -1174,9 +1174,9 @@ temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
   compliance notice behind a chunk fetch + Suspense gap on first
   paint), and SearchableDropdown is the primary input control in both
   search fields (lazy makes first interaction wait on a chunk).
-  RouteMap/Leaflet is already the lazy chunk. Arithmetic: 128,895B is
+  RouteMap/Leaflet is already the lazy chunk. Arithmetic: 128,911B is
   still OVER the
-  102,400B (100KB) budget by 26,495B. The index chunk alone
+  102,400B (100KB) budget by 26,511B. The index chunk alone
   (82,841B) is under budget; total-JS counts the lazy Leaflet chunk per
   §4 literal. No remaining ladder rung reaches 100KB total without
   removing Leaflet or React (out of scope) - floor is structural.
@@ -1242,4 +1242,4 @@ temporary alt-port 41737 config, deleted uncommitted; CI authoritative).
   future memo boundary. Re-gate after fixes: `check:full` PASS 8/8
   (validate 1.2s, lint 0.9s zero warnings, typecheck 1.0s, unit 342
   21.6s, parity 47.1s diff-empty, build 1.5s, bundle 1.0s, e2e 20/20
-  42.8s). Bundle final: JS 128,895B, CSS 10,906B PASS, dataset 8,492B.
+  42.8s). Bundle final: JS 128,911B, CSS 10,906B PASS, dataset 8,492B.
