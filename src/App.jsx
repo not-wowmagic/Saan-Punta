@@ -183,6 +183,12 @@ export default function App() {
     return Object.fromEntries(nodes.map(n => [n.id, n]));
   }, [nodes]);
 
+  // Coordinates for the optional A* heuristic (see RoutingOptions.coordsById);
+  // the default Dijkstra path ignores them.
+  const coordsById = useMemo(() => {
+    return new Map(nodes.map((n) => [n.id, { lat: n.lat, lng: n.lng }]));
+  }, [nodes]);
+
   // ponytail: memoize route computation and display list to prevent recalculations on every render
   const allRoutes = useMemo(() => {
     if (!startNode || !destinationNode || startNode === destinationNode) {
@@ -194,9 +200,10 @@ export default function App() {
       tricycleMode,
       busPreference,
       trainPreference,
-      maxRoutes: 15
+      maxRoutes: 15,
+      coordsById
     });
-  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference]);
+  }, [legs, startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference, coordsById]);
 
   const routes = allRoutes;
 

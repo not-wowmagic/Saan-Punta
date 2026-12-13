@@ -203,6 +203,34 @@ export function makeFarePricer(options = {}, profile = undefined) {
 }
 
 /**
+ * Builds the fare/cost pair used by one search (or, when ceilings differ
+ * only, by a group of searches such as Yen spurs). The fare pricer is shared
+ * through the leg cache; the composed cost is memoized once per edge, since it
+ * depends only on edge + options + profile (never on ceilings or service
+ * state).
+ *
+ * @param {import('./types.js').RoutingOptions} [options]
+ * @param {import('./types.js').RoutingProfile} [profile] Already-resolved profile, when the caller has one.
+ * @returns {import('./types.js').EdgePricing}
+ */
+export function makeEdgePricing(options = {}, profile = undefined) {
+  const fare = makeFarePricer(options, profile);
+  /** @type {Map<import('./types.js').RoutingEdge, number>} */
+  const costByEdge = new Map();
+  return {
+    fare,
+    cost: (edge) => {
+      let cost = costByEdge.get(edge);
+      if (cost === undefined) {
+        cost = calculateEdgeCost(edge, options, profile, fare(edge));
+        costByEdge.set(edge, cost);
+      }
+      return cost;
+    }
+  };
+}
+
+/**
  * Post-discount fare consumed by one directed edge (constraint resource).
  * Convenience wrapper for one-off callers; search loops build
  * makeFarePricer once instead.

@@ -854,3 +854,203 @@ other sessions): gates and benches ran directly, wall times in the PR body.
   stays; no further splitting of the single loop without measured need. The
   parity harness forwarding constrained/A* options would add golden configs
   (a fixture rewrite) and is a later test-infra change, not this dedupe.
+
+## PR-07 - Yen + A* honesty (2026-12-13)
+
+Branch `slim/pr07-yen-astar` from `51ce6a8`. Slices are atomic commits; the
+lead-assigned regression check came first and produced no code change.
+
+### Lead task: verify PR-06's single-query "regressions"
+
+**Verdict: no real regression. The reported +26.8% (dijkstra single best) and
++28.7% (astar recommended) were noise at microsecond scale, not a PR-06
+overhead.** No fix commit was needed; the evidence is below and measured on
+base `065c9ed` vs PR-06 head `51ce6a8`.
+
+Method (differential loop, `diagnosing-bugs` phase 1-2): one node process per
+leg, each importing one engine snapshot (base worktree at `065c9ed` vs
+current tree), warming, then timing every call with `performance.now()`.
+Pairs are interleaved A/B/B/A (and H/B/B/H on odd pairs), `PAIRS=8`, so
+machine drift cancels; a separate in-process A/B/B/A run (`PAIRS=6`, both
+engines loaded side by side) cross-checks. Reported per bench: median of all
+calls, 10%-trimmed mean, and the IQR of the 16 (or 12) per-process medians.
+
+| bench | base ms | head ms | median delta | trimmed delta | IQR base | IQR head |
+| --- | --- | --- | --- | --- | --- | --- |
+| real dijkstra single best | 0.0580 | 0.0589 | +1.6% | +5.3% | 0.0576-0.0614 | 0.0584-0.0666 |
+| real astar (recommended) | 0.4244 | 0.4081 | -3.8% | -5.9% | 0.4191-0.4309 | 0.4013-0.4307 |
+| real astar (h=0) | 0.0588 | 0.0601 | +2.2% | +0.5% | 0.0584-0.0640 | 0.0587-0.0647 |
+| real dijkstra constrained | 0.6765 | 0.6846 | +1.2% | -9.5% | 0.6168-0.7923 | 0.6134-0.7686 |
+| 40x40 dijkstra | 3.6360 | 3.6773 | +1.1% | +3.0% | 3.2762-4.1155 | 3.1538-4.1963 |
+| 40x40 astar (h=0) | 4.3672 | 3.8161 | -12.6% | -6.1% | 3.6471-5.0743 | 3.5348-4.3502 |
+
+The in-process run agreed within noise except 40x40 dijkstra (+15.8% median
+there, +1.1% process-level), which is why the process-isolated run is the
+reported one. Every IQR overlaps or the head is faster; nothing reaches 20%.
+PR-06's own residual constrained +15% did not reproduce (trimmed -9.5%).
+
+Cause isolation (V8 inspector CPU profiles, 100µs sampling, same work):
+base real dijkstra `dijkstraSearch` 45.7% self, `edgeCostFor` 18.9%, fare
+pricer closure 13.7%, GC 4.6%; head real `search` 45.7%, `edgeCostFor` 17.5%,
+fare closure 13.3%, GC 6.7%. 40x40: base 50.8/16.2/19.4/2.1 GC; head
+50.2/16.4/19.0/2.1. The unified loop simply moved the frame name; total
+sampled time was not higher for head (real 1.59s vs 1.90s, 40x40 2.51s vs
+2.56s). No new hot spot exists, so nothing was "fixed" to chase noise. The
+micro-benchmark spread (min-max >2x) is the real finding; CI's >20%-vs-
+baseline flag remains informational.
+
+### Decisions
+
+- **coordsById is an option, not a positional argument.** `RoutingOptions`
+  gains optional `coordsById: Map<id,{lat,lng}>`; App memoizes it beside
+  `nodesById` and passes it into `findRouteAlternatives`. A seventh
+  positional parameter would have been less discoverable and more fragile
+  than the options object every other routing knob already uses; omitting it
+  is fully backward compatible (h ≡ 0).
+- **App stays on Dijkstra.** A* is opt-in (`algorithm:'astar'` + coords).
+  Production route identity and ordering therefore keep matching the frozen
+  Dijkstra goldens exactly. Enabling A* in App would change tie
+  representatives (see below) for no user-visible benefit; the capacity is
+  wired and proven, not switched on.
+- **A* is now honest, including its tie behaviour.** `findRouteAlternatives`
+  passes `coordsById` to the first and every spur search, and the shared
+  pricing memo, so the heuristic is actually used. A* preserves optimal
+  costs (admissible/consistent h, proven dataset-wide), but among equal-cost
+  alternatives it can pick a different tie representative than Dijkstra.
+  With no explicit K (signature-only dedupe) the alternative set and cost
+  sequence are identical; with explicit K the fare-band collapse can pick a
+  different representative for an equal-cost tie, so 10/160 sampled
+  pair/profile combinations returned a different equal-cost set while all
+  160 cost sequences matched exactly. This is the assignment's permitted
+  tie-order shift; goldens are Dijkstra and do not cover Yen+A*.
+- **The old "astar is accepted-and-ignored" assertion was replaced, not
+  weakened.** It froze behaviour the assignment asked to wire honestly. The
+  new assertions are stronger: no-coords Yen+A* is still byte-identical to
+  Dijkstra; 8 pairs x 8 profiles compare the exact internal cost sequence
+  (and, without explicit K, the full alternative multiset); a synthetic
+  equal-cost fixture proves the heuristic changes both the first search's
+  and a spur search's tie choice while costs and the alternative set stay
+  identical; A* is proven to pop and relax strictly fewer nodes on a
+  cross-city pair; and admissibility is machine-checked on every dataset
+  edge for every profile plus every ordered pair (recommended).
+- **Ban sets replicate the clone exactly.** The deleted `cloneGraphWithout`
+  omitted banned node buckets and filtered edges whose reference or
+  destination was banned. `dijkstraSearch` now takes
+  `{nodes, edges}` and applies the same filters before the examined-edge
+  counter and relaxation; the start node's bucket is skipped when banned.
+  The ban node set is grown incrementally per spur (froms of the root
+  prefix), and the reference oracle test compares paths, costs and stats
+  against a verbatim copy of the old clone over real spur states, with
+  constraints and with A*.
+- **Prefix index keeps floating-point order.** `indexPath` computes, once per
+  accepted path, the key/signature/score/fare/walk of every prefix using the
+  same `total + (edgeCost + transitionCost)` grouping and edge order as
+  `scoreEdgeSequence`/`accumulateEdgeResources`, so candidate costs and
+  bands stay bit-identical (asserted with exact equality, not `closeTo`).
+- **Candidate heap keeps the old total order.** `CandidateHeap` uses the
+  identical `(totalCost, hops, seq)` comparator; `seq` is unique, so heap
+  pops match the old full sort exactly. Exported only for the ordering test.
+- **Shared pricing across spur searches.** All spur searches differ only in
+  remaining ceilings, which do not participate in edge cost, so one pricer +
+  cost memo is exact. Measured separately from the structural slices: Yen
+  K=15 median 47.79ms -> 40.11ms (-16.1%) in that round; the final combined
+  K=15 gain across clean rounds is 12-23% (bench section).
+- **No new dependency, npm only; no test deleted or weakened.** `routes.json`
+  and goldens untouched.
+
+### Bench (interleaved A/B/B/A; base `51ce6a8` vs final head)
+
+Primary run (8 pairs, fresh process per leg, K=15):
+
+| case | base median | head median | median delta | trimmed delta | leg-median IQR base | leg-median IQR head |
+| --- | --- | --- | --- | --- | --- | --- |
+| yen k=15 recommended + coords | 61.15 | 47.31 | -22.6% | -16.2% | 48.25-69.29 | 44.33-57.77 |
+| yen k=5 recommended | 6.791 | 6.730 | -0.9% | -1.2% | 6.475-8.044 | 5.695-8.765 |
+
+The host is noisy, so the same change was measured three ways. K=15 medians:
+-16.1% / -17.3% trimmed (6 pairs, process A/B), -11.6% / -11.9% trimmed with
+leg-median IQRs 47.63-51.29 vs 41.58-46.28 (in-process A/B, both engines
+loaded), and -22.6% / -16.2% trimmed (8 pairs, process A/B). One host-loaded
+round showed -0.8% / -7.7% while absolute times ran ~65ms, which is why
+per-round absolutes are not comparable across rounds. Honest read: K=15 is
+12-23% faster in clean rounds; K=5 swings from -6.7% to +0.6% (no reliable
+change). The mechanism - no per-spur clone, one shared pricing memo,
+prefix indexing, candidate heap - is what changed; the machine is the noise.
+
+A CI-style `npm run bench:routing` after the change gave Yen K=5 8.04ms and
+K=15 63.45ms; the first run flagged 40x40 dijkstra at +25.9% vs the PR-01
+baseline, and the immediate rerun cleared it (4.96ms vs 7.42ms baseline). No
+baseline median is >20% in the second run. Bench is informational.
+
+### Parity, raw dump, bundle, gates
+
+- `npm run test:parity`: 3 files / 31 configs / 95,480 pair signatures,
+  diff-empty. Goldens byte-frozen:
+  `git diff 51ce6a8..HEAD -- src/utils/__tests__/fixtures/parity` empty, and
+  `git diff 51ce6a8..HEAD -- src/data/routes.json` empty.
+- Raw dump vs base `51ce6a8` (the PR-06 child's method, reused): 16 engine
+  configs x 3,080 ordered pairs = 49,280 rows byte-identical (SHA256
+  `b356fe81b8fc9b3264b0b886b8b2554e00131e3a827892b7a1b9394c8d8a347a`); 9
+  preserved Yen configs x 382 pairs = 3,438 rows byte-identical (SHA256
+  `4983c73667237cdab13bd362455088759bb0a0762f85fad30ef542487224b37f`),
+  including exact `totalCost`-derived display fields, leg ids and directions.
+- `cloneGraphWithout` is gone from production: `grep -rn
+  cloneGraphWithout src` has zero hits (the only copy is the test oracle).
+- A*: admissibility checked on every dataset edge x every profile setting and
+  on all 3,080 ordered pairs; the synthetic tie fixture proves the heuristic
+  reaches both the first and spur searches.
+- Bundle (gzip, repo script): JS 131,773 -> 132,044 B (+271B; index
+  84,373 -> 84,643, RouteMap 47,400 -> 47,401); CSS 10,742 B unchanged
+  (PASS); dataset 8,492 B unchanged (separate asset).
+- Unit suite: 342/342 pass (23 files), up from 328. Lint: the same exactly
+  five pre-existing `react(set-state-in-effect)` warnings. Typecheck clean.
+- `npm run check:full`: 8/8 PASS (validate 1.7s, lint 1.3s, typecheck 1.5s,
+  unit 30.2s, parity 67.0s, build 3.2s, bundle 1.2s, e2e 37.9s). The first
+  e2e attempt hit the recurring foreign-4173-preview race: 13 tests passed,
+  then two reloads got `ERR_CONNECTION_REFUSED` as that server died
+  mid-run. No listener remained; nothing was ours to kill. The immediate
+  rerun with the port free started the repo's own preview and passed 15/15.
+  CI e2e on 4173 remains authoritative.
+
+### Review wave
+
+- **sol-loop R1** on `51ce6a8..HEAD` (session default model): **APPROVE**.
+  One nit: `poppedNodes` increments before the ban check. Declined: every
+  edge into a banned node is filtered, so a banned node is never pushed, and
+  Yen never bans the spur start; the clone-equivalent result/counter is also
+  now covered by a test that bans the spur start and the destination
+  explicitly. Recorded as a follow-up (move the counter after the check if a
+  future caller bans its own start).
+- **code-review, Standards axis:** fixed the real duplication by extracting
+  `MinHeap` (comparator-driven, shared by dijkstra and Yen) and
+  `makeEdgePricing` (shared by dijkstra, Yen and the prefix test); replaced
+  the 9th/10th `dijkstraSearch` positionals with one `SearchContext`;
+  added `EdgePricing`/`CoordsById` typedefs; moved the clone oracle and
+  route helpers into `__tests__/fixtures/`; added the missing `astar-task5`
+  test-suite note; trimmed the App comment. Declined: collapsing the
+  remaining eight `dijkstraSearch` parameters (the public engine API is
+  base-frozen, call sites are few and types disambiguate, and the assignment
+  is not a signature refactor) and removing test-only exports
+  (`indexPath`, `compareYenCandidates`, `joinEdgeKeys` - the assignment
+  requires those tests, and `__tests__/fixtures/` cannot reach a private
+  helper).
+- **code-review, Spec axis:** fixed the partial ban-set oracle (now bans
+  multiple real edges, matching the multi-deviation production sets, plus
+  banned-start/end cases) and the latent empty-side candidate-key
+  divergence (`joinEdgeKeys`, with a direct test). Declined: committing the
+  interleaved A/B harness or raw-dump script - they span two engine
+  snapshots outside the repo, the assignment says to reuse the PR-06 child's
+  method, and PR-06's review already accepted method + hashes in DECISIONS;
+  a render-level App assertion (no DOM test stack; e2e covers the rendered
+  app and the default engine ignores coords by design); removing the
+  lead-assigned regression section (it was the explicit first task).
+- **sol-loop R2** on the fixes (`cd68923..6f0078e`): **APPROVE**, one
+  resolved note plus two nits - self-referential heap expectation (now an
+  inline comparator) and no test for the empty-side key (now
+  `joinEdgeKeys` with direct cases). Nits fixed without another round.
+- **Test runtime.** Per-edge `expect()` calls in the dataset-wide proofs were
+  replaced with violation collection plus one assertion; the Yen+A* matrix
+  was trimmed to 6 pairs x 8 profiles. Unit suite is 342 tests in ~22s wall
+  (was 339 / ~28s with the heavier loops). No assertion was removed: the A*
+  pruning check became a property (never more pops/relaxations than
+  Dijkstra across all pairs x profiles) plus a strict witness.

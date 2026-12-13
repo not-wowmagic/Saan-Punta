@@ -74,11 +74,16 @@ traversal. `src/utils/__tests__/edge-cost.test.js` covers pure-fare and named
 profile cost composition. Finally,
 `src/utils/__tests__/k-shortest.test.js` covers Yen's bounded alternatives
 with similarity de-duplication, transfer context across spur boundaries, and
-profile-controlled ordering. Fixture graphs are small and deterministic,
-covering: direct routes, transfers, no-path cases, same origin/destination,
-multiple simple paths, parallel legs, bidirectional and one-way traversal,
-depth caps, fare aggregation (including ranged moto-taxi fares), and route
-sorting (fare ascending, then leg count).
+profile-controlled ordering. `src/utils/__tests__/astar-task5.test.js` covers the engine A* contract plus
+the Yen+A* cost/alternative-set matrix; `src/utils/__tests__/yen-astar-honesty.test.js`
+pins the PR-07 contract: `coordsById` threading, ban-set spur-search
+equivalence against the deleted graph clone (`fixtures/clone-graph-without.js`),
+candidate-heap pop order, and prefix-index equality. Shared route assertions
+live in `fixtures/route-helpers.js`. Fixture graphs are small and
+deterministic, covering: direct routes, transfers, no-path cases, same
+origin/destination, multiple simple paths, parallel legs, bidirectional and
+one-way traversal, depth caps, fare aggregation (including ranged moto-taxi
+fares), and route sorting (fare ascending, then leg count).
 
 ### All-pairs parity harness (`test:parity`)
 
@@ -124,14 +129,27 @@ Production routing no longer enumerates every path:
    penalties keep arriving at the same interchange on different lines
    distinct; walking preserves the last transit service; first boarding and
    same-service continuation are not transfers. Node-only searches ignore
-   `initialServiceKey`, as before.
+   `initialServiceKey`, as before. `algorithm: 'astar'` swaps the priority
+   for `g + h` with the profile-derived admissible heuristic when
+   coordinates are supplied; without them `h ≡ 0` and exploration is
+   identical to Dijkstra.
 5. `src/utils/k-shortest.js` applies Yen's algorithm over repeated spur
    searches to return up to five meaningfully-different alternatives.
    Root-path service context is passed into each spur search, and the weighted
    candidate order is preserved when results are formatted for display.
-   Candidates are de-duplicated by a similarity signature built from the
-   ordered sequence of transit lines and modes, so equivalent parallel legs
-   cannot flood the UI with near-identical routes.
+   Spur exclusions (every node before the spur node plus the deviated edges)
+   are enforced at relaxation time through a ban set, so no adjacency clone
+   is built; each accepted path's prefixes are indexed once for identity,
+   transfer-aware score and cumulative fare/walk; candidates live in a
+   min-heap ordered by `(cost, hops, generation)` instead of re-sorting the
+   pool each round. Candidates are de-duplicated by a similarity signature
+   built from the ordered sequence of transit lines and modes, so equivalent
+   parallel legs cannot flood the UI with near-identical routes.
+   `algorithm: 'astar'` with `options.coordsById` is honored by the first and
+   every spur search (App still requests Dijkstra); with explicit K, equal-cost
+   tie representatives may differ from Dijkstra, so a fare-band collapse can
+   pick a different representative even though every returned cost is the
+   same. Parity goldens are Dijkstra-based and unchanged.
 
 The legacy DFS oracle is test-only in
 `src/utils/__tests__/fixtures/legacy-dfs.js`; production routing is the
