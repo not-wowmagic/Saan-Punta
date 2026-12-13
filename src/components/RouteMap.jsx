@@ -1,7 +1,6 @@
 import React, { useEffect, useState, memo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import LeafletMap from './LeafletMap';
 import { Lock, Unlock } from 'lucide-react';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
 import { readStorageValue, writeStorageValue } from '../utils/persistence';
@@ -40,28 +39,15 @@ const DEST_MARKER_ICON = createPinMarker("#4f46e5", "B");  // Deep Indigo pin wi
 const TRANSFER_MARKER_ICON = createPinMarker("#3b82f6", "T"); // Blue pin with 'T'
 const GENERIC_MARKER_ICON = createPinMarker("#6b7280", "•"); // Grey pin for other points
 
-// Component to handle auto-fitting map view boundaries to the active route
+// Popup HTML builders. react-leaflet rendered these as JSX; direct
+// Leaflet takes HTML strings, so the markup and classes below reproduce
+// the old popup DOM exactly (dataset text is escaped before insertion).
 /**
- * @param {{bounds: [number, number][]}} props
- * @returns {null}
+ * @param {string} text
+ * @returns {string}
  */
-function MapBoundsUpdater(props) {
-  const { bounds } = props;
-  const map = useMap();
-  
-  useEffect(() => {
-    if (bounds && bounds.length > 0) {
-      map.fitBounds(bounds, {
-        padding: [50, 50],
-        maxZoom: 15,
-        animate: true,
-        duration: 1.2
-      });
-    }
-  }, [bounds, map]);
-
-  return null;
-}
+const escapeHtml = (text) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ponytail: module-level cache persisted via the persistence layer (all
 // storage access goes through utils/persistence.js), capped at 200 entries.
@@ -98,33 +84,7 @@ function saveCoordsCache() {
   }
 }
 
-// ponytail: control Leaflet drag/zoom interactions dynamically
-/**
- * @param {{isLocked: boolean}} props
- * @returns {null}
- */
-function MapInteractionController(props) {
-  const { isLocked } = props;
-  const map = useMap();
-  // Leaflet's tap handler exists at runtime but is absent from @types/leaflet's Map.
-  const tapHandler = /** @type {{tap?: {disable: () => void, enable: () => void}}} */ (
-    /** @type {unknown} */ (map)
-  ).tap;
-  useEffect(() => {
-    if (isLocked) {
-      map.dragging.disable();
-      map.touchZoom.disable();
-      map.doubleClickZoom.disable();
-      tapHandler?.disable();
-    } else {
-      map.dragging.enable();
-      map.touchZoom.enable();
-      map.doubleClickZoom.enable();
-      tapHandler?.enable();
-    }
-  }, [isLocked, map, tapHandler]);
-  return null;
-}
+
 
 /**
  * @typedef {Object} Props
@@ -139,8 +99,6 @@ function MapInteractionController(props) {
  */
 function RouteMap(props) {
   const { activeRoute, nodesById, allNodes } = props;
-  const mapCenter = /** @type {[number, number]} */ ([14.6812, 120.9763]); // Default Valenzuela coordinates
-  const mapZoom = 13;
   const [isMapLocked, setIsMapLocked] = useState(window.innerWidth <= 768);
 
   // State to hold current active route leg coordinates
@@ -324,6 +282,56 @@ function RouteMap(props) {
   // Fallback to plotting all nodes on the map if no route is active
   const displayedNodes = routeNodes.length > 0 ? routeNodes : allNodes.map(n => ({ ...n, type: 'generic' }));
 
+  // Direct-Leaflet layer data (LeafletMap owns the map instance).
+  const mapSegments = polylineSegments.map((segment) => ({
+    positions: segment.positions,
+    color: segment.color,
+    dashArray: segment.dashArray,
+    popupHtml:
+      `<div class="map-popup"><strong>${MODE_LABELS[segment.step.leg.mode]} Leg</strong>` +
+      (segment.step.leg.route_name ? `<div>Route: ${escapeHtml(segment.step.leg.route_name)}</div>` : '') +
+      `<div>Distance: ${segment.step.distance.toFixed(1)} km</div>` +
+      `<div>Fare: ${escapeHtml(segment.step.fareDetails.text)}</div>` +
+      (segment.step.leg.mode === 'moto_taxi'
+        ? '<div class="text-xs text-warning mt-1">*Rough estimate, not officially sourced.</div>'
+        : '') +
+      '</div>'
+  }));
+
+  const mapMarkers = displayedNodes.map((node) => {
+    let markerIcon = GENERIC_MARKER_ICON;
+    if (node.type === 'start') markerIcon = START_MARKER_ICON;
+    else if (node.type === 'end') markerIcon = DEST_MARKER_ICON;
+    else if (node.type === 'transfer') markerIcon = TRANSFER_MARKER_ICON;
+
+    const legsInfo =
+      activeRoute && activeRoute.legs.length > 0
+        ? `<div class="popup-legs-info mt-2">${activeRoute.legs
+            .map((step) => {
+              if (step.fromNode === node.id || step.toNode === node.id) {
+                return `<div class="text-xs text-muted">${step.fromNode === node.id ? 'Depart via' : 'Arrive via'} <strong>${MODE_LABELS[step.leg.mode]}</strong> (${step.distance.toFixed(1)}km)</div>`;
+              }
+              return '';
+            })
+            .join('')}</div>`
+        : '';
+
+    const popupHtml =
+      `<div class="map-popup"><strong class="node-popup-title">${escapeHtml(node.name)}</strong>` +
+      (node.type === 'start' ? '<span class="popup-badge bg-primary">Starting Point (A)</span>' : '') +
+      (node.type === 'end' ? '<span class="popup-badge bg-danger">Destination (B)</span>' : '') +
+      (node.type === 'transfer' ? '<span class="popup-badge bg-primary">Transfer (T)</span>' : '') +
+      legsInfo +
+      '</div>';
+
+    return {
+      id: node.id,
+      position: /** @type {[number, number]} */ ([node.lat, node.lng]),
+      icon: markerIcon,
+      popupHtml
+    };
+  });
+
   return (
     <div className="map-wrapper glass-card animate-fade-in" id="saan-punta-map-container">
       <button 
@@ -335,90 +343,7 @@ function RouteMap(props) {
         {isMapLocked ? <Lock size={14} /> : <Unlock size={14} />}
         <span>{isMapLocked ? "Unlock Map" : "Lock Map"}</span>
       </button>
-      <MapContainer 
-        center={mapCenter} 
-        zoom={mapZoom} 
-        scrollWheelZoom={true}
-        style={{ height: '100%', width: '100%', borderRadius: '12px' }}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <MapInteractionController isLocked={isMapLocked} />
-
-        {/* Polylines for active route */}
-        {polylineSegments.map((segment, idx) => (
-          <Polyline
-            key={idx}
-            positions={segment.positions}
-            pathOptions={{ 
-              color: segment.color, 
-              weight: 5, 
-              opacity: 0.85,
-              dashArray: segment.dashArray ?? undefined
-            }}
-          >
-            <Popup>
-              <div className="map-popup">
-                <strong>{MODE_LABELS[segment.step.leg.mode]} Leg</strong>
-                {segment.step.leg.route_name && <div>Route: {segment.step.leg.route_name}</div>}
-                <div>Distance: {segment.step.distance.toFixed(1)} km</div>
-                <div>Fare: {segment.step.fareDetails.text}</div>
-                {segment.step.leg.mode === 'moto_taxi' && (
-                  <div className="text-xs text-warning mt-1">
-                    *Rough estimate, not officially sourced.
-                  </div>
-                )}
-              </div>
-            </Popup>
-          </Polyline>
-        ))}
-
-        {/* Markers for nodes */}
-        {displayedNodes.map((node) => {
-          let markerIcon = GENERIC_MARKER_ICON;
-          if (node.type === 'start') markerIcon = START_MARKER_ICON;
-          else if (node.type === 'end') markerIcon = DEST_MARKER_ICON;
-          else if (node.type === 'transfer') markerIcon = TRANSFER_MARKER_ICON;
-
-          return (
-            <Marker 
-              key={node.id} 
-              position={[node.lat, node.lng]}
-              icon={markerIcon}
-            >
-              <Popup>
-                <div className="map-popup">
-                  <strong className="node-popup-title">{node.name}</strong>
-                  {node.type === 'start' && <span className="popup-badge bg-primary">Starting Point (A)</span>}
-                  {node.type === 'end' && <span className="popup-badge bg-danger">Destination (B)</span>}
-                  {node.type === 'transfer' && <span className="popup-badge bg-primary">Transfer (T)</span>}
-                  
-                  {activeRoute && activeRoute.legs.length > 0 && (
-                    <div className="popup-legs-info mt-2">
-                      {activeRoute.legs.map((step, sIdx) => {
-                        if (step.fromNode === node.id || step.toNode === node.id) {
-                          return (
-                            <div key={sIdx} className="text-xs text-muted">
-                              {step.fromNode === node.id ? 'Depart via' : 'Arrive via'}{' '}
-                              <strong>{MODE_LABELS[step.leg.mode]}</strong> ({step.distance.toFixed(1)}km)
-                            </div>
-                          );
-                        }
-                        return null;
-                      })}
-                    </div>
-                  )}
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-
-        {/* Auto fit bounds when route changes */}
-        {bounds.length > 0 && <MapBoundsUpdater bounds={bounds} />}
-      </MapContainer>
+      <LeafletMap segments={mapSegments} markers={mapMarkers} bounds={bounds} isLocked={isMapLocked} />
       
       {/* Map Legend */}
       <div className="map-legend">

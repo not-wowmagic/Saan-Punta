@@ -674,6 +674,12 @@ input:checked + .toggle-slider:before {
 .mt-2 { margin-top: 8px; }
 
 /* MAP WRAPPER AND LEAFLET OVERRIDES */
+.leaflet-map-container {
+  height: 100%;
+  width: 100%;
+  border-radius: 12px;
+}
+
 .map-wrapper {
   height: 100%;
   width: 100%;
