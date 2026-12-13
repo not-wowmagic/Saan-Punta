@@ -6,7 +6,7 @@ import {
   resolveAlgorithm
 } from '../dijkstra';
 import { buildRoutingGraph } from '../routing-graph';
-import { getSortedRoutes } from '../graph';
+import { getSortedRoutes } from './fixtures/legacy-dfs';
 import { calculateEdgeCost, minCostPerKm, haversineKm, HEURISTIC_SAFETY } from '../edge-cost';
 import { ROUTING_PROFILES, resolveProfile } from '../profiles';
 import routesData from '../../data/routes.json';

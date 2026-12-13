@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getCheapestRoute } from '../dijkstra';
 import { findRouteAlternatives } from '../k-shortest';
-import { getSortedRoutes } from '../graph';
+import { getSortedRoutes } from './fixtures/legacy-dfs';
 import routesData from '../../data/routes.json';
 
 const legs = routesData.legs;

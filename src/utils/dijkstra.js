@@ -1,13 +1,18 @@
 /**
  * Weighted shortest-path search for Saan Punta.
  *
- * Dijkstra over the cached routing graph becomes the primary routing
- * primitive, replacing bounded-DFS enumeration:
+ * Dijkstra over the cached routing graph is the primary routing primitive,
+ * replacing bounded-DFS enumeration:
  *   - non-negative edge costs are guaranteed by the calculateEdgeCost policy,
  *   - predecessor tracking reconstructs the winning path exactly once,
  *   - cost ties are broken by fewer legs (mirrors the legacy sort order),
  *   - unreachable targets resolve to null instead of throwing,
  *   - legs and graph structures are never mutated during search.
+ *
+ * ONE loop serves every variant (see search()): unconstrained node-only,
+ * unconstrained with transfer-aware (node, service) state, and hard-ceiling
+ * label-correcting search. The variants differ only in their frontier policy
+ * and state key, never in heap ordering, relaxation or reconstruction.
  */
 import {
   HEURISTIC_SAFETY,
@@ -29,15 +34,21 @@ import { resolveProfile } from './profiles';
  * g+h for A*); tie-breaking always falls back to (gCost, hops) so A* explores
  * in the same order as Dijkstra among equal-priority entries.
  *
- * @typedef {{nodeId: string, cost: number, gCost?: number, hops: number, state?: SearchState, label?: ConstraintLabel}} HeapEntry
+ * @typedef {{nodeId: string, cost: number, gCost: number, hops: number}} HeapEntry
+ */
+/**
+ * One accepted arrival in the search tree. `state` is the frontier key (the
+ * node id for node-only searches, or an interned (node, last service) object
+ * for transfer-aware searches). `parent` chains the winning prefix, so all
+ * variants share one reconstruction. `cost` is the HEAP PRIORITY only
+ * (gCost + heuristic), assigned when the arrival is accepted; dominance and
+ * improve checks always use `gCost`, never `cost`. `fare`/`walk` are
+ * constraint resources (zero when unconstrained); `alive` is the
+ * label-correcting liveness flag (always true for best-per-state frontiers).
+ *
+ * @typedef {{nodeId: string, serviceKey: import('./types.js').ServiceKey|null, state: string|SearchState, cost: number, gCost: number, hops: number, fare: number, walk: number, parent: SearchNode|null, edge: import('./types.js').RoutingEdge|null, alive: boolean}} SearchNode
  */
 /** @typedef {(nodeId: string) => number} HeuristicFunction */
-/**
- * One nondominated partial path under hard cumulative constraints. `parent`
- * chains labels (not states), so reconstruction follows the exact prefix.
- *
- * @typedef {{state: SearchState, cost: number, hops: number, fare: number, walk: number, parent: ConstraintLabel|null, edge: import('./types.js').RoutingEdge|null, alive: boolean}} ConstraintLabel
- */
 
 class MinHeap {
   constructor() {
@@ -104,10 +115,8 @@ class MinHeap {
     if (a.cost !== b.cost) {
       return a.cost - b.cost;
     }
-    const ga = a.gCost ?? a.cost;
-    const gb = b.gCost ?? b.cost;
-    if (ga !== gb) {
-      return ga - gb;
+    if (a.gCost !== b.gCost) {
+      return a.gCost - b.gCost;
     }
     return a.hops - b.hops;
   }
@@ -177,55 +186,23 @@ export function buildHeuristic(coordsById, endNodeId, profile) {
 }
 
 /**
- * Label-correcting search used only when a hard cumulative ceiling
- * (maxFare / maxWalkDistanceKm) is set; the unconstrained searches above stay
- * byte-identical. Each state keeps its nondominated labels
- * (cost, hops, fare, walk): a label is dropped only when another label at the
- * same state is no worse on fare and walk and strictly better on cost (or
- * equal cost with no more hops), so a cheap prefix that burned the budget can
- * never crowd out a pricier feasible one. Relaxations that would exceed a
- * ceiling are pruned immediately — sound because fares and walk distances are
- * non-negative. The heap pops by (cost, hops), so the first destination label
- * popped is the optimal feasible path under the active profile. State is
- * (node, last service) when the profile charges transfers, else node-only;
- * walking preserves service exactly as in the unconstrained search. Yen spur
- * searches enter here with ceilings already reduced by the root path's
- * cumulative consumption, so whole-path totals are what get enforced.
+ * Frontier key for one search. Profiles with a transfer penalty key by
+ * (node, last service) so arriving at the same interchange on different lines
+ * stays distinct; every other profile keys by node alone, ignoring any
+ * initialServiceKey exactly as the old node-only loop did. Service-aware keys
+ * are interned and reused, so repeated relaxations at one (node, service)
+ * allocate no key.
  *
- * @param {Map<string, import('./types.js').RoutingEdge[]>} graph
- * @param {string} startNodeId
- * @param {string} endNodeId
- * @param {import('./types.js').RoutingOptions} options
- * @param {import('./types.js').RoutingProfile} profile
- * @param {{maxFare: number, maxWalkDistanceKm: number}} constraints Remaining ceilings for THIS search segment.
- * @param {Set<string>} excludedModes
- * @param {{poppedNodes: number, relaxedEdges: number}} [stats]
- * @param {import('./types.js').ServiceKey|null} [initialServiceKey]
- * @param {HeuristicFunction} [heuristic] Zero (Dijkstra-ordered labels) unless A* is selected.
- * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
- * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
+ * @param {boolean} trackService
+ * @returns {(nodeId: string, serviceKey: import('./types.js').ServiceKey|null) => string|SearchState}
  */
-function constrainedSearch(
-  graph,
-  startNodeId,
-  endNodeId,
-  options,
-  profile,
-  constraints,
-  excludedModes,
-  pricing,
-  stats,
-  initialServiceKey,
-  heuristic = () => 0
-) {
-  const { transferPenalty } = profile.weights;
-  const trackService = transferPenalty > 0;
-  const startServiceKey = initialServiceKey ?? null;
-
+function makeStateEncoder(trackService) {
+  if (!trackService) {
+    return (nodeId) => nodeId;
+  }
   /** @type {Map<string, Map<import('./types.js').ServiceKey|null, SearchState>>} */
   const statesByNode = new Map();
-  /** @type {(nodeId: string, serviceKey: import('./types.js').ServiceKey|null) => SearchState} */
-  const getState = (nodeId, serviceKey) => {
+  return (nodeId, serviceKey) => {
     let statesByService = statesByNode.get(nodeId);
     if (statesByService === undefined) {
       statesByService = new Map();
@@ -238,23 +215,82 @@ function constrainedSearch(
     }
     return state;
   };
+}
 
-  /** @type {Map<SearchState, ConstraintLabel[]>} */
-  const labelsByState = new Map();
+/**
+ * The one search loop. Runs Dijkstra (or A* with the supplied heuristic) from
+ * startNodeId to endNodeId over a prebuilt adjacency graph.
+ *
+ * Variant selection is the state key plus the frontier bookkeeping below:
+ *   - no ceilings + transferPenalty 0: node-only best-per-state records;
+ *   - no ceilings + transferPenalty > 0: (node, service) best-per-state records;
+ *   - any ceiling: nondominated labels per (node, service) state, with
+ *     maxFare and maxWalkDistanceKm enforced cumulatively (relaxations over a
+ *     ceiling are pruned immediately).
+ *
+ * Heap order is always (priority cost, gCost, hops); the first live
+ * destination entry popped wins and its parent chain is the path. Stats
+ * count every pop (including lazily skipped entries) and every examined
+ * outgoing edge, matching the pre-refactor loops exactly.
+ *
+ * @param {Map<string, import('./types.js').RoutingEdge[]>} graph
+ * @param {string} startNodeId
+ * @param {string} endNodeId
+ * @param {number} transferPenalty
+ * @param {Set<string>} excludedModes
+ * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
+ * @param {{poppedNodes: number, relaxedEdges: number}|undefined} stats
+ * @param {import('./types.js').ServiceKey|null} initialServiceKey
+ * @param {HeuristicFunction} heuristic
+ * @param {{maxFare: number, maxWalkDistanceKm: number}} constraints
+ * @returns {{edges: import('./types.js').RoutingEdge[], totalCost: number}|null}
+ */
+function search(
+  graph,
+  startNodeId,
+  endNodeId,
+  transferPenalty,
+  excludedModes,
+  pricing,
+  stats,
+  initialServiceKey,
+  heuristic,
+  constraints
+) {
+  const trackService = transferPenalty > 0;
+  const constrained =
+    constraints.maxFare !== Infinity || constraints.maxWalkDistanceKm !== Infinity;
+  const stateOf = makeStateEncoder(trackService);
   const heap = new MinHeap();
 
+  // Unconstrained frontier: one best (cost, hops) record per state. Accepts a
+  // strict cost improvement or an equal-cost fewer-hop arrival; equal cost +
+  // hops never replaces (first discovery wins). An improvement leaves the
+  // older heap entry to be skipped as stale.
+  /** @type {Map<string|SearchState, number>} */
+  const bestCost = new Map();
+  /** @type {Map<string|SearchState, number>} */
+  const bestHops = new Map();
+
+  // Constrained frontier: every state keeps its nondominated labels (cost,
+  // hops, fare, walk). A label is dropped only when another label at the same
+  // state is no worse on fare and walk and strictly better on cost (or equal
+  // cost with no more hops), so a cheap prefix that burned the budget can
+  // never crowd out a pricier feasible one. Sound because fares and walk
+  // distances are non-negative.
+  /** @type {Map<string|SearchState, SearchNode[]>} */
+  const labelsByState = new Map();
   /**
-   * @param {ConstraintLabel} a
-   * @param {ConstraintLabel} b
+   * @param {SearchNode} a
+   * @param {SearchNode} b
    * @returns {boolean} True when a makes b useless for every feasible completion.
    */
   const dominates = (a, b) =>
     a.fare <= b.fare &&
     a.walk <= b.walk &&
-    (a.cost < b.cost || (a.cost === b.cost && a.hops <= b.hops));
-
+    (a.gCost < b.gCost || (a.gCost === b.gCost && a.hops <= b.hops));
   /**
-   * @param {ConstraintLabel} candidate
+   * @param {SearchNode} candidate
    * @returns {boolean} True when the label is admitted to its state's frontier.
    */
   const admit = (candidate) => {
@@ -274,10 +310,14 @@ function constrainedSearch(
     return true;
   };
 
-  /** @type {ConstraintLabel} */
-  const startLabel = {
-    state: getState(startNodeId, trackService ? startServiceKey : null),
-    cost: 0,
+  const startServiceKey = trackService ? (initialServiceKey ?? null) : null;
+  /** @type {SearchNode} */
+  const start = {
+    nodeId: startNodeId,
+    serviceKey: startServiceKey,
+    state: stateOf(startNodeId, startServiceKey),
+    gCost: 0,
+    cost: heuristic(startNodeId),
     hops: 0,
     fare: 0,
     walk: 0,
@@ -285,33 +325,35 @@ function constrainedSearch(
     edge: null,
     alive: true
   };
-  admit(startLabel);
-  heap.push({
-    nodeId: startNodeId,
-    cost: heuristic(startNodeId),
-    gCost: 0,
-    hops: 0,
-    state: startLabel.state,
-    label: startLabel
-  });
+  if (constrained) {
+    admit(start);
+  } else {
+    bestCost.set(start.state, 0);
+    bestHops.set(start.state, 0);
+  }
+  heap.push(start);
 
-  /** @type {ConstraintLabel|null} */
-  let destinationLabel = null;
+  /** @type {SearchNode|null} */
+  let destination = null;
   while (heap.size > 0) {
-    const current = /** @type {HeapEntry} */ (heap.pop());
+    const current = /** @type {SearchNode} */ (heap.pop());
     if (stats) {
       stats.poppedNodes += 1;
     }
-    const label = current.label;
-    if (label === undefined || !label.alive) {
+    if (
+      constrained
+        ? !current.alive
+        : current.gCost > (bestCost.get(current.state) ?? Infinity) ||
+          current.hops > (bestHops.get(current.state) ?? Infinity)
+    ) {
       continue;
     }
-    if (label.state.nodeId === endNodeId) {
-      destinationLabel = label;
+    if (current.nodeId === endNodeId) {
+      destination = current;
       break;
     }
 
-    const outgoing = graph.get(label.state.nodeId) ?? [];
+    const outgoing = graph.get(current.nodeId) ?? [];
     for (const edge of outgoing) {
       if (stats) {
         stats.relaxedEdges += 1;
@@ -319,51 +361,73 @@ function constrainedSearch(
       if (excludedModes.has(edge.mode)) {
         continue;
       }
-      const transition = getEdgeTransition(edge, label.state.serviceKey, transferPenalty);
-      const nextFare = label.fare + pricing.fare(edge);
-      if (nextFare > constraints.maxFare) {
-        continue;
+
+      let fare = 0;
+      let walk = 0;
+      if (constrained) {
+        fare = current.fare + pricing.fare(edge);
+        if (fare > constraints.maxFare) {
+          continue;
+        }
+        walk = current.walk + calculateLegWalkDistance(edge);
+        if (walk > constraints.maxWalkDistanceKm) {
+          continue;
+        }
       }
-      const nextWalk = label.walk + calculateLegWalkDistance(edge);
-      if (nextWalk > constraints.maxWalkDistanceKm) {
-        continue;
-      }
-      /** @type {ConstraintLabel} */
+
+      const transition = trackService
+        ? getEdgeTransition(edge, current.serviceKey, transferPenalty)
+        : null;
+      const gCost =
+        current.gCost + pricing.cost(edge) + (transition === null ? 0 : transition.transitionCost);
+      const serviceKey = transition === null ? null : transition.nextServiceKey;
+      /** @type {SearchNode} */
       const candidate = {
-        state: getState(edge.to, trackService ? transition.nextServiceKey : null),
-        cost: label.cost + pricing.cost(edge) + transition.transitionCost,
-        hops: label.hops + 1,
-        fare: nextFare,
-        walk: nextWalk,
-        parent: label,
+        nodeId: edge.to,
+        serviceKey,
+        state: stateOf(edge.to, serviceKey),
+        gCost,
+        cost: gCost,
+        hops: current.hops + 1,
+        fare,
+        walk,
+        parent: current,
         edge,
         alive: true
       };
-      if (admit(candidate)) {
-        heap.push({
-          nodeId: edge.to,
-          cost: candidate.cost + heuristic(edge.to),
-          gCost: candidate.cost,
-          hops: candidate.hops,
-          state: candidate.state,
-          label: candidate
-        });
+
+      if (constrained) {
+        if (admit(candidate)) {
+          candidate.cost = gCost + heuristic(edge.to);
+          heap.push(candidate);
+        }
+        continue;
+      }
+      const knownCost = bestCost.get(candidate.state);
+      const knownHops = bestHops.get(candidate.state);
+      if (
+        knownCost === undefined ||
+        candidate.gCost < knownCost ||
+        (candidate.gCost === knownCost && candidate.hops < (knownHops ?? Infinity))
+      ) {
+        bestCost.set(candidate.state, candidate.gCost);
+        bestHops.set(candidate.state, candidate.hops);
+        candidate.cost = gCost + heuristic(edge.to);
+        heap.push(candidate);
       }
     }
   }
 
-  if (destinationLabel === null) {
+  if (destination === null) {
     return null;
   }
   /** @type {import('./types.js').RoutingEdge[]} */
   const edges = [];
-  let cursor = destinationLabel;
-  while (cursor.parent !== null) {
+  for (let cursor = destination; cursor.parent !== null; cursor = cursor.parent) {
     edges.push(/** @type {import('./types.js').RoutingEdge} */ (cursor.edge));
-    cursor = cursor.parent;
   }
   edges.reverse();
-  return { edges, totalCost: destinationLabel.cost };
+  return { edges, totalCost: destination.gCost };
 }
 
 /**
@@ -422,207 +486,18 @@ export function dijkstraSearch(
     return cost;
   };
 
-  if (constraints.maxFare !== Infinity || constraints.maxWalkDistanceKm !== Infinity) {
-    return constrainedSearch(
-      graph,
-      startNodeId,
-      endNodeId,
-      options,
-      profile,
-      constraints,
-      excludedModes,
-      { fare: fareAmountFor, cost: edgeCostFor },
-      stats,
-      initialServiceKey,
-      heuristic
-    );
-  }
-  if (transferPenalty > 0) {
-    /** @type {Map<string, Map<import('./types.js').ServiceKey|null, SearchState>>} */
-    const statesByNode = new Map();
-    /** @type {(nodeId: string, serviceKey: import('./types.js').ServiceKey|null) => SearchState} */
-    const getState = (nodeId, serviceKey) => {
-      let statesByService = statesByNode.get(nodeId);
-      if (statesByService === undefined) {
-        statesByService = new Map();
-        statesByNode.set(nodeId, statesByService);
-      }
-      let state = statesByService.get(serviceKey);
-      if (state === undefined) {
-        state = { nodeId, serviceKey };
-        statesByService.set(serviceKey, state);
-      }
-      return state;
-    };
-
-    /** @type {Map<SearchState, number>} */
-    const bestStateCost = new Map();
-    /** @type {Map<SearchState, number>} */
-    const bestStateHops = new Map();
-    /** @type {Map<SearchState, {state: SearchState, edge: import('./types.js').RoutingEdge}>} */
-    const previousState = new Map();
-    const stateHeap = new MinHeap();
-    const startState = getState(startNodeId, initialServiceKey);
-    bestStateCost.set(startState, 0);
-    bestStateHops.set(startState, 0);
-    stateHeap.push({
-      nodeId: startNodeId,
-      cost: heuristic(startNodeId),
-      gCost: 0,
-      hops: 0,
-      state: startState
-    });
-
-    /** @type {SearchState|null} */
-    let destinationState = null;
-    while (stateHeap.size > 0) {
-      const current = /** @type {HeapEntry} */ (stateHeap.pop());
-      const currentState = /** @type {SearchState} */ (current.state);
-      if (stats) {
-        stats.poppedNodes += 1;
-      }
-      if (
-        (current.gCost ?? current.cost) > (bestStateCost.get(currentState) ?? Infinity) ||
-        current.hops > (bestStateHops.get(currentState) ?? Infinity)
-      ) {
-        continue;
-      }
-      if (currentState.nodeId === endNodeId) {
-        destinationState = currentState;
-        break;
-      }
-
-      const outgoing = graph.get(currentState.nodeId) ?? [];
-      for (const edge of outgoing) {
-        if (stats) {
-          stats.relaxedEdges += 1;
-        }
-        if (excludedModes.has(edge.mode)) {
-          continue;
-        }
-        const transition = getEdgeTransition(edge, currentState.serviceKey, transferPenalty);
-        const nextState = getState(edge.to, transition.nextServiceKey);
-        const nextCost =
-          (current.gCost ?? current.cost) + edgeCostFor(edge) + transition.transitionCost;
-        const nextHops = current.hops + 1;
-        const knownCost = bestStateCost.get(nextState);
-        const knownHops = bestStateHops.get(nextState);
-        const improves =
-          knownCost === undefined ||
-          nextCost < knownCost ||
-          (nextCost === knownCost && nextHops < (knownHops ?? Infinity));
-        if (improves) {
-          bestStateCost.set(nextState, nextCost);
-          bestStateHops.set(nextState, nextHops);
-          previousState.set(nextState, { state: currentState, edge });
-          stateHeap.push({
-            nodeId: edge.to,
-            cost: nextCost + heuristic(edge.to),
-            gCost: nextCost,
-            hops: nextHops,
-            state: nextState
-          });
-        }
-      }
-    }
-
-    if (destinationState === null) {
-      return null;
-    }
-    const finalCost = /** @type {number} */ (bestStateCost.get(destinationState));
-    /** @type {import('./types.js').RoutingEdge[]} */
-    const edges = [];
-    let cursorState = destinationState;
-    while (cursorState !== startState) {
-      const predecessor = previousState.get(cursorState);
-      if (predecessor === undefined) {
-        return null;
-      }
-      edges.push(predecessor.edge);
-      cursorState = predecessor.state;
-    }
-    edges.reverse();
-    return { edges, totalCost: finalCost };
-  }
-
-  /** @type {Map<string, number>} */
-  const bestCost = new Map();
-  /** @type {Map<string, number>} */
-  const bestHops = new Map();
-  /** @type {Map<string, import('./types.js').RoutingEdge>} */
-  const prevEdge = new Map();
-  const heap = new MinHeap();
-
-  bestCost.set(startNodeId, 0);
-  bestHops.set(startNodeId, 0);
-  heap.push({ nodeId: startNodeId, cost: heuristic(startNodeId), gCost: 0, hops: 0 });
-
-  while (heap.size > 0) {
-    const current = /** @type {HeapEntry} */ (heap.pop());
-    if (stats) {
-      stats.poppedNodes += 1;
-    }
-    // Lazy deletion: skip entries superseded by a cheaper/equal-cost-fewer-hop discovery.
-    if (
-      (current.gCost ?? current.cost) > (bestCost.get(current.nodeId) ?? Infinity) ||
-      current.hops > (bestHops.get(current.nodeId) ?? Infinity)
-    ) {
-      continue;
-    }
-    if (current.nodeId === endNodeId) {
-      break;
-    }
-
-    const outgoing = graph.get(current.nodeId) ?? [];
-    for (const edge of outgoing) {
-      if (stats) {
-        stats.relaxedEdges += 1;
-      }
-      if (excludedModes.has(edge.mode)) {
-        continue;
-      }
-      const stepCost = edgeCostFor(edge);
-      const nextCost = (current.gCost ?? current.cost) + stepCost;
-      const nextHops = current.hops + 1;
-      const knownCost = bestCost.get(edge.to);
-      const knownHops = bestHops.get(edge.to);
-      const improves =
-        knownCost === undefined ||
-        nextCost < knownCost ||
-        (nextCost === knownCost && nextHops < (knownHops ?? Infinity));
-      if (improves) {
-        bestCost.set(edge.to, nextCost);
-        bestHops.set(edge.to, nextHops);
-        prevEdge.set(edge.to, edge);
-        heap.push({
-          nodeId: edge.to,
-          cost: nextCost + heuristic(edge.to),
-          gCost: nextCost,
-          hops: nextHops
-        });
-      }
-    }
-  }
-
-  const finalCost = bestCost.get(endNodeId);
-  if (finalCost === undefined) {
-    return null;
-  }
-
-  /** @type {import('./types.js').RoutingEdge[]} */
-  const edges = [];
-  let cursor = endNodeId;
-  while (cursor !== startNodeId) {
-    const edge = prevEdge.get(cursor);
-    if (!edge) {
-      return null;
-    }
-    edges.push(edge);
-    cursor = edge.from;
-  }
-  edges.reverse();
-
-  return { edges, totalCost: finalCost };
+  return search(
+    graph,
+    startNodeId,
+    endNodeId,
+    transferPenalty,
+    excludedModes,
+    { fare: fareAmountFor, cost: edgeCostFor },
+    stats,
+    initialServiceKey,
+    heuristic,
+    constraints
+  );
 }
 
 /**

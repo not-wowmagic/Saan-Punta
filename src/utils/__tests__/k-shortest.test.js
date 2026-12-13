@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { findRouteAlternatives } from '../k-shortest';
 import { getCheapestRoute } from '../dijkstra';
-import { getSortedRoutes } from '../graph';
+import { getSortedRoutes } from './fixtures/legacy-dfs';
 import routesData from '../../data/routes.json';
 
 function mkLeg(id, from, to, extra = {}) {

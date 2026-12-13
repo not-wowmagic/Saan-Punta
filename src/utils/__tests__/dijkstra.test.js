@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getCheapestRoute, dijkstraSearch } from '../dijkstra';
 import { buildRoutingGraph } from '../routing-graph';
-import { getSortedRoutes } from '../graph';
+import { getSortedRoutes } from './fixtures/legacy-dfs';
 import routesData from '../../data/routes.json';
 import { makeGrid } from '../../../benchmarks/grid-fixture.js';
 
