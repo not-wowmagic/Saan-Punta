@@ -152,7 +152,12 @@ function RouteSearch(props) {
       startNode,
       destinationNode,
       profileId,
-      isDiscounted
+      isDiscounted,
+      maxFare,
+      maxWalkDistanceKm,
+      tricycleMode,
+      busPreference,
+      trainPreference
     });
     let copied = false;
     try {

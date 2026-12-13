@@ -220,7 +220,17 @@ export default function App() {
     }
     const params = new URLSearchParams(window.location.search);
     const encoded = new URLSearchParams(
-      encodeRouteParams({ startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm })
+      encodeRouteParams({
+        startNode,
+        destinationNode,
+        profileId,
+        isDiscounted,
+        maxFare,
+        maxWalkDistanceKm,
+        tricycleMode,
+        busPreference,
+        trainPreference
+      })
     );
     for (const key of ROUTE_URL_PARAM_NAMES) {
       if (encoded.has(key)) {
@@ -235,7 +245,7 @@ export default function App() {
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
     );
-  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm]);
+  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference]);
   
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 

@@ -32,6 +32,14 @@ export const ROUTE_URL_CAP_PARAMS = {
   walk: 'walk'
 };
 
+/** Fare-preference params (PR-12 slice 5), short stable wire values. */
+/** @type {Readonly<{tricycle: string, bus: string, train: string}>} */
+export const ROUTE_URL_PREF_PARAMS = {
+  tricycle: 'tricycle',
+  bus: 'bus',
+  train: 'train'
+};
+
 /**
  * Every param this module encodes, in emission order. App's URL sync uses
  * this list so no param is ever forgotten or left stale in the address bar.
@@ -40,7 +48,8 @@ export const ROUTE_URL_CAP_PARAMS = {
  */
 export const ROUTE_URL_PARAM_NAMES = Object.freeze([
   ...Object.values(ROUTE_URL_PARAMS),
-  ...Object.values(ROUTE_URL_CAP_PARAMS)
+  ...Object.values(ROUTE_URL_CAP_PARAMS),
+  ...Object.values(ROUTE_URL_PREF_PARAMS)
 ]);
 
 /**
@@ -53,6 +62,9 @@ export const ROUTE_URL_PARAM_NAMES = Object.freeze([
  * @property {boolean} [isDiscounted] Concessionary discount toggle.
  * @property {number} [maxFare] Positive total-fare cap in pesos.
  * @property {number} [maxWalkDistanceKm] Positive total-walk cap in km.
+ * @property {'shared'|'special'} [tricycleMode] Non-default tricycle fare mode.
+ * @property {'aircon'|'ordinary'} [busPreference] Non-default bus class.
+ * @property {'svc'|'sjt'} [trainPreference] Non-default train ticket type.
  */
 
 /** @type {readonly import('./types.js').RoutingProfileId[]} */
@@ -91,6 +103,15 @@ export function encodeRouteParams(params) {
   if (maxWalk !== undefined) {
     search.set(ROUTE_URL_CAP_PARAMS.walk, String(maxWalk));
   }
+  if (params.tricycleMode === 'special') {
+    search.set(ROUTE_URL_PREF_PARAMS.tricycle, 'special');
+  }
+  if (params.busPreference === 'ordinary') {
+    search.set(ROUTE_URL_PREF_PARAMS.bus, 'ordinary');
+  }
+  if (params.trainPreference === 'sjt') {
+    search.set(ROUTE_URL_PREF_PARAMS.train, 'sjt');
+  }
   return search.toString();
 }
 
@@ -109,6 +130,17 @@ function parseDiscount(value) {
     return false;
   }
   return undefined;
+}
+
+/**
+ * Parses one closed-set enum param; unknown/absent values yield undefined.
+ *
+ * @param {string|null} value
+ * @param {readonly string[]} allowed
+ * @returns {string|undefined}
+ */
+function parseAllowed(value, allowed) {
+  return value !== null && allowed.includes(value) ? value : undefined;
 }
 
 /**
@@ -157,6 +189,18 @@ export function decodeRouteParams(search, options = {}) {
   const maxWalkDistanceKm = parseCapParam(params.get(ROUTE_URL_CAP_PARAMS.walk), MAX_WALK_CAP);
   if (maxWalkDistanceKm !== undefined) {
     decoded.maxWalkDistanceKm = maxWalkDistanceKm;
+  }
+  const tricycleMode = parseAllowed(params.get(ROUTE_URL_PREF_PARAMS.tricycle), ['shared', 'special']);
+  if (tricycleMode !== undefined) {
+    decoded.tricycleMode = /** @type {'shared'|'special'} */ (tricycleMode);
+  }
+  const busPreference = parseAllowed(params.get(ROUTE_URL_PREF_PARAMS.bus), ['aircon', 'ordinary']);
+  if (busPreference !== undefined) {
+    decoded.busPreference = /** @type {'aircon'|'ordinary'} */ (busPreference);
+  }
+  const trainPreference = parseAllowed(params.get(ROUTE_URL_PREF_PARAMS.train), ['svc', 'sjt']);
+  if (trainPreference !== undefined) {
+    decoded.trainPreference = /** @type {'svc'|'sjt'} */ (trainPreference);
   }
   return decoded;
 }
