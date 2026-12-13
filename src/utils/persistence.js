@@ -366,3 +366,174 @@ export function recordRecentSearch(entry, storage = undefined, validNodeIds = un
   saveRecentSearches(next, storage);
   return next;
 }
+
+/* ------------------------------------------------------------------ */
+/* Favorite pairs (PR-13)                                             */
+/*                                                                    */
+/* Deliberately a THIRD versioned key so corrupting one payload can   */
+/* never wipe the others. Shape:                                   */
+/*   { version: 1, entries: [{ from, to }, ...] }  (newest first)     */
+/* A favorite is a saved origin-destination PAIR, not a node: the     */
+/* saved thing a commuter re-runs is a journey, and unpinning one     */
+/* pair must not remove another pair that shares an endpoint.         */
+/* ------------------------------------------------------------------ */
+
+/** @type {string} */
+export const FAVORITES_STORAGE_KEY = 'saan_punta_favorites';
+/** @type {number} */
+export const FAVORITES_SCHEMA_VERSION = 1;
+/** @type {number} */
+export const MAX_FAVORITES = 10;
+
+/**
+ * A saved origin→destination search.
+ *
+ * @typedef {Object} FavoriteEntry
+ * @property {string} from Origin node id.
+ * @property {string} to Destination node id.
+ */
+
+/**
+ * One entry when it is a complete, distinct, known-node pair; else null.
+ *
+ * @param {unknown} value
+ * @param {ReadonlySet<string>|undefined} validNodeIds
+ * @returns {FavoriteEntry|null}
+ */
+function sanitizeFavoriteEntry(value, validNodeIds) {
+  if (value === null || typeof value !== 'object') {
+    return null;
+  }
+  const { from, to } = /** @type {{from?: unknown, to?: unknown}} */ (value);
+  if (typeof from !== 'string' || typeof to !== 'string' || from === '' || to === '' || from === to) {
+    return null;
+  }
+  if (validNodeIds !== undefined && (!validNodeIds.has(from) || !validNodeIds.has(to))) {
+    return null;
+  }
+  return { from, to };
+}
+
+/**
+ * Sanitizes an untrusted favorites payload: drops malformed/incomplete and
+ * unknown-node entries, de-duplicates (first occurrence wins), caps at
+ * MAX_FAVORITES.
+ *
+ * @param {unknown} parsed
+ * @param {ReadonlySet<string>} [validNodeIds]
+ * @returns {FavoriteEntry[]}
+ */
+export function sanitizeFavorites(parsed, validNodeIds = undefined) {
+  const rawEntries =
+    parsed !== null && typeof parsed === 'object' && Array.isArray(/** @type {{entries?: unknown}} */ (parsed).entries)
+      ? /** @type {{entries: unknown[]}} */ (parsed).entries
+      : [];
+  /** @type {FavoriteEntry[]} */
+  const sanitized = [];
+  const seen = new Set();
+  for (const raw of rawEntries) {
+    const entry = sanitizeFavoriteEntry(raw, validNodeIds);
+    if (entry === null) {
+      continue;
+    }
+    const key = `${entry.from}->${entry.to}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    sanitized.push(entry);
+    if (sanitized.length >= MAX_FAVORITES) {
+      break;
+    }
+  }
+  return sanitized;
+}
+
+/**
+ * True when the exact pair is already saved (direction matters).
+ *
+ * @param {FavoriteEntry[]} entries
+ * @param {FavoriteEntry} entry
+ * @returns {boolean}
+ */
+export function isFavorite(entries, entry) {
+  return entries.some((saved) => saved.from === entry.from && saved.to === entry.to);
+}
+
+/**
+ * Pure list update: prepends the pair, moving an existing one to the front
+ * instead of duplicating it. A full list REFUSES a new pair (returns the
+ * list unchanged) rather than silently evicting an older saved favorite;
+ * re-saving an existing pair still refreshes it. Invalid pairs are no-ops.
+ *
+ * @param {FavoriteEntry[]} entries
+ * @param {FavoriteEntry} entry
+ * @param {ReadonlySet<string>} [validNodeIds]
+ * @returns {FavoriteEntry[]}
+ */
+export function addFavorite(entries, entry, validNodeIds = undefined) {
+  const existing = sanitizeFavorites({ entries }, validNodeIds);
+  const clean = sanitizeFavoriteEntry(entry, validNodeIds);
+  if (clean === null) {
+    return existing;
+  }
+  const rest = existing.filter((e) => !(e.from === clean.from && e.to === clean.to));
+  if (rest.length === existing.length && existing.length >= MAX_FAVORITES) {
+    return existing;
+  }
+  return [clean, ...rest].slice(0, MAX_FAVORITES);
+}
+
+/**
+ * Pure list update: removes the exact pair, preserving the order of the rest.
+ *
+ * @param {FavoriteEntry[]} entries
+ * @param {FavoriteEntry} entry
+ * @returns {FavoriteEntry[]}
+ */
+export function removeFavorite(entries, entry) {
+  return entries.filter((saved) => !(saved.from === entry.from && saved.to === entry.to));
+}
+
+/**
+ * Loads favorites. Missing/corrupt/version-mismatched payloads and throwing
+ * storage all yield an empty list.
+ *
+ * @param {StorageLike} [storage]
+ * @param {ReadonlySet<string>} [validNodeIds]
+ * @returns {FavoriteEntry[]}
+ */
+export function loadFavorites(storage = undefined, validNodeIds = undefined) {
+  const raw = readStorageValue(FAVORITES_STORAGE_KEY, storage);
+  if (raw === null) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      parsed === null ||
+      typeof parsed !== 'object' ||
+      /** @type {{version?: unknown}} */ (parsed).version !== FAVORITES_SCHEMA_VERSION
+    ) {
+      return [];
+    }
+    return sanitizeFavorites(parsed, validNodeIds);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Persists favorites (sanitized). Never throws.
+ *
+ * @param {FavoriteEntry[]} entries
+ * @param {StorageLike} [storage]
+ * @returns {boolean} True when stored.
+ */
+export function saveFavorites(entries, storage = undefined) {
+  const payload = JSON.stringify({
+    version: FAVORITES_SCHEMA_VERSION,
+    entries: sanitizeFavorites({ entries })
+  });
+  return writeStorageValue(FAVORITES_STORAGE_KEY, payload, storage);
+}
