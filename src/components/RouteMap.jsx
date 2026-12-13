@@ -3,9 +3,9 @@ import L from 'leaflet';
 import LeafletMap from './LeafletMap';
 import { Lock, Unlock } from './icons';
 import { MODE_COLORS, MODE_LABELS } from '../utils/constants';
-import { readStorageValue, writeStorageValue } from '../utils/persistence';
 import { logger } from '../utils/logger';
 import { fetchOsrmCoords } from '../utils/osrm.js';
+import { traceCache } from '../utils/trace-cache.js';
 
 // Custom SVG Pin Marker Factory (removes green and red circle dots)
 // Start pin (A): Slate-grey background
@@ -61,43 +61,6 @@ const GENERIC_MARKER_ICON = createPinMarker("#6b7280", "•"); // Grey pin for o
 const escapeHtml = (text) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// ponytail: module-level cache persisted via the persistence layer (all
-// storage access goes through utils/persistence.js), capped at 200 entries.
-const MAX_CACHE_SIZE = 200;
-/** @type {Map<string, [number, number][]>} */
-const roadCoordsCache = new Map();
-try {
-  const cached = readStorageValue('saan_punta_road_coords_cache');
-  if (cached) {
-    const parsed = /** @type {[string, [number, number] ][] | Record<string, [number, number][]>} */ (
-      JSON.parse(cached)
-    );
-    const entries = /** @type {[string, [number, number][]][]} */ (
-      Array.isArray(parsed) ? parsed : Object.entries(parsed)
-    );
-    for (const [k, v] of entries) {
-      roadCoordsCache.set(k, v);
-    }
-  }
-} catch (e) {
-  logger.warn("Failed to load road coords cache from localStorage", e);
-}
-
-function saveCoordsCache() {
-  if (roadCoordsCache.size > MAX_CACHE_SIZE) {
-    // Evict oldest entries
-    const keysToEvict = Array.from(roadCoordsCache.keys()).slice(0, roadCoordsCache.size - MAX_CACHE_SIZE);
-    for (const key of keysToEvict) {
-      roadCoordsCache.delete(key);
-    }
-  }
-  if (!writeStorageValue('saan_punta_road_coords_cache', JSON.stringify(Array.from(roadCoordsCache.entries())))) {
-    logger.warn("Failed to save road coords cache to localStorage");
-  }
-}
-
-
-
 /**
  * @typedef {Object} Props
  * @property {import('../utils/types.js').RouteResult | null} activeRoute
@@ -112,6 +75,9 @@ function saveCoordsCache() {
 function RouteMap(props) {
   const { activeRoute, nodesById, allNodes } = props;
   const [isMapLocked, setIsMapLocked] = useState(window.innerWidth <= 768);
+
+  // Flush any pending debounced trace-cache write on unmount.
+  useEffect(() => () => traceCache.flush(), []);
 
   // Fetched leg coordinates; the rendered value is derived below
   // (empty route -> no coordinates, no effect-synced clearing).
@@ -152,14 +118,14 @@ function RouteMap(props) {
           ];
 
           // Check cache first
-          if (roadCoordsCache.has(legKey)) {
-            return { id: step.leg.id, coords: roadCoordsCache.get(legKey) ?? fallbackCoords };
+          const cachedCoords = traceCache.get(legKey);
+          if (cachedCoords) {
+            return { id: step.leg.id, coords: cachedCoords };
           }
 
           // For walking, draw a straight line directly to avoid overloading routing API
           if (step.leg.mode === 'walk') {
-            roadCoordsCache.set(legKey, fallbackCoords);
-            saveCoordsCache();
+            traceCache.set(legKey, fallbackCoords);
             return { id: step.leg.id, coords: fallbackCoords };
           }
 
@@ -167,8 +133,7 @@ function RouteMap(props) {
           // gone). Any failure draws the straight-line fallback below.
           const osrm = await fetchOsrmCoords(fromNodeObj, toNodeObj, { signal: controller.signal });
           if (osrm.status === 'ok') {
-            roadCoordsCache.set(legKey, osrm.coords);
-            saveCoordsCache();
+            traceCache.set(legKey, osrm.coords);
             return { id: step.leg.id, coords: osrm.coords };
           }
           if (osrm.status === 'failed') {
@@ -198,6 +163,8 @@ function RouteMap(props) {
     return () => {
       controller.abort();
       clearTimeout(timer);
+      // Settled legs must not lose their debounced cache write.
+      traceCache.flush();
     };
   }, [activeRoute, nodesById]);
 
