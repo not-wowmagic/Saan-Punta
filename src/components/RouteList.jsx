@@ -7,7 +7,7 @@ import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
  * @property {import('../utils/types.js').RouteResult[]} routes
  * @property {number} totalRoutesCount
  * @property {number} selectedRouteIndex
- * @property {import('react').Dispatch<import('react').SetStateAction<number>>} setSelectedRouteIndex
+ * @property {(index: number) => void} setSelectedRouteIndex
  * @property {Record<string, import('../utils/types.js').TransitNode>} nodesById
  * @property {string} startNode
  * @property {string} destinationNode

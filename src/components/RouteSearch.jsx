@@ -8,19 +8,19 @@ import SearchableDropdown from './SearchableDropdown';
  * @typedef {Object} Props
  * @property {import('../utils/types.js').TransitNode[]} nodes
  * @property {string} startNode
- * @property {import('react').Dispatch<import('react').SetStateAction<string>>} setStartNode
+ * @property {(value: string) => void} setStartNode
  * @property {string} destinationNode
- * @property {import('react').Dispatch<import('react').SetStateAction<string>>} setDestinationNode
+ * @property {(value: string) => void} setDestinationNode
  * @property {boolean} isDiscounted
- * @property {import('react').Dispatch<import('react').SetStateAction<boolean>>} setIsDiscounted
+ * @property {(value: boolean) => void} setIsDiscounted
  * @property {'shared'|'special'} tricycleMode
- * @property {import('react').Dispatch<import('react').SetStateAction<'shared'|'special'>>} setTricycleMode
+ * @property {(value: 'shared'|'special') => void} setTricycleMode
  * @property {'aircon'|'ordinary'} busPreference
- * @property {import('react').Dispatch<import('react').SetStateAction<'aircon'|'ordinary'>>} setBusPreference
+ * @property {(value: 'aircon'|'ordinary') => void} setBusPreference
  * @property {'svc'|'sjt'} trainPreference
- * @property {import('react').Dispatch<import('react').SetStateAction<'svc'|'sjt'>>} setTrainPreference
+ * @property {(value: 'svc'|'sjt') => void} setTrainPreference
  * @property {import('../utils/types.js').RoutingProfileId} profileId
- * @property {import('react').Dispatch<import('react').SetStateAction<import('../utils/types.js').RoutingProfileId>>} setProfileId
+ * @property {(value: import('../utils/types.js').RoutingProfileId) => void} setProfileId
  * @property {import('../utils/persistence.js').RecentSearchEntry[]} [recentSearches]
  * @property {(entry: import('../utils/persistence.js').RecentSearchEntry) => void} [onSelectRecent]
  */

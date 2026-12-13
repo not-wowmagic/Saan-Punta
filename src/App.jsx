@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { useState, useReducer, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
@@ -23,19 +23,52 @@ const EMPTY_NODES = [];
 const EMPTY_LEGS = [];
 
 /**
- * @param {import('./utils/persistence.js').PersistedPreferences} prefs
- * @returns {string}
+ * One reducer for the seven persisted inputs plus the selected route
+ * index (PR-08 slices 7-8). Input changes reset the selection to the
+ * first route inside the reducer, so there is no reset effect.
+ * Dataset load state, recents, and the disclaimer stay separate
+ * useStates: different lifecycles, not persisted inputs.
+ *
+ * @typedef {import('./utils/persistence.js').PersistedPreferences & {selectedRouteIndex: number}} PrefsState
+ * @typedef {{type: 'HYDRATE', prefs: import('./utils/persistence.js').PersistedPreferences}
+ *   | {type: 'SET_PREFS', prefs: Partial<import('./utils/persistence.js').PersistedPreferences>}
+ *   | {type: 'SELECT_ROUTE', index: number}} PrefsAction
  */
-const prefsKey = (prefs) =>
-  JSON.stringify({
-    startNode: prefs.startNode,
-    destinationNode: prefs.destinationNode,
-    isDiscounted: prefs.isDiscounted,
-    tricycleMode: prefs.tricycleMode,
-    busPreference: prefs.busPreference,
-    trainPreference: prefs.trainPreference,
-    profileId: prefs.profileId
-  });
+
+/**
+ * @param {PrefsState} state
+ * @param {PrefsAction} action
+ * @returns {PrefsState}
+ */
+function prefsReducer(state, action) {
+  switch (action.type) {
+    case 'HYDRATE':
+      return { ...action.prefs, selectedRouteIndex: 0 };
+    case 'SET_PREFS':
+      return { ...state, ...action.prefs, selectedRouteIndex: 0 };
+    case 'SELECT_ROUTE':
+      return { ...state, selectedRouteIndex: action.index };
+    default:
+      return state;
+  }
+}
+
+/**
+ * Field-wise equality for the persist guard (replaces the old
+ * JSON-serialized prefsKey hack). Same seven fields, honest compare.
+ *
+ * @param {import('./utils/persistence.js').PersistedPreferences} a
+ * @param {import('./utils/persistence.js').PersistedPreferences} b
+ * @returns {boolean}
+ */
+const samePrefs = (a, b) =>
+  a.startNode === b.startNode &&
+  a.destinationNode === b.destinationNode &&
+  a.isDiscounted === b.isDiscounted &&
+  a.tricycleMode === b.tricycleMode &&
+  a.busPreference === b.busPreference &&
+  a.trainPreference === b.trainPreference &&
+  a.profileId === b.profileId;
 
 
 /**
@@ -56,21 +89,28 @@ export default function App() {
 
   const validNodeIds = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
 
-  const [startNode, setStartNode] = useState(DEFAULT_PREFERENCES.startNode);
-  const [destinationNode, setDestinationNode] = useState(DEFAULT_PREFERENCES.destinationNode);
-  const [isDiscounted, setIsDiscounted] = useState(DEFAULT_PREFERENCES.isDiscounted);
+  const [prefsState, dispatchPrefs] = useReducer(prefsReducer, {
+    ...DEFAULT_PREFERENCES,
+    selectedRouteIndex: 0
+  });
+  const { startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, selectedRouteIndex } = prefsState;
 
-  // Transport preferences
-  const [tricycleMode, setTricycleMode] = useState(DEFAULT_PREFERENCES.tricycleMode);
-  const [busPreference, setBusPreference] = useState(DEFAULT_PREFERENCES.busPreference);
-  const [trainPreference, setTrainPreference] = useState(DEFAULT_PREFERENCES.trainPreference);
-  const [profileId, setProfileId] = useState(DEFAULT_PREFERENCES.profileId);
+  /** @param {Partial<import('./utils/persistence.js').PersistedPreferences>} prefs */
+  const setPrefs = (prefs) => dispatchPrefs({ type: 'SET_PREFS', prefs });
+  const setStartNode = (/** @type {string} */ value) => setPrefs({ startNode: value });
+  const setDestinationNode = (/** @type {string} */ value) => setPrefs({ destinationNode: value });
+  const setIsDiscounted = (/** @type {boolean} */ value) => setPrefs({ isDiscounted: value });
+  const setTricycleMode = (/** @type {'shared'|'special'} */ value) => setPrefs({ tricycleMode: value });
+  const setBusPreference = (/** @type {'aircon'|'ordinary'} */ value) => setPrefs({ busPreference: value });
+  const setTrainPreference = (/** @type {'svc'|'sjt'} */ value) => setPrefs({ trainPreference: value });
+  const setProfileId = (/** @type {import('./utils/types.js').RoutingProfileId} */ value) => setPrefs({ profileId: value });
+  const setSelectedRouteIndex = (/** @type {number} */ index) => dispatchPrefs({ type: 'SELECT_ROUTE', index });
 
   const [recentSearches, setRecentSearches] = useState(
     /** @type {import('./utils/persistence.js').RecentSearchEntry[]} */ ([])
   );
   const recordedPairRef = useRef(/** @type {string | null} */ (null));
-  const lastSavedPrefsKey = useRef(prefsKey(DEFAULT_PREFERENCES));
+  const lastSavedPrefs = useRef({ ...DEFAULT_PREFERENCES });
 
   // Load once, then hydrate inputs once. Precedence: valid URL deep-link
   // params WIN over persisted preferences, which win over defaults.
@@ -94,15 +134,9 @@ export default function App() {
           { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
         );
         const merged = { ...persisted, ...fromUrl };
-        lastSavedPrefsKey.current = prefsKey(merged);
+        lastSavedPrefs.current = { ...merged };
         setDataset(expanded);
-        setStartNode(merged.startNode);
-        setDestinationNode(merged.destinationNode);
-        setIsDiscounted(merged.isDiscounted);
-        setTricycleMode(merged.tricycleMode);
-        setBusPreference(merged.busPreference);
-        setTrainPreference(merged.trainPreference);
-        setProfileId(merged.profileId);
+        dispatchPrefs({ type: 'HYDRATE', prefs: merged });
         setRecentSearches(loadRecentSearches(undefined, ids));
         setHydrated(true);
       })
@@ -116,13 +150,14 @@ export default function App() {
 
   // Persist input changes (never derived results); failures are silent.
   // Runs only after hydration: the mount-time run compares against the
-  // serialized hydrated prefs, so a deep link never overwrites stored
-  // preferences before the user actually changes an input — even if the
-  // mount effect is re-run.
+  // hydrated prefs, so a deep link never overwrites stored preferences
+  // before the user actually changes an input — even if the mount
+  // effect is re-run.
   useEffect(() => {
     if (!hydrated) {
       return;
     }
+    /** @type {import('./utils/persistence.js').PersistedPreferences} */
     const current = {
       startNode,
       destinationNode,
@@ -132,11 +167,10 @@ export default function App() {
       trainPreference,
       profileId
     };
-    const key = prefsKey(current);
-    if (key === lastSavedPrefsKey.current) {
+    if (samePrefs(current, lastSavedPrefs.current)) {
       return;
     }
-    lastSavedPrefsKey.current = key;
+    lastSavedPrefs.current = current;
     savePreferences(current);
   }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId]);
 
@@ -175,7 +209,6 @@ export default function App() {
     );
   }, [hydrated, startNode, destinationNode, profileId, isDiscounted]);
   
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 
   // ponytail: Pre-build an O(1) index map for node lookups to avoid O(N) array search on every render/leg
@@ -228,11 +261,6 @@ export default function App() {
       recordRecentSearch({ from: startNode, to: destinationNode }, undefined, validNodeIds)
     );
   }, [startNode, destinationNode, allRoutes.length, validNodeIds]);
-
-  // Reset selected route index when any routing input changes
-  useEffect(() => {
-    setSelectedRouteIndex(0);
-  }, [startNode, destinationNode, isDiscounted, profileId, tricycleMode, busPreference, trainPreference]);
 
   const activeRoute = routes[selectedRouteIndex] || null;
 
@@ -315,8 +343,7 @@ export default function App() {
                 setProfileId={setProfileId}
                 recentSearches={recentSearches}
                 onSelectRecent={(entry) => {
-                  setStartNode(entry.from);
-                  setDestinationNode(entry.to);
+                  setPrefs({ startNode: entry.from, destinationNode: entry.to });
                 }}
               />
 
