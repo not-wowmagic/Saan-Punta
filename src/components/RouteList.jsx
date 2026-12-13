@@ -1,4 +1,4 @@
-import React, { memo, useRef } from 'react';
+import React, { memo, useRef, useState, useEffect } from 'react';
 import { ArrowRight, Info, AlertTriangle, Lightbulb, Bus } from './icons';
 import { MODE_ICONS, MODE_LABELS } from '../utils/constants';
 
@@ -75,6 +75,18 @@ function RouteList(props) {
     cardRefs.current[next]?.focus();
   };
 
+  // Polite results announcement (PR-11 slice 4): debounced so rapid
+  // arrow-key selection changes announce only the settled state.
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    if (routes.length === 0) {
+      return;
+    }
+    const text = `${routes.length} route option${routes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
+    const timer = setTimeout(() => setAnnouncement(text), 300);
+    return () => clearTimeout(timer);
+  }, [routes.length, selectedRouteIndex, startNode, destinationNode, nodesById]);
+
   if (!startNode || !destinationNode) {
     return (
       <div className="status-placeholder glass-card animate-fade-in">
@@ -112,6 +124,9 @@ function RouteList(props) {
 
   return (
     <div className="routes-list-container" id="routes-results-list">
+      <div className="sr-only" role="status" aria-live="polite" id="routes-live">
+        {announcement}
+      </div>
       <h3 className="section-title-sm">
         Available Route Options ({routes.length})
       </h3>

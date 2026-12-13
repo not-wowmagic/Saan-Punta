@@ -51,6 +51,10 @@ function RouteSearch(props) {
   } = props;
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  // Separate polite status for the copy outcome (PR-11 slice 4): the
+  // button keeps its visible text as its accessible name; the result is
+  // announced here instead of via aria-live on the button itself.
+  const [copyStatus, setCopyStatus] = useState('');
   const copiedTimer = useRef(/** @type {number | null} */ (null));
 
   const handleCopyShareLink = async () => {
@@ -84,10 +88,11 @@ function RouteSearch(props) {
       }
     }
     setLinkCopied(copied);
+    setCopyStatus(copied ? 'Link copied to clipboard' : 'Copy failed. The share link could not be copied automatically.');
     if (copiedTimer.current) {
       clearTimeout(copiedTimer.current);
     }
-    copiedTimer.current = setTimeout(() => setLinkCopied(false), 2500);
+    copiedTimer.current = setTimeout(() => { setLinkCopied(false); setCopyStatus(''); }, 2500);
   };
 
   const handleSwap = () => {
@@ -317,11 +322,12 @@ function RouteSearch(props) {
         type="button"
         className={`pref-btn share-link-btn ${linkCopied ? 'active' : ''}`}
         onClick={handleCopyShareLink}
-        aria-label="Copy shareable route link"
-        aria-live="polite"
       >
         {linkCopied ? <Check size={16} /> : <Link2 size={16} />} {linkCopied ? 'Link copied!' : 'Copy share link'}
       </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copyStatus}
+      </span>
     </div>
   );
 }
