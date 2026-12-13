@@ -106,7 +106,8 @@ function edgeSeqKey(edges) {
  * root prefix - identity key, incremental score (including transfer
  * semantics), and cumulative constraint resources - is computed in one pass
  * and indexed by prefix length, so a spur never re-prices its root or
- * rebuilds a prefix string from scratch.
+ * rebuilds a prefix string from scratch. Exported for the prefix-equality
+ * test; production reaches it through findRouteAlternatives.
  *
  * Floating-point order matches the per-prefix scoring it replaces exactly:
  * cost is `total + (edgeCost + transitionCost)` and fares/walks accumulate
@@ -123,7 +124,7 @@ function edgeSeqKey(edges) {
  *   walks: number[]
  * }} Arrays have length edges.length + 1; entry i covers edges.slice(0, i).
  */
-function indexPath(edges, pricing, transferPenalty) {
+export function indexPath(edges, pricing, transferPenalty) {
   /** @type {string[]} */
   const keys = [''];
   /** @type {string[]} */

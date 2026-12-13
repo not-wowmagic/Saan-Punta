@@ -5,9 +5,16 @@ import {
   buildHeuristic,
   resolveAlgorithm
 } from '../dijkstra';
+import { findRouteAlternatives } from '../k-shortest';
 import { buildRoutingGraph } from '../routing-graph';
 import { getSortedRoutes } from './fixtures/legacy-dfs';
-import { calculateEdgeCost, minCostPerKm, haversineKm, HEURISTIC_SAFETY } from '../edge-cost';
+import {
+  calculateEdgeCost,
+  minCostPerKm,
+  haversineKm,
+  HEURISTIC_SAFETY,
+  scoreEdgeSequence
+} from '../edge-cost';
 import { ROUTING_PROFILES, resolveProfile } from '../profiles';
 import routesData from '../../data/routes.json';
 
@@ -57,22 +64,148 @@ function idsOf(route) {
   return route ? route.legs.map((s) => s.leg.id) : null;
 }
 
-describe('findRouteAlternatives algorithm validation (Yen always Dijkstra)', () => {
-  it('rejects an unknown algorithm with RangeError', async () => {
-    const { findRouteAlternatives } = await import('../k-shortest');
+/** Ordered leg-id sequence of one priced route. */
+function routeIds(route) {
+  return route.legs.map((s) => s.leg.id).join('>');
+}
+
+/** Exact engine cost of a priced route, rebuilt from its steps. */
+function routeCost(route, options) {
+  const profile = resolveProfile(options.profileId);
+  const edges = route.legs.map((s) => ({
+    leg: s.leg,
+    from: s.fromNode,
+    to: s.toNode,
+    direction: /** @type {'forward'|'reverse'} */ (s.isReversed ? 'reverse' : 'forward'),
+    mode: s.leg.mode,
+    distance: s.leg.distance_km
+  }));
+  return scoreEdgeSequence(edges, options, null, profile).totalCost;
+}
+
+describe('findRouteAlternatives algorithm honesty (Yen runs the requested algorithm)', () => {
+  it('rejects an unknown algorithm with RangeError', () => {
     expect(() =>
       findRouteAlternatives(legs, 'plv', 'monumento', false, { algorithm: 'bellman-ford' })
     ).toThrow(RangeError);
   });
 
-  it("accepts algorithm:'astar' but behaves exactly as Dijkstra (documented no-op)", async () => {
-    const { findRouteAlternatives } = await import('../k-shortest');
+  it('Yen + A* without coordinates is byte-identical to Dijkstra (h ≡ 0)', () => {
     const withAstar = findRouteAlternatives(legs, 'plv', 'sm_north', false, { algorithm: 'astar' });
     const withDefault = findRouteAlternatives(legs, 'plv', 'sm_north');
-    expect(withAstar.map((r) => r.legs.map((s) => s.leg.id).join('>'))).toEqual(
-      withDefault.map((r) => r.legs.map((s) => s.leg.id).join('>'))
-    );
+    expect(withAstar.map(routeIds)).toEqual(withDefault.map(routeIds));
     expect(withAstar.map((r) => r.fareText)).toEqual(withDefault.map((r) => r.fareText));
+  });
+
+  it('Yen + A* with coordinates preserves the cost sequence, and the full alternative set when no explicit K dedupes by fare band', () => {
+    const pairs = [
+      ['plv', 'monumento'],
+      ['plv', 'sm_north'],
+      ['malanday_term', 'recto'],
+      ['sm_fairview', 'intramuros'],
+      ['cubao', 'ayala'],
+      ['ust', 'dlsu'],
+      ['cubao', 'ph_arena'],
+      ['dlsu', 'meycauayan']
+    ];
+    const profileIds = [
+      undefined,
+      'recommended',
+      'pinakamura',
+      'pinakamabilis',
+      'kaunting-sakay',
+      'kaunting-lakad',
+      'pinakamadali',
+      'no-taxi-no-moto-taxi'
+    ];
+    for (const profileId of profileIds) {
+      const base = profileId === undefined ? {} : { profileId };
+      for (const [from, to] of pairs) {
+        // Legacy call (no explicit K): signature-only dedupe.
+        const legacyD = findRouteAlternatives(legs, from, to, false, base);
+        const legacyA = findRouteAlternatives(legs, from, to, false, {
+          ...base,
+          algorithm: 'astar',
+          coordsById
+        });
+        expect(legacyA, `${profileId} ${from}>${to} legacy count`).toHaveLength(legacyD.length);
+        expect(
+          legacyA.map((route) => routeIds(route)).sort(),
+          `${profileId} ${from}>${to} legacy set`
+        ).toEqual(legacyD.map((route) => routeIds(route)).sort());
+        expect(
+          legacyA.map((route) => routeCost(route, base)),
+          `${profileId} ${from}>${to} legacy cost order`
+        ).toEqual(legacyD.map((route) => routeCost(route, base)));
+
+        // Explicit K: fare-band dedupe collapses equal-cost ties to whichever
+        // representative is ranked first, so identity may shift even though
+        // every cost is identical. Assert the invariant that matters: same
+        // count and the exact same cost sequence.
+        const kOptions = { ...base, maxRoutes: 15 };
+        const kD = findRouteAlternatives(legs, from, to, false, kOptions);
+        const kA = findRouteAlternatives(legs, from, to, false, {
+          ...kOptions,
+          algorithm: 'astar',
+          coordsById
+        });
+        expect(kA, `${profileId} ${from}>${to} K count`).toHaveLength(kD.length);
+        expect(
+          kA.map((route) => routeCost(route, base)),
+          `${profileId} ${from}>${to} K cost order`
+        ).toEqual(kD.map((route) => routeCost(route, base)));
+      }
+    }
+  }, 60_000);
+
+  it('proves the heuristic is active in the first search AND a spur search (synthetic tie)', () => {
+    // Three equal-cost routes A→{X,Y,Z}→D on the same line per branch. X is
+    // closest to D, then Y, then Z; insertion order is Y, X, Z.
+    const mk = (/** @type {string} */ id, /** @type {string} */ from, /** @type {string} */ to, /** @type {string} */ line) => ({
+      id,
+      from,
+      to,
+      mode: /** @type {const} */ ('jeepney'),
+      route_name: line,
+      distance_km: 2,
+      fare_type: /** @type {const} */ ('traditional')
+    });
+    const tieLegs = [
+      mk('ay', 'A', 'Y', 'Line Y'),
+      mk('ax', 'A', 'X', 'Line X'),
+      mk('az', 'A', 'Z', 'Line Z'),
+      mk('yd', 'Y', 'D', 'Line Y'),
+      mk('xd', 'X', 'D', 'Line X'),
+      mk('zd', 'Z', 'D', 'Line Z')
+    ];
+    const tieCoords = new Map([
+      ['A', { lat: 14.6, lng: 121.0 }],
+      ['X', { lat: 14.68, lng: 121.0 }],
+      ['Y', { lat: 14.66, lng: 121.0 }],
+      ['Z', { lat: 14.62, lng: 121.0 }],
+      ['D', { lat: 14.7, lng: 121.0 }]
+    ]);
+    const options = { profileId: /** @type {const} */ ('recommended') };
+    const dijkstraRoutes = findRouteAlternatives(tieLegs, 'A', 'D', false, options);
+    const astarRoutes = findRouteAlternatives(tieLegs, 'A', 'D', false, {
+      ...options,
+      algorithm: 'astar',
+      coordsById: tieCoords
+    });
+
+    expect(dijkstraRoutes.map(routeIds)).toEqual(['az>zd', 'ay>yd', 'ax>xd']);
+    expect(astarRoutes.map(routeIds)).toEqual(['ay>yd', 'ax>xd', 'az>zd']);
+    // First route: the first search's tie choice differs (Y vs Z).
+    // Second route: the following spur search's tie choice differs too.
+    expect(astarRoutes[0].legs[0].leg.id).not.toBe(dijkstraRoutes[0].legs[0].leg.id);
+    expect(astarRoutes[1].legs[0].leg.id).not.toBe(dijkstraRoutes[1].legs[0].leg.id);
+    // Same alternatives and same optimal costs: only the tie representatives
+    // and their equal-cost order differ.
+    expect(astarRoutes.map(routeIds).sort()).toEqual(dijkstraRoutes.map(routeIds).sort());
+    expect(astarRoutes.map((r) => routeCost(r, options))).toEqual(
+      dijkstraRoutes.map((r) => routeCost(r, options))
+    );
+    expect(new Set(astarRoutes.map((r) => routeCost(r, options)))).toEqual(new Set([36]));
   });
 });
 
@@ -164,6 +297,46 @@ describe('A* admissibility against Dijkstra true costs', () => {
       expect(leg.distance_km).toBeGreaterThanOrEqual(HEURISTIC_SAFETY * straight - 1e-9);
     }
   });
+
+  it('is consistent on EVERY dataset edge for every profile setting (dataset-wide proof)', () => {
+    // h(goal)=0 plus h(from) <= c(edge) + h(to) on every edge, for every goal
+    // and profile, implies admissibility for every path by induction. This is
+    // the machine-checked version of the scale argument in buildHeuristic.
+    const graph = buildRoutingGraph(legs);
+    const nodes = routesData.nodes;
+    for (const profileId of PROFILE_IDS) {
+      const options = profileId === undefined ? {} : { profileId };
+      const profile = resolveProfile(profileId);
+      for (const goal of nodes) {
+        const h = buildHeuristic(coordsById, goal.id, profile);
+        expect(h(goal.id)).toBe(0);
+        for (const bucket of graph.values()) {
+          for (const edge of bucket) {
+            const edgeCost = calculateEdgeCost(edge, options, profile);
+            expect(h(edge.from)).toBeLessThanOrEqual(edgeCost + h(edge.to) + 1e-9);
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it('never exceeds the true remaining cost on every ordered dataset pair (recommended)', () => {
+    const graph = buildRoutingGraph(legs);
+    const profile = ROUTING_PROFILES.recommended;
+    const nodes = routesData.nodes;
+    for (const goal of nodes) {
+      const h = buildHeuristic(coordsById, goal.id, profile);
+      for (const start of nodes) {
+        if (start.id === goal.id) {
+          continue;
+        }
+        const truth = dijkstraSearch(graph, start.id, goal.id, { profileId: 'recommended' });
+        if (truth !== null) {
+          expect(h(start.id)).toBeLessThanOrEqual(truth.totalCost + 1e-9);
+        }
+      }
+    }
+  }, 60_000);
 });
 
 describe('A* parity with Dijkstra (real dataset matrix)', () => {
@@ -210,6 +383,23 @@ describe('A* parity with Dijkstra (real dataset matrix)', () => {
       coordsById
     );
     expect(aStats).toEqual(dStats);
+  });
+
+  it('actually prunes with a nonzero heuristic (strictly fewer pops on a cross-city pair)', () => {
+    const dStats = { poppedNodes: 0, relaxedEdges: 0 };
+    const aStats = { poppedNodes: 0, relaxedEdges: 0 };
+    const expected = getCheapestRoute(legs, 'cubao', 'ayala', { profileId: 'recommended' }, dStats);
+    const actual = getCheapestRoute(
+      legs,
+      'cubao',
+      'ayala',
+      { profileId: 'recommended', algorithm: 'astar' },
+      aStats,
+      coordsById
+    );
+    expect(idsOf(actual)).toEqual(idsOf(expected));
+    expect(aStats.poppedNodes).toBeLessThan(dStats.poppedNodes);
+    expect(aStats.relaxedEdges).toBeLessThan(dStats.relaxedEdges);
   });
 
   it('still returns the legacy DFS top-1 under omitted profile (A* parity)', () => {
