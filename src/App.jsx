@@ -3,7 +3,7 @@ import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
-import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES } from './utils/route-url';
+import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, routeSignature, findRouteIndexBySignature } from './utils/route-url';
 import { capLimitMessage } from './utils/empty-state';
 import { ROUTING_PROFILES } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
@@ -137,6 +137,9 @@ export default function App() {
   );
   const recordedPairRef = useRef(/** @type {string | null} */ (null));
   const lastSavedPrefs = useRef({ ...DEFAULT_PREFERENCES });
+  // Route selection requested by a share link, applied once results settle
+  // (the route list needs the dataset and the active inputs first).
+  const pendingRouteSignature = useRef(/** @type {string | null} */ (null));
 
   // Load once, then hydrate inputs once. Precedence: valid URL deep-link
   // params WIN over persisted preferences, which win over defaults.
@@ -159,8 +162,10 @@ export default function App() {
           typeof window !== 'undefined' ? window.location.search : '',
           { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
         );
-        const merged = { ...persisted, ...fromUrl };
+        const { routeSignature: requestedRoute, ...fromUrlPrefs } = fromUrl;
+        const merged = { ...persisted, ...fromUrlPrefs };
         lastSavedPrefs.current = { ...merged };
+        pendingRouteSignature.current = requestedRoute ?? null;
         setDataset(expanded);
         dispatchPrefs({ type: 'HYDRATE', prefs: merged });
         setRecentSearches(loadRecentSearches(undefined, ids));
@@ -202,51 +207,6 @@ export default function App() {
     savePreferences(current);
   }, [hydrated, startNode, destinationNode, isDiscounted, tricycleMode, busPreference, trainPreference, profileId, maxFare, maxWalkDistanceKm]);
 
-  // Keep the URL in sync after user changes (replaceState only — no history
-  // spam, back/forward intact). Loading and mount runs are skipped so
-  // applying a deep link never rewrites the URL by itself; unrelated
-  // params are preserved.
-  const urlSyncInitialized = useRef(false);
-  useEffect(() => {
-    if (!hydrated) {
-      return;
-    }
-    if (!urlSyncInitialized.current) {
-      urlSyncInitialized.current = true;
-      return;
-    }
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const params = new URLSearchParams(window.location.search);
-    const encoded = new URLSearchParams(
-      encodeRouteParams({
-        startNode,
-        destinationNode,
-        profileId,
-        isDiscounted,
-        maxFare,
-        maxWalkDistanceKm,
-        tricycleMode,
-        busPreference,
-        trainPreference
-      })
-    );
-    for (const key of ROUTE_URL_PARAM_NAMES) {
-      if (encoded.has(key)) {
-        params.set(key, encoded.get(key) ?? '');
-      } else {
-        params.delete(key);
-      }
-    }
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-    );
-  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference]);
-  
   const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
 
   // ponytail: Pre-build an O(1) index map for node lookups to avoid O(N) array search on every render/leg
@@ -301,6 +261,72 @@ export default function App() {
   }, [startNode, destinationNode, allRoutes.length, validNodeIds]);
 
   const activeRoute = allRoutes[selectedRouteIndex] || null;
+  const activeSignature = activeRoute ? routeSignature(activeRoute) : undefined;
+
+  // Apply a share link's selected route once results exist. The pending
+  // signature is consumed exactly once: an unknown route (caps/profile
+  // changed it away) leaves the default first-route selection alone.
+  useEffect(() => {
+    if (!hydrated || !startNode || !destinationNode) {
+      return;
+    }
+    const pending = pendingRouteSignature.current;
+    if (pending === null) {
+      return;
+    }
+    pendingRouteSignature.current = null;
+    const index = findRouteIndexBySignature(allRoutes, pending);
+    if (index >= 0 && index !== selectedRouteIndex) {
+      setSelectedRouteIndex(index);
+    }
+  }, [hydrated, startNode, destinationNode, allRoutes, selectedRouteIndex, setSelectedRouteIndex]);
+
+  // Keep the URL in sync after user changes (replaceState only — no history
+  // spam, back/forward intact). Loading and mount runs are skipped so
+  // applying a deep link never rewrites the URL by itself; unrelated
+  // params are preserved. Selection changes ride the same replaceState.
+  const urlSyncInitialized = useRef(false);
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    if (!urlSyncInitialized.current) {
+      urlSyncInitialized.current = true;
+      return;
+    }
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const encoded = new URLSearchParams(
+      encodeRouteParams({
+        startNode,
+        destinationNode,
+        profileId,
+        isDiscounted,
+        maxFare,
+        maxWalkDistanceKm,
+        tricycleMode,
+        busPreference,
+        trainPreference,
+        routeSignature: activeSignature
+      })
+    );
+    for (const key of ROUTE_URL_PARAM_NAMES) {
+      if (encoded.has(key)) {
+        params.set(key, encoded.get(key) ?? '');
+      } else {
+        params.delete(key);
+      }
+    }
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    );
+  }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference, activeSignature]);
+
 
   // Polite results announcement (PR-11 slices 4+9 review): owned here,
   // always mounted, so the zero-results and same-location branches

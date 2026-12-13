@@ -40,6 +40,12 @@ export const ROUTE_URL_PREF_PARAMS = {
   train: 'train'
 };
 
+/** Selected-route param (PR-12 slice 7). */
+/** @type {Readonly<{route: string}>} */
+export const ROUTE_URL_SELECTION_PARAMS = {
+  route: 'route'
+};
+
 /**
  * Every param this module encodes, in emission order. App's URL sync uses
  * this list so no param is ever forgotten or left stale in the address bar.
@@ -49,7 +55,8 @@ export const ROUTE_URL_PREF_PARAMS = {
 export const ROUTE_URL_PARAM_NAMES = Object.freeze([
   ...Object.values(ROUTE_URL_PARAMS),
   ...Object.values(ROUTE_URL_CAP_PARAMS),
-  ...Object.values(ROUTE_URL_PREF_PARAMS)
+  ...Object.values(ROUTE_URL_PREF_PARAMS),
+  ...Object.values(ROUTE_URL_SELECTION_PARAMS)
 ]);
 
 /**
@@ -65,6 +72,7 @@ export const ROUTE_URL_PARAM_NAMES = Object.freeze([
  * @property {'shared'|'special'} [tricycleMode] Non-default tricycle fare mode.
  * @property {'aircon'|'ordinary'} [busPreference] Non-default bus class.
  * @property {'svc'|'sjt'} [trainPreference] Non-default train ticket type.
+ * @property {string} [routeSignature] Selected route identity (see routeSignature).
  */
 
 /** @type {readonly import('./types.js').RoutingProfileId[]} */
@@ -111,6 +119,9 @@ export function encodeRouteParams(params) {
   }
   if (params.trainPreference === 'sjt') {
     search.set(ROUTE_URL_PREF_PARAMS.train, 'sjt');
+  }
+  if (params.routeSignature) {
+    search.set(ROUTE_URL_SELECTION_PARAMS.route, params.routeSignature);
   }
   return search.toString();
 }
@@ -202,7 +213,43 @@ export function decodeRouteParams(search, options = {}) {
   if (trainPreference !== undefined) {
     decoded.trainPreference = /** @type {'svc'|'sjt'} */ (trainPreference);
   }
+  const routeSignatureParam = params.get(ROUTE_URL_SELECTION_PARAMS.route);
+  if (routeSignatureParam) {
+    decoded.routeSignature = routeSignatureParam;
+  }
   return decoded;
+}
+
+/**
+ * Stable identity of one computed route: ordered leg ids plus a '^' marker
+ * on reversed traversals (the same convention as the parity fixture
+ * signatures). Chosen over the list index (DECISIONS.md, PR-12 slice 7):
+ * the index is config-dependent (a cap, profile or dataset change reorders
+ * results and silently points at a different route), while the signature
+ * survives reloads and only fails to match when the route itself is gone.
+ *
+ * @param {import('./types.js').RouteResult} route
+ * @returns {string}
+ */
+export function routeSignature(route) {
+  return route.legs
+    .map((step) => `${step.leg.id}${step.isReversed ? '^' : ''}`)
+    .join(',');
+}
+
+/**
+ * Index of the route whose signature matches, or -1 when the signature is
+ * absent/unknown (caller keeps the default selection).
+ *
+ * @param {import('./types.js').RouteResult[]} routes
+ * @param {string|undefined} signature
+ * @returns {number}
+ */
+export function findRouteIndexBySignature(routes, signature) {
+  if (!signature) {
+    return -1;
+  }
+  return routes.findIndex((route) => routeSignature(route) === signature);
 }
 
 /**
