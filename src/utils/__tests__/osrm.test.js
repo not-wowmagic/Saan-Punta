@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildOsrmUrl, fetchOsrmCoords } from '../osrm.js';
+import { buildOsrmUrl, fetchOsrmCoords, OSRM_TIMEOUT_MS } from '../osrm.js';
 
 const FROM = { lat: 14.6993, lng: 120.9754 };
 const TO = { lat: 14.6567, lng: 121.0315 };
@@ -40,6 +40,12 @@ function pendingUntilAbort() {
       })
   );
 }
+
+describe('constants', () => {
+  it('pins the default OSRM timeout at 5000ms', () => {
+    expect(OSRM_TIMEOUT_MS).toBe(5000);
+  });
+});
 
 describe('buildOsrmUrl', () => {
   it('builds the driving route URL in lng,lat order', () => {
@@ -128,7 +134,56 @@ describe('fetchOsrmCoords', () => {
     await expect(pending).resolves.toEqual({ status: 'aborted' });
   });
 
-  it('fails timeout when the default cap fires', async () => {
+  it('fails invalid when the body is not JSON', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      json: async () => {
+        throw new SyntaxError('Unexpected token');
+      }
+    }));
+    const result = await fetchOsrmCoords(FROM, TO, { fetchImpl });
+    expect(result).toEqual({ status: 'failed', reason: 'invalid' });
+  });
+
+  it('returns aborted when the caller aborts while the body streams', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async (_url, init) => ({
+      ok: true,
+      json: () =>
+        new Promise((_resolve, reject) => {
+          if (init.signal.aborted) {
+            reject(new Error('aborted'));
+            return;
+          }
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        })
+    }));
+    const pending = fetchOsrmCoords(FROM, TO, {
+      signal: controller.signal,
+      timeoutMs: 10000,
+      fetchImpl
+    });
+    controller.abort();
+    await expect(pending).resolves.toEqual({ status: 'aborted' });
+  });
+
+  it('fails timeout when the cap fires while the body streams', async () => {
+    const fetchImpl = vi.fn(async (_url, init) => ({
+      ok: true,
+      json: () =>
+        new Promise((_resolve, reject) => {
+          if (init.signal.aborted) {
+            reject(new Error('aborted'));
+            return;
+          }
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        })
+    }));
+    const result = await fetchOsrmCoords(FROM, TO, { timeoutMs: 20, fetchImpl });
+    expect(result).toEqual({ status: 'failed', reason: 'timeout' });
+  });
+
+  it('fails timeout when the injected cap fires', async () => {
     const result = await fetchOsrmCoords(FROM, TO, {
       timeoutMs: 20,
       fetchImpl: pendingUntilAbort()

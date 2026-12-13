@@ -1324,8 +1324,12 @@ PR-09 assignment; no saved preference file exists).
   by `.legend-line` CSS; the old inline `backgroundColor`/
   `borderColor` styles and `.border-dashed` rule are deleted.
   Visual identity proof: desktop before/after screenshots at
-  1440x900 are byte-identical (identical SHA-256) in both lock
-  states.
+  1440x900 were byte-identical (identical SHA-256) at slice-7 time
+  in both lock states. The review wave then raised the legend
+  background alpha 0.65 -> 0.88 for WCAG AA text contrast over
+  light tiles (measured ~2.17:1 before; see review-wave bullet),
+  so final after-shots differ only in that card darkness: same
+  layout, labels, order, and swatch colors.
 - **Slice 8 — matchMedia lock.** Default lock derives from a
   `matchMedia('(max-width: 768px)')` listener (change events on
   resize/orientation), replacing the one-shot `innerWidth` read.
@@ -1339,22 +1343,58 @@ PR-09 assignment; no saved preference file exists).
   `tileload` through ref-held callbacks (init-once layer always
   calls the latest handler). RouteMap shows a small chip under the
   zoom controls (top-left; clear of lock top-right, legend
-  bottom-left, attribution bottom-right) when tiles fail ("Map
-  tiles failed to load.") and/or OSRM fails for the active route
-  ("Road routing unavailable. Showing straight lines between
+  bottom-left, attribution bottom-right) when tiles fail ("Some
+  map tiles failed to load."; copy widened in the review wave so
+  partial failures stay truthful) and/or OSRM fails for the active
+  route ("Road routing unavailable. Showing straight lines between
   stops."). The OSRM half is keyed to the exact `RouteResult` that
   failed, so it clears on the next successful settle and never
   shows on a different route; dismissal is keyed to the failure
-  signature text and re-arms only when the signature changes (a
-  late OSRM settle cannot un-dismiss a tiles notice the user
-  already closed; tile recovery re-arms). 44px dismiss target,
-  `role="status"` + `aria-live="polite"`, no animation (reduced-
-  motion safe by construction), card background at 0.88 alpha so
-  white text holds AA over light tiles. E2E drives both failures
-  through `e2e/support/network.js` per-request flags (`osrmFail`,
+  signature (text + failing route) and re-arms only when the
+  signature changes (a late OSRM settle cannot un-dismiss a tiles
+  notice the user already closed; tile recovery re-arms). Tile
+  failure is per batch, not per tile: Leaflet's layer `load`
+  quiescence decides (errored batch keeps the notice, clean batch
+  clears it), so partial failure cannot flap on event races.
+  44px dismiss target, always-mounted `role="status"` +
+  `aria-live="polite"` region (chip styling only while showing),
+  no animation (reduced-motion safe by construction), card
+  background at 0.88 alpha so white text holds AA over light
+  tiles. E2E drives both failures through
+  `e2e/support/network.js` per-request flags (`osrmFail`,
   `tileFail`, read live so tests can flip mid-flight): OSRM notice
-  + fallback path + clear-on-success, tile notice + dismiss +
-  geometry, generated legend with dashed walk swatch.
+  + straight-line point-count proof + settle-observed clear +
+  switch-back + mobile width, tile notice + clean-batch clear +
+  dismiss with focus return, combined notice, generated legend
+  with computed swatch colors and dashed walk swatch.
+- **Review wave (2026-12-13).** Sol-loop R1 CHANGES (S1 tile batch
+  semantics, S2 abort-during-body classification in `osrm.js` —
+  real bug, now unit-tested, S3 dirty-checked flush, S4 redundant
+  unmount flush deleted (fetch cleanup covers every `set()` path),
+  S5 e2e settle-observed clear, S6 `isCoords` range/point-count
+  tightening) + Standards axis (hard: trace-cache injectable
+  storage now goes through `persistence.js` never-throw helpers
+  and reuses its `StorageLike` type; minor: e2e JSDoc moved onto
+  the function) + Spec axis (legend no longer drops unlabeled
+  modes: label falls back `LEGEND_LABELS -> MODE_LABELS -> mode`,
+  unknown modes sort last; dismissal route-keyed; flush dirty
+  check) + UI axis (legend alpha 0.65 -> 0.88 for AA, lock button
+  44px min-height and `aria-pressed` dropped (its flipping action
+  label already conveys state; pressed+label-change contradicted),
+  focus halo, dismiss returns focus to the lock button, notice at
+  84px with `pointer-events:none` except the dismiss button,
+  reduced-motion gating for lock transforms, always-mounted live
+  region) + Test axis (constants pinned 200/262144/5000ms,
+  trailing-edge debounce, load-time eviction, json-throw and
+  body-stream abort/timeout branches, computed legend colors,
+  straight-line `L`-count proof, combined-notice e2e). Declined
+  with evidence: legend's three enumerations (MODE_COLORS keys +
+  labels + order) stay — slice 7 requires iterating MODE_COLORS
+  with byte-frozen visible labels/order, so presentation lists
+  are inherent; a new mode now renders gracefully via fallback
+  labels instead of needing all three edits to appear at all.
+  Screenshot hash-identity claim superseded by the legend-alpha
+  AA fix above (after-shots recaptured).
 - **Bundle delta** (pre-review final build, `check-bundle-size`
   method): JS 128,911B -> 130,177B (+1,266B; the two new modules +
   notice/lock wiring in the RouteMap chunk), CSS 10,906B ->
@@ -1368,5 +1408,5 @@ PR-09 assignment; no saved preference file exists).
 - **Screenshots.** `.github/pr-assets/pr09-*.png`: before (base
   `972479f`) and after at 1440x900 (unlocked, locked, OSRM-fail
   notice, tile-fail notice) and 390x844 (locked default, OSRM-fail,
-  tile-fail). Desktop before/after success shots are SHA-256
-  identical (see slice 7).
+  tile-fail). After-shots recaptured after the review-wave legend
+  alpha fix (see slice 7 amendment).

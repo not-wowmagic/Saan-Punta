@@ -26,14 +26,6 @@ const PNG_1X1 = Buffer.from(
   'base64'
 );
 
-/**
- * Registers the lockdown handler on `page` before navigation.
- * `flags` is read per request, so a test can flip failure modes
- * mid-flight: `flags.osrmFail` aborts OSRM requests,
- * `flags.tileFail` aborts tile requests (both off by default).
- * @param {{osrmFail?: boolean, tileFail?: boolean}} [flags]
- * @returns {Promise<string[]>} live array of attempted unmocked external URLs (assert empty per test)
- */
 const OSRM_HOST = 'router.project-osrm.org';
 const TILE_HOST = 'tile.openstreetmap.org';
 const TILE_SUBDOMAIN_SUFFIX = '.tile.openstreetmap.org';
@@ -47,6 +39,14 @@ function isTileHost (hostname) {
   return hostname === TILE_HOST || hostname.endsWith(TILE_SUBDOMAIN_SUFFIX);
 }
 
+/**
+ * Registers the lockdown handler on `page` before navigation.
+ * `flags` is read per request, so a test can flip failure modes
+ * mid-flight: `flags.osrmFail` aborts OSRM requests,
+ * `flags.tileFail` aborts tile requests (both off by default).
+ * @param {{osrmFail?: boolean, tileFail?: boolean}} [flags]
+ * @returns {Promise<string[]>} live array of attempted unmocked external URLs (assert empty per test)
+ */
 export async function installNetworkLockdown(page, flags = {}) {
   const attemptedExternal = [];
   await page.route('**/*', async (route) => {

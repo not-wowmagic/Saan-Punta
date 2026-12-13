@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTraceCache, legCacheKey, MAX_TRACE_ENTRIES } from '../trace-cache.js';
+import {
+  createTraceCache,
+  legCacheKey,
+  MAX_TRACE_ENTRIES,
+  MAX_TRACE_BYTES
+} from '../trace-cache.js';
 
-/** @returns {{storage: import('../trace-cache.js').TraceCacheStorage, data: Map<string,string>, writes: string[]}} */
+/** @returns {{storage: import('../persistence.js').StorageLike, data: Map<string,string>, writes: string[]}} */
 function fakeStorage(initial = undefined) {
   const data = new Map(initial ? [['saan_punta_road_coords_cache', initial]] : []);
   /** @type {string[]} */
@@ -28,6 +33,13 @@ const COORDS = /** @type {[number, number][]} */ (
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('cache constants', () => {
+  it('pins the shipped caps (200 entries, 256 KiB)', () => {
+    expect(MAX_TRACE_ENTRIES).toBe(200);
+    expect(MAX_TRACE_BYTES).toBe(262144);
+  });
 });
 
 describe('legCacheKey', () => {
@@ -113,6 +125,31 @@ describe('createTraceCache writes', () => {
     expect(payload.entries).toHaveLength(3);
   });
 
+  it('debounce is trailing-edge: a later set pushes the write out', () => {
+    vi.useFakeTimers();
+    const { storage, writes } = fakeStorage();
+    const cache = createTraceCache({ storage });
+    cache.set('a', COORDS);
+    vi.advanceTimersByTime(200);
+    cache.set('b', COORDS);
+    vi.advanceTimersByTime(200);
+    expect(writes).toHaveLength(0);
+    vi.advanceTimersByTime(100);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('flush with nothing pending writes nothing (teardown-safe)', () => {
+    vi.useFakeTimers();
+    const { storage, writes } = fakeStorage();
+    const cache = createTraceCache({ storage });
+    cache.flush();
+    expect(writes).toHaveLength(0);
+    cache.set('a', COORDS);
+    cache.flush();
+    cache.flush();
+    expect(writes).toHaveLength(1);
+  });
+
   it('flush writes immediately and cancels the pending debounce', () => {
     vi.useFakeTimers();
     const { storage, writes } = fakeStorage();
@@ -174,6 +211,34 @@ describe('createTraceCache LRU + byte cap', () => {
     cache.set('huge', huge);
     expect(cache.get('huge')).toBeUndefined();
     expect(cache.get('small')).toEqual(COORDS);
+    cache.flush();
+  });
+});
+
+describe('createTraceCache load sanitization', () => {
+  it('drops out-of-range and single-point geometry on load', () => {
+    const payload = JSON.stringify({
+      version: 2,
+      entries: [
+        ['good', COORDS],
+        ['bad-lat', [[91, 121], [14.7, 121.1]]],
+        ['single', [[14.6, 121]]]
+      ]
+    });
+    const { storage } = fakeStorage(payload);
+    const cache = createTraceCache({ storage });
+    expect(cache.size()).toBe(1);
+    expect(cache.get('good')).toEqual(COORDS);
+  });
+
+  it('enforces caps on load, keeping the newest entries', () => {
+    const entries = Array.from({ length: 5 }, (_, i) => [`leg-${i}`, COORDS]);
+    const payload = JSON.stringify({ version: 2, entries });
+    const { storage } = fakeStorage(payload);
+    const cache = createTraceCache({ storage, maxEntries: 3, maxBytes: 1_000_000 });
+    expect(cache.size()).toBe(3);
+    expect(cache.get('leg-0')).toBeUndefined();
+    expect(cache.get('leg-4')).toEqual(COORDS);
     cache.flush();
   });
 });

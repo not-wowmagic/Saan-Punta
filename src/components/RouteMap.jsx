@@ -49,22 +49,38 @@ const LEGEND_LABELS = {
 };
 const LEGEND_ORDER = ['jeepney', 'bus', 'tricycle', 'taxi', 'moto_taxi', 'train', 'walk'];
 const LEGEND_ITEMS = Object.entries(MODE_COLORS)
-  .filter(([mode]) => mode in LEGEND_LABELS)
   .map(([mode, color]) => ({
     mode,
-    label: LEGEND_LABELS[/** @type {keyof typeof LEGEND_LABELS} */ (mode)],
+    label:
+      LEGEND_LABELS[/** @type {keyof typeof LEGEND_LABELS} */ (mode)] ??
+      MODE_LABELS[/** @type {keyof typeof MODE_LABELS} */ (mode)] ??
+      mode,
     color,
     dashed: mode === 'walk'
   }))
-  .sort((a, b) => LEGEND_ORDER.indexOf(a.mode) - LEGEND_ORDER.indexOf(b.mode));
+  .sort((a, b) => {
+    const rank = (/** @type {string} */ mode) => {
+      const idx = LEGEND_ORDER.indexOf(mode);
+      return idx === -1 ? LEGEND_ORDER.length : idx;
+    };
+    return rank(a.mode) - rank(b.mode);
+  });
 
 const START_MARKER_ICON = createPinMarker("#1e293b", "A"); // Slate-grey pin with 'A'
 const DEST_MARKER_ICON = createPinMarker("#4f46e5", "B");  // Deep Indigo pin with 'B'
 const TRANSFER_MARKER_ICON = createPinMarker("#3b82f6", "T"); // Blue pin with 'T'
 const GENERIC_MARKER_ICON = createPinMarker("#6b7280", "•"); // Grey pin for other points
 
-const NOTICE_TILES_TEXT = 'Map tiles failed to load.';
+const NOTICE_TILES_TEXT = 'Some map tiles failed to load.';
 const NOTICE_OSRM_TEXT = 'Road routing unavailable. Showing straight lines between stops.';
+
+/**
+ * @param {boolean} tiles
+ * @param {boolean} osrm
+ * @returns {string}
+ */
+const noticeTextFor = (tiles, osrm) =>
+  [tiles ? NOTICE_TILES_TEXT : null, osrm ? NOTICE_OSRM_TEXT : null].filter(Boolean).join(' ');
 
 // Popup HTML builders. react-leaflet rendered these as JSX; direct
 // Leaflet takes HTML strings, so the markup and classes below reproduce
@@ -106,9 +122,6 @@ function RouteMap(props) {
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  // Flush any pending debounced trace-cache write on unmount.
-  useEffect(() => () => traceCache.flush(), []);
-
   // Fetched leg coordinates; the rendered value is derived below
   // (empty route -> no coordinates, no effect-synced clearing).
   const [fetchedLegCoordinates, setFetchedLegCoordinates] = useState(
@@ -117,16 +130,22 @@ function RouteMap(props) {
   const legCoordinates =
     !activeRoute || activeRoute.legs.length === 0 ? {} : fetchedLegCoordinates;
 
-  // Failure notice (slice 9): tile failures arrive as Leaflet events;
-  // OSRM failures are recorded against the route that produced them,
-  // so a stale failure never shows on the next route. Dismissal is
-  // keyed to the exact notice text and re-arms on the next settle.
+  // Failure notice (slice 9): tile failures arrive per batch (Leaflet
+  // `load` = quiescence; an errored batch keeps the notice, a clean
+  // batch clears it); OSRM failures are recorded against the route
+  // that produced them, so a stale failure never shows on the next
+  // route. Dismissal is keyed to the failure signature (text + the
+  // failing route) and re-arms when the signature changes.
   const [tileFailed, setTileFailed] = useState(false);
   const tileFailedRef = useRef(false);
+  const tileBatchErrorRef = useRef(false);
   const [osrmFailureRoute, setOsrmFailureRoute] = useState(
     /** @type {import('../utils/types.js').RouteResult | null} */ (null)
   );
-  const [dismissedNotice, setDismissedNotice] = useState(/** @type {string | null} */ (null));
+  const [dismissedNotice, setDismissedNotice] = useState(
+    /** @type {{text: string, route: import('../utils/types.js').RouteResult | null} | null} */ (null)
+  );
+  const lockButtonRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const osrmFailed = activeRoute !== null && osrmFailureRoute === activeRoute;
 
   // Fetch street-accurate coordinates from OSRM (debounced & in parallel).
@@ -201,14 +220,15 @@ function RouteMap(props) {
           // Re-arm the dismissal only when the failure signature
           // changes; a settle for the same failures the user already
           // dismissed (e.g. tiles failed before OSRM settled) must
-          // not un-dismiss it.
-          const settledText = [
-            tileFailedRef.current ? NOTICE_TILES_TEXT : null,
-            anyFailed ? NOTICE_OSRM_TEXT : null
-          ]
-            .filter(Boolean)
-            .join(' ');
-          setDismissedNotice((previous) => (previous === settledText ? previous : null));
+          // not un-dismiss it, but the same text on a new failing
+          // route is a new occurrence and shows again.
+          const settledText = noticeTextFor(tileFailedRef.current, anyFailed);
+          const settledRoute = anyFailed ? activeRoute : null;
+          setDismissedNotice((previous) =>
+            previous && previous.text === settledText && previous.route === settledRoute
+              ? previous
+              : null
+          );
         }
       };
 
@@ -333,20 +353,21 @@ function RouteMap(props) {
     };
   });
 
-  const noticeText = [
-    tileFailed ? NOTICE_TILES_TEXT : null,
-    osrmFailed ? NOTICE_OSRM_TEXT : null
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const noticeVisible = noticeText !== '' && dismissedNotice !== noticeText;
+  const noticeText = noticeTextFor(tileFailed, osrmFailed);
+  const noticeVisible =
+    noticeText !== '' &&
+    !(
+      dismissedNotice &&
+      dismissedNotice.text === noticeText &&
+      dismissedNotice.route === osrmFailureRoute
+    );
 
   return (
     <div className="map-wrapper glass-card animate-fade-in" id="saan-punta-map-container">
       <button
         type="button"
+        ref={lockButtonRef}
         className="map-lock-btn"
-        aria-pressed={isMapLocked}
         onClick={() => setUserLockOverride(!isMapLocked)}
         title={isMapLocked ? "Unlock map dragging & zoom" : "Lock map dragging & zoom"}
       >
@@ -359,11 +380,16 @@ function RouteMap(props) {
         bounds={bounds}
         isLocked={isMapLocked}
         onTileError={() => {
+          tileBatchErrorRef.current = true;
           tileFailedRef.current = true;
           setTileFailed(true);
         }}
         onTileLoad={() => {
-          if (tileFailedRef.current) {
+          if (tileBatchErrorRef.current) {
+            // Errored batch settled: keep the notice, re-arm for the
+            // next batch (a clean batch is what clears it).
+            tileBatchErrorRef.current = false;
+          } else if (tileFailedRef.current) {
             tileFailedRef.current = false;
             setTileFailed(false);
             setDismissedNotice(null);
@@ -371,21 +397,32 @@ function RouteMap(props) {
         }}
       />
 
-      {/* Failure notice: non-blocking, dismissible, same card
-          treatment as the legend (no motion, so reduced-motion safe). */}
-      {noticeVisible && (
-        <div className="map-notice" role="status" aria-live="polite">
-          <span className="map-notice-text">{noticeText}</span>
-          <button
-            type="button"
-            className="map-notice-dismiss"
-            aria-label="Dismiss map notice"
-            onClick={() => setDismissedNotice(noticeText)}
-          >
-            <span aria-hidden="true">&#215;</span>
-          </button>
-        </div>
-      )}
+      {/* Failure notice: the polite live region stays mounted (text
+          injected into an existing region announces reliably); it
+          only wears the chip styling while a failure is showing.
+          No motion, so reduced-motion safe by construction. */}
+      <div
+        className={noticeVisible ? 'map-notice' : 'map-notice-sr-only'}
+        role="status"
+        aria-live="polite"
+      >
+        {noticeVisible && (
+          <>
+            <span className="map-notice-text">{noticeText}</span>
+            <button
+              type="button"
+              className="map-notice-dismiss"
+              aria-label="Dismiss map notice"
+              onClick={() => {
+                setDismissedNotice({ text: noticeText, route: osrmFailureRoute });
+                lockButtonRef.current?.focus();
+              }}
+            >
+              <span aria-hidden="true">&#215;</span>
+            </button>
+          </>
+        )}
+      </div>
       
       {/* Map Legend */}
       <div className="map-legend">

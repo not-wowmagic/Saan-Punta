@@ -101,7 +101,12 @@ export async function fetchOsrmCoords(from, to, options = {}) {
     try {
       data = /** @type {typeof data} */ (await response.json());
     } catch {
-      return { status: 'failed', reason: 'invalid' };
+      // Abort/timeout can land while the body streams in; classify it
+      // exactly like the outer catch instead of misreporting invalid.
+      if (signal?.aborted) {
+        return { status: 'aborted' };
+      }
+      return { status: 'failed', reason: timedOut ? 'timeout' : 'invalid' };
     }
     if (data?.code !== 'Ok') {
       return { status: 'failed', reason: 'invalid' };

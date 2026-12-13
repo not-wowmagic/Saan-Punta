@@ -43,19 +43,17 @@ export function legCacheKey(step) {
 }
 
 /**
- * @typedef {Object} TraceCacheStorage
- * @property {(key: string) => string|null} getItem
- * @property {(key: string, value: string) => void} setItem
- * @property {(key: string) => void} removeItem
- */
-
-/**
+ * Stored coords are `[lat, lng]` pairs; require at least 2 points with
+ * finite in-range values (same sanity bar as the OSRM helper), so
+ * corrupt persisted geometry is dropped and refetched.
+ *
  * @param {unknown} value
  * @returns {value is [number, number][]}
  */
 function isCoords(value) {
   return (
     Array.isArray(value) &&
+    value.length >= 2 &&
     value.every(
       (pair) =>
         Array.isArray(pair) &&
@@ -63,7 +61,9 @@ function isCoords(value) {
         typeof pair[0] === 'number' &&
         typeof pair[1] === 'number' &&
         Number.isFinite(pair[0]) &&
-        Number.isFinite(pair[1])
+        Number.isFinite(pair[1]) &&
+        pair[0] >= -90 && pair[0] <= 90 &&
+        pair[1] >= -180 && pair[1] <= 180
     )
   );
 }
@@ -81,8 +81,9 @@ function entryBytes(key, coords) {
 
 /**
  * @param {Object} [options]
- * @param {TraceCacheStorage} [options.storage] Injectable storage for
- *   tests; the app default goes through utils/persistence.js.
+ * @param {import('./persistence.js').StorageLike} [options.storage]
+ *   Injectable storage for tests; all access still goes through the
+ *   persistence layer's never-throw helpers.
  * @param {number} [options.debounceMs]
  * @param {number} [options.maxEntries]
  * @param {number} [options.maxBytes]
@@ -100,6 +101,8 @@ export function createTraceCache(options = {}) {
   let totalBytes = 0;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
+  /** @type {boolean} True when in-memory entries differ from persisted ones. */
+  let dirty = false;
 
   /** Evicts least-recently-used entries (Map head) until both caps hold. */
   function evictOverflow() {
@@ -111,17 +114,12 @@ export function createTraceCache(options = {}) {
     }
   }
 
-  const readRaw = () =>
-    storage === undefined
-      ? readStorageValue(TRACE_CACHE_STORAGE_KEY)
-      : storage.getItem(TRACE_CACHE_STORAGE_KEY);
+  // persistence.js owns ALL localStorage access (never-throw helpers),
+  // including for injected test storage.
+  const readRaw = () => readStorageValue(TRACE_CACHE_STORAGE_KEY, storage);
   const writeRaw = (/** @type {string} */ value) => {
-    if (storage === undefined) {
-      if (!writeStorageValue(TRACE_CACHE_STORAGE_KEY, value)) {
-        logger.warn('Failed to save road coords cache to localStorage');
-      }
-    } else {
-      storage.setItem(TRACE_CACHE_STORAGE_KEY, value);
+    if (!writeStorageValue(TRACE_CACHE_STORAGE_KEY, value, storage)) {
+      logger.warn('Failed to save road coords cache to localStorage');
     }
   };
 
@@ -166,6 +164,12 @@ export function createTraceCache(options = {}) {
       clearTimeout(timer);
       timer = null;
     }
+    // Teardown flushes run on every route change; without changes
+    // since the last write there is nothing to persist.
+    if (!dirty) {
+      return;
+    }
+    dirty = false;
     writeRaw(
       JSON.stringify({ version: TRACE_CACHE_SCHEMA_VERSION, entries: Array.from(entries.entries()) })
     );
@@ -211,6 +215,7 @@ export function createTraceCache(options = {}) {
       entries.set(key, coords);
       totalBytes += bytes;
       evictOverflow();
+      dirty = true;
       scheduleSave();
     },
     flush,

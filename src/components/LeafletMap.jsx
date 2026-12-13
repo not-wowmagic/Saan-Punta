@@ -26,8 +26,9 @@ import 'leaflet/dist/leaflet.css';
  * @property {MapMarker[]} markers
  * @property {[number, number][]} bounds
  * @property {boolean} isLocked
- * @property {() => void} [onTileError] Fired when a tile fails to load.
- * @property {() => void} [onTileLoad] Fired when a tile loads.
+ * @property {() => void} [onTileError] Fired per failed tile.
+ * @property {() => void} [onTileLoad] Fired on the layer `load` event
+ *   (a whole batch of tiles finished), never per tile.
  */
 
 // Default Valenzuela view (was RouteMap's MapContainer center/zoom).
@@ -64,7 +65,9 @@ export default function LeafletMap(props) {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     tiles.on('tileerror', () => tileCallbacks.current.onTileError?.());
-    tiles.on('tileload', () => tileCallbacks.current.onTileLoad?.());
+    // Batch quiescence, not per-tile: the caller decides failure per
+    // batch (errored batch keeps the notice, clean batch clears it).
+    tiles.on('load', () => tileCallbacks.current.onTileLoad?.());
     groupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     const segmentsByIndex = segmentLayers.current;
