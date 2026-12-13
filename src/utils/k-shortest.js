@@ -21,7 +21,14 @@
  * better-ranked representative. With no explicit K the legacy behavior is
  * preserved exactly — default cap 5, signature-only dedupe.
  */
-import { accumulateEdgeResources, resolveConstraints, scoreEdgeSequence } from './edge-cost';
+import {
+  accumulateEdgeResources,
+  calculateEdgeCost,
+  calculateLegWalkDistance,
+  getEdgeTransition,
+  makeFarePricer,
+  resolveConstraints
+} from './edge-cost';
 import { buildRoutingGraph } from './routing-graph';
 import { processPath } from './graph';
 import { dijkstraSearch, resolveAlgorithm } from './dijkstra';
@@ -76,13 +83,70 @@ function resolveMaxRoutes({ optionValue, positionalValue }) {
 }
 
 /**
+ * Stable identity of one edge (leg id + traversal direction).
+ *
+ * @param {import('./types.js').RoutingEdge} edge
+ * @returns {string}
+ */
+function edgeKey(edge) {
+  return `${edge.leg.id}:${edge.direction}`;
+}
+
+/**
  * Stable identity of an edge sequence (leg id + traversal direction).
  *
  * @param {import('./types.js').RoutingEdge[]} edges
  * @returns {string}
  */
 function edgeSeqKey(edges) {
-  return edges.map((e) => `${e.leg.id}:${e.direction}`).join('>');
+  return edges.map((e) => edgeKey(e)).join('>');
+}
+
+/**
+ * Prefix index for one accepted edge sequence. Everything Yen asks about a
+ * root prefix - identity key, incremental score (including transfer
+ * semantics), and cumulative constraint resources - is computed in one pass
+ * and indexed by prefix length, so a spur never re-prices its root or
+ * rebuilds a prefix string from scratch.
+ *
+ * Floating-point order matches the per-prefix scoring it replaces exactly:
+ * cost is `total + (edgeCost + transitionCost)` and fares/walks accumulate
+ * one edge at a time, so candidate costs stay bit-identical.
+ *
+ * @param {import('./types.js').RoutingEdge[]} edges
+ * @param {{fare: (edge: import('./types.js').RoutingEdge) => number, cost: (edge: import('./types.js').RoutingEdge) => number}} pricing Per-search fare and composed edge cost (excl. transfer).
+ * @param {number} transferPenalty
+ * @returns {{
+ *   keys: string[],
+ *   scores: {totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[],
+ *   fares: number[],
+ *   walks: number[]
+ * }} Arrays have length edges.length + 1; entry i covers edges.slice(0, i).
+ */
+function indexPath(edges, pricing, transferPenalty) {
+  /** @type {string[]} */
+  const keys = [''];
+  /** @type {{totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[]} */
+  const scores = [{ totalCost: 0, lastServiceKey: null }];
+  /** @type {number[]} */
+  const fares = [0];
+  /** @type {number[]} */
+  const walks = [0];
+  let lastServiceKey = null;
+  for (const edge of edges) {
+    const transition = getEdgeTransition(edge, lastServiceKey, transferPenalty);
+    const previous = scores[scores.length - 1];
+    scores.push({
+      totalCost: previous.totalCost + (pricing.cost(edge) + transition.transitionCost),
+      lastServiceKey: transition.nextServiceKey
+    });
+    lastServiceKey = transition.nextServiceKey;
+    const previousKey = keys[keys.length - 1];
+    keys.push(previousKey === '' ? edgeKey(edge) : `${previousKey}>${edgeKey(edge)}`);
+    fares.push(fares[fares.length - 1] + pricing.fare(edge));
+    walks.push(walks[walks.length - 1] + calculateLegWalkDistance(edge));
+  }
+  return { keys, scores, fares, walks };
 }
 
 /**
@@ -137,6 +201,23 @@ export function findRouteAlternatives(
   const baseGraph = buildRoutingGraph(legs);
   /** @type {import('./types.js').RoutingOptions} */
   const searchOptions = { ...options, isDiscounted };
+  const transferPenalty = profile.weights.transferPenalty;
+  // One fare pricer + one composed-cost memo for this call. Dijkstra builds
+  // its own per-search memo, but both read the shared leg-fare WeakMap, so
+  // prefix scores and fare bands are bit-identical to per-prefix scoring.
+  const fareAmountFor = makeFarePricer(searchOptions, profile);
+  /** @type {Map<import('./types.js').RoutingEdge, number>} */
+  const costByEdge = new Map();
+  /** @type {(edge: import('./types.js').RoutingEdge) => number} */
+  const edgeCostFor = (edge) => {
+    let cost = costByEdge.get(edge);
+    if (cost === undefined) {
+      cost = calculateEdgeCost(edge, searchOptions, profile, fareAmountFor(edge));
+      costByEdge.set(edge, cost);
+    }
+    return cost;
+  };
+  const pricing = { fare: fareAmountFor, cost: edgeCostFor };
 
   const first = dijkstraSearch(
     baseGraph,
@@ -162,14 +243,34 @@ export function findRouteAlternatives(
   const fareBand = (edges) =>
     Math.round(accumulateEdgeResources(edges, searchOptions, profile).totalFare);
 
-  /** @typedef {{edges: import('./types.js').RoutingEdge[], totalCost: number, hops: number}} AcceptedPath */
+  /**
+   * One explored path plus its prefix index (see indexPath): keys/scores/
+   * fares/walks[i] cover edges.slice(0, i).
+   *
+   * @typedef {{
+   *   edges: import('./types.js').RoutingEdge[],
+   *   totalCost: number,
+   *   hops: number,
+   *   keys: string[],
+   *   scores: {totalCost: number, lastServiceKey: import('./types.js').ServiceKey|null}[],
+   *   fares: number[],
+   *   walks: number[]
+   * }} AcceptedPath
+   */
   // explored drives spur generation (signature duplicates included);
   // results holds only signature-unique paths (plus fare-band-unique on
   // explicit-K calls) and is what gets returned.
+  /** @type {AcceptedPath} */
+  const firstPath = {
+    edges: first.edges,
+    totalCost: first.totalCost,
+    hops: first.edges.length,
+    ...indexPath(first.edges, pricing, transferPenalty)
+  };
   /** @type {AcceptedPath[]} */
-  const explored = [{ edges: first.edges, totalCost: first.totalCost, hops: first.edges.length }];
+  const explored = [firstPath];
   /** @type {AcceptedPath[]} */
-  const results = [explored[0]];
+  const results = [firstPath];
   const seenSignatures = new Set([signature(first.edges)]);
   const seenFareBands = explicitK ? new Set([fareBand(first.edges)]) : null;
   const seenCandidates = new Set([edgeSeqKey(first.edges)]);
@@ -187,32 +288,38 @@ export function findRouteAlternatives(
     ? Math.max(LEGACY_MAX_EXPLORED_PATHS, limit + EXPLORED_SLACK)
     : LEGACY_MAX_EXPLORED_PATHS;
   while (results.length < limit && explored.length < maxExplored) {
-    const basePath = explored[explored.length - 1].edges;
+    const base = explored[explored.length - 1];
+    const basePath = base.edges;
+    /** @type {Set<string>} */
+    const bannedNodes = new Set();
 
     for (let j = 0; j < basePath.length; j++) {
+      // Banned nodes are every node before the spur node on the root path;
+      // adding the previous edge's origin keeps that exact set incrementally.
+      if (j > 0) {
+        bannedNodes.add(basePath[j - 1].from);
+      }
       const spurNode = basePath[j].from;
       const rootEdges = basePath.slice(0, j);
-      const rootKey = edgeSeqKey(rootEdges);
+      const rootKey = base.keys[j];
 
       const bannedEdges = new Set([basePath[j]]);
-      /** @type {Set<string>} */
-      const bannedNodes = new Set(rootEdges.map((e) => e.from));
 
       // Deviations: ban the spur-edge of every explored route sharing this root.
       for (const prior of explored) {
         const p = prior.edges;
-        if (p.length > j && edgeSeqKey(p.slice(0, j)) === rootKey && p[j] !== basePath[j]) {
+        if (p.length > j && prior.keys[j] === rootKey && p[j] !== basePath[j]) {
           bannedEdges.add(p[j]);
         }
       }
 
-      const rootScore = scoreEdgeSequence(rootEdges, searchOptions, null, profile);
+      const rootScore = base.scores[j];
       // Hard ceilings are whole-path: the spur search only receives whatever
       // budget the root path has not already consumed (Infinity when unset).
       const rootResources =
         constraints.maxFare === Infinity && constraints.maxWalkDistanceKm === Infinity
           ? null
-          : accumulateEdgeResources(rootEdges, searchOptions, profile);
+          : { totalFare: base.fares[j], totalWalk: base.walks[j] };
       /** @type {import('./types.js').RoutingOptions} */
       const spurOptions =
         rootResources === null
@@ -243,7 +350,8 @@ export function findRouteAlternatives(
       }
 
       const candEdges = [...rootEdges, ...spur.edges];
-      const candKey = edgeSeqKey(candEdges);
+      const spurKey = edgeSeqKey(spur.edges);
+      const candKey = rootKey === '' ? spurKey : `${rootKey}>${spurKey}`;
       if (seenCandidates.has(candKey)) {
         continue;
       }
@@ -265,7 +373,14 @@ export function findRouteAlternatives(
     }
 
     const best = /** @type {Candidate} */ (candidates.shift());
-    explored.push({ edges: best.edges, totalCost: best.totalCost, hops: best.hops });
+    /** @type {AcceptedPath} */
+    const accepted = {
+      edges: best.edges,
+      totalCost: best.totalCost,
+      hops: best.hops,
+      ...indexPath(best.edges, pricing, transferPenalty)
+    };
+    explored.push(accepted);
 
     // Candidates surface in active-profile rank order, so the first path to
     // claim a signature (and, on explicit-K calls, a fare band) is its
@@ -277,7 +392,7 @@ export function findRouteAlternatives(
       if (band !== null && seenFareBands !== null) {
         seenFareBands.add(band);
       }
-      results.push({ edges: best.edges, totalCost: best.totalCost, hops: best.hops });
+      results.push(accepted);
     }
   }
 
