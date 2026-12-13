@@ -59,8 +59,9 @@ function CapField({ id, label, unit, value, max, errorText, onChange }) {
   const result = validateCapInput(draft, max);
   const invalid = result.status === 'invalid' && showError;
   const errorId = `${id}-error`;
-  // A trailing '.' / '-' is a number still being typed, not a wrong value.
-  const incomplete = /^\s*(-|\.|\d+\.)\s*$/.test(draft);
+  // A lone '.' / '-' is not a number at all; a trailing dot on digits ("50.")
+  // already parses as 50, so it must commit rather than be discarded on blur.
+  const incomplete = /^\s*(-|\.)\s*$/.test(draft);
 
   const clearTimer = () => {
     if (commitTimer.current !== null) {

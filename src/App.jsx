@@ -1,6 +1,7 @@
 import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Route, AlertTriangle } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
+import { getCheapestRoute } from './utils/dijkstra';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, DEFAULT_PREFERENCES } from './utils/persistence';
 import { expandDataset, DATASET_ASSET_PATH } from './utils/compact-dataset';
 import { decodeRouteParams, encodeRouteParams, ROUTE_URL_PARAM_NAMES, ROUTE_URL_FIELD_BY_PARAM, routeSignature, findRouteIndexBySignature } from './utils/route-url';
@@ -332,15 +333,15 @@ export default function App() {
       return false;
     }
     return (
-      findRouteAlternatives(legs, startNode, destinationNode, isDiscounted, {
+      getCheapestRoute(legs, startNode, destinationNode, {
         profileId,
         tricycleMode,
         busPreference,
         trainPreference,
+        isDiscounted,
         excludedModes,
-        maxRoutes: 15,
         coordsById
-      }).length > 0
+      }) !== null
     );
   }, [
     capped,

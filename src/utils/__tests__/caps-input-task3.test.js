@@ -13,6 +13,7 @@ describe('cap input validation (PR-12 slice 3)', () => {
     expect(validateCapInput('55.5', MAX_FARE_CAP)).toEqual({ status: 'valid', value: 55.5 });
     expect(validateCapInput(' 2.25 ', MAX_WALK_CAP)).toEqual({ status: 'valid', value: 2.25 });
     expect(validateCapInput('1e3', MAX_WALK_CAP)).toEqual({ status: 'valid', value: 1000 });
+    expect(validateCapInput('50.', MAX_FARE_CAP)).toEqual({ status: 'valid', value: 50 });
   });
 
   it('rounds committed values to two decimals', () => {
