@@ -40,38 +40,33 @@ export default function SearchableDropdown(props) {
     [options, searchQuery]
   );
 
-  // Reset highlighted index when filtered options change
-  useEffect(() => {
+  // Close resets query + highlight in the event handlers that close,
+  // instead of effects reacting to state after the fact.
+  const closeDropdown = useCallback(() => {
+    setIsOpen(false);
+    setSearchQuery('');
     setHighlightedIndex(0);
-  }, [searchQuery]);
-
-  // Synchronize search query with selected option when dropdown is closed
-  useEffect(() => {
-    if (!isOpen) {
-      setSearchQuery('');
-    }
-  }, [isOpen]);
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
     /** @param {MouseEvent} event */
     function handleClickOutside(event) {
       if (containerRef.current && !containerRef.current.contains(/** @type {Node} */ (event.target))) {
-        setIsOpen(false);
+        closeDropdown();
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [closeDropdown]);
 
   const handleSelect = useCallback(
     /** @param {string} optionValue */
     (optionValue) => {
       onChange(optionValue);
-      setIsOpen(false);
-      setSearchQuery('');
+      closeDropdown();
     },
-    [onChange]
+    [onChange, closeDropdown]
   );
 
   /** @param {import('react').KeyboardEvent<HTMLInputElement>} e */
@@ -104,11 +99,11 @@ export default function SearchableDropdown(props) {
         e.preventDefault();
         break;
       case 'Escape':
-        setIsOpen(false);
+        closeDropdown();
         e.preventDefault();
         break;
       case 'Tab':
-        setIsOpen(false);
+        closeDropdown();
         break;
       default:
         break;
@@ -137,6 +132,7 @@ export default function SearchableDropdown(props) {
           value={isOpen ? searchQuery : (selectedOption ? selectedOption.label : '')}
           onChange={(e) => {
             setSearchQuery(e.target.value);
+            setHighlightedIndex(0);
             if (!isOpen) setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}

@@ -112,17 +112,19 @@ function RouteMap(props) {
   const { activeRoute, nodesById, allNodes } = props;
   const [isMapLocked, setIsMapLocked] = useState(window.innerWidth <= 768);
 
-  // State to hold current active route leg coordinates
-  const [legCoordinates, setLegCoordinates] = useState(
+  // Fetched leg coordinates; the rendered value is derived below
+  // (empty route -> no coordinates, no effect-synced clearing).
+  const [fetchedLegCoordinates, setFetchedLegCoordinates] = useState(
     /** @type {Record<string, [number, number][]>} */ ({})
   );
+  const legCoordinates =
+    !activeRoute || activeRoute.legs.length === 0 ? {} : fetchedLegCoordinates;
 
   // Fetch street-accurate coordinates from OSRM (debounced & in parallel)
   useEffect(() => {
     let active = true;
     
     if (!activeRoute || activeRoute.legs.length === 0) {
-      setLegCoordinates({});
       return;
     }
 
@@ -227,7 +229,7 @@ function RouteMap(props) {
         });
 
         if (active) {
-          setLegCoordinates(newLegCoords);
+          setFetchedLegCoordinates(newLegCoords);
         }
       };
 
