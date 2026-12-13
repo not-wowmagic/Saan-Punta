@@ -791,3 +791,15 @@ input:checked + .toggle-slider:before {
   position: fixed;
   opacity: 0;
 }
+
+/* Small phones (PR-10 slice 12): tighter panel/card padding so inputs
+   and fare badges keep breathing room at 390-480px. */
+@media (max-width: 480px) {
+  .search-container {
+    padding: var(--space-4);
+  }
+
+  .route-card {
+    padding: var(--space-3);
+  }
+}

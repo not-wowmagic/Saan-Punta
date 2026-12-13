@@ -196,3 +196,17 @@
     font-size: var(--text-lg);
   }
 }
+
+/* Small phones (PR-10 slice 12): only refinements the 768px block left
+   tight. The 1440px tier needs no block: the 1400px max-width caps on
+   .header-content/.main-content already govern there. */
+@media (max-width: 480px) {
+  .app-header {
+    padding: var(--space-3);
+  }
+
+  .disclaimer-footer {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+}

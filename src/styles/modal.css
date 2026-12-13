@@ -121,3 +121,10 @@
     max-height: 90dvh;
   }
 }
+
+/* Small phones (PR-10 slice 12). */
+@media (max-width: 480px) {
+  .modal-content {
+    padding: var(--space-4);
+  }
+}
