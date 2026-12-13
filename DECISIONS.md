@@ -999,13 +999,13 @@ baseline median is >20% in the second run. Bench is informational.
 - A*: admissibility checked on every dataset edge x every profile setting and
   on all 3,080 ordered pairs; the synthetic tie fixture proves the heuristic
   reaches both the first and spur searches.
-- Bundle (gzip, repo script): JS 131,773 -> 132,199 B (+426B; index
-  84,373 -> 84,798, RouteMap 47,400 -> 47,401); CSS 10,742 B unchanged
+- Bundle (gzip, repo script): JS 131,773 -> 132,044 B (+271B; index
+  84,373 -> 84,643, RouteMap 47,400 -> 47,401); CSS 10,742 B unchanged
   (PASS); dataset 8,492 B unchanged (separate asset).
 - Unit suite: 342/342 pass (23 files), up from 328. Lint: the same exactly
   five pre-existing `react(set-state-in-effect)` warnings. Typecheck clean.
-- `npm run check:full`: 8/8 PASS (validate 1.5s, lint 1.1s, typecheck 1.3s,
-  unit 78.8s, parity 64.0s, build 2.4s, bundle 0.8s, e2e 32.3s). The first
+- `npm run check:full`: 8/8 PASS (validate 1.7s, lint 1.3s, typecheck 1.5s,
+  unit 30.2s, parity 67.0s, build 3.2s, bundle 1.2s, e2e 37.9s). The first
   e2e attempt hit the recurring foreign-4173-preview race: 13 tests passed,
   then two reloads got `ERR_CONNECTION_REFUSED` as that server died
   mid-run. No listener remained; nothing was ours to kill. The immediate
