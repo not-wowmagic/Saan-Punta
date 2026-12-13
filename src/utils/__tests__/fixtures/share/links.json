@@ -1,0 +1,77 @@
+[
+  {
+    "name": "legacy-full",
+    "query": "from=plv&to=monumento&profile=pinakamadali&discount=1",
+    "decoded": {
+      "startNode": "plv",
+      "destinationNode": "monumento",
+      "profileId": "pinakamadali",
+      "isDiscounted": true
+    },
+    "encoded": "from=plv&to=monumento&profile=pinakamadali&discount=1"
+  },
+  {
+    "name": "legacy-no-discount",
+    "query": "from=cubao&to=recto&profile=pinakamura",
+    "decoded": {
+      "startNode": "cubao",
+      "destinationNode": "recto",
+      "profileId": "pinakamura"
+    },
+    "encoded": "from=cubao&to=recto&profile=pinakamura"
+  },
+  {
+    "name": "legacy-discount-false",
+    "query": "from=cubao&to=recto&discount=0",
+    "decoded": {
+      "startNode": "cubao",
+      "destinationNode": "recto",
+      "isDiscounted": false
+    },
+    "encoded": "from=cubao&to=recto"
+  },
+  {
+    "name": "legacy-from-only",
+    "query": "from=plv",
+    "decoded": { "startNode": "plv" },
+    "encoded": "from=plv"
+  },
+  {
+    "name": "caps-only",
+    "query": "budget=55.5&walk=1.8",
+    "decoded": { "maxFare": 55.5, "maxWalkDistanceKm": 1.8 },
+    "encoded": "budget=55.5&walk=1.8"
+  },
+  {
+    "name": "prefs-only",
+    "query": "tricycle=special&bus=ordinary&train=sjt",
+    "decoded": {
+      "tricycleMode": "special",
+      "busPreference": "ordinary",
+      "trainPreference": "sjt"
+    },
+    "encoded": "tricycle=special&bus=ordinary&train=sjt"
+  },
+  {
+    "name": "pr12-full",
+    "query": "from=plv&to=monumento&profile=pinakamadali&discount=1&budget=45.5&walk=2&tricycle=special&bus=ordinary&train=sjt",
+    "decoded": {
+      "startNode": "plv",
+      "destinationNode": "monumento",
+      "profileId": "pinakamadali",
+      "isDiscounted": true,
+      "maxFare": 45.5,
+      "maxWalkDistanceKm": 2,
+      "tricycleMode": "special",
+      "busPreference": "ordinary",
+      "trainPreference": "sjt"
+    },
+    "encoded": "from=plv&to=monumento&profile=pinakamadali&discount=1&budget=45.5&walk=2&tricycle=special&bus=ordinary&train=sjt"
+  },
+  {
+    "name": "unknown-garbage-mixed",
+    "query": "from=ghost-node&to=monumento&profile=bogus&discount=banana&budget=banana&walk=-1&tricycle=premium&bus=coach&train=free",
+    "decoded": { "destinationNode": "monumento" },
+    "encoded": "to=monumento"
+  }
+]
