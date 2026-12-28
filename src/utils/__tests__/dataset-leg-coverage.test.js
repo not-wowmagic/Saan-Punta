@@ -50,7 +50,7 @@ function neighborsOf(nodeId) {
   return [...out];
 }
 
-describe('dataset coverage (Task 15)', () => {
+describe('dataset coverage', () => {
   it('every ordered node pair is reachable in the production graph', () => {
     const started = Date.now();
     const unreachable = [];

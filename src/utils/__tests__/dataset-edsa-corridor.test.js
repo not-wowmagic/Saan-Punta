@@ -7,7 +7,7 @@ import routesData from '../../data/routes.json';
 const legs = routesData.legs;
 const NEW_NODE_IDS = ['shaw_blvd', 'guadalupe_mrt', 'buendia_mrt'];
 
-describe('Task 6 dataset expansion (41→44 nodes, 316→336 legs)', () => {
+describe('EDSA corridor expansion', () => {
   it('has the exact new nodes with sourced coordinates', () => {
     // Counts updated by Task 8 (+12 rail stations, +18 rail legs → 56/354);
     // the Task 6 node/leg assertions below remain exact for their own additions.
