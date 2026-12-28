@@ -1,4 +1,19 @@
-# PR-01 baseline (slim/pr01-baseline-gates)
+# PR-01 baseline (archived, historical)
+
+> **Archived.** This is the PR-01 measurement set, kept as evidence, not as
+> current guidance. The numbers below describe the repository at commit
+> `7b530c5` on 2026-12-13, before PR-02 through PR-14 changed any code.
+> For the final state of every figure - bundle per-chunk gzip, routing
+> benchmark medians against this baseline, parity configs/pairs, test counts,
+> lint warnings - read the closeout section of
+> [DECISIONS.md](../DECISIONS.md) ("PR-15 - Closeout") and the final PR
+> body. Nothing here was deleted or edited; the file moved from the repo root
+> to `docs/` in PR-15 slice 9 so the baseline keeps its evidence without
+> reading as current.
+>
+> Where the baseline and the final numbers disagree, the final numbers win:
+> this file is a snapshot, and its purpose is exactly the comparison that
+> closeout performs against it.
 
 Measured 2026-12-13 on the PR-01 branch from base commit `7b530c5`, before
 any engine/fare/dataset change (PR-01 changes no production code). Local

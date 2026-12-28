@@ -47,7 +47,7 @@ function hasTrainLeg(line, a, b) {
   );
 }
 
-describe('Task 8 rail completion counts', () => {
+describe('rail network completion counts', () => {
   it('reports 56 nodes / 354 legs with train legs per line LRT-1 11, MRT-3 17, LRT-2 15', () => {
     expect(routesData.nodes).toHaveLength(56);
     expect(legs).toHaveLength(354);

@@ -26,7 +26,7 @@ function modesOf(route) {
   return route.legs.map((step) => step.leg.mode);
 }
 
-describe('profile definitions (Task 1)', () => {
+describe('profile definitions', () => {
   it('defines exactly the seven named profiles with the Task 1 ids', () => {
     expect(Object.keys(ROUTING_PROFILES)).toEqual([
       'recommended',
