@@ -67,8 +67,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Bundle gate: CSS hard-fails; JS reports overage vs the §4 100KB
-      # budget until PR-08/PR-15 (see DECISIONS.md lead budget decision).
+      # Bundle gate. CSS and the initial entry chunk hard-fail; the JS TOTAL
+      # ships under the documented PR-15 §6 waiver (DECISIONS.md), because the
+      # lazy Leaflet chunk cannot fit while the map is a shipped feature.
       # shell: bash gives pipefail so the gate's exit code survives tee.
       - name: Bundle-size gate
         shell: bash
