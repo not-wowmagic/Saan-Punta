@@ -1,5 +1,5 @@
 /* Hand-written service worker (PR-14 slice 2), no workbox and no runtime
-   dependency. scripts/sw-build.mjs fills the three tokens from the final
+   dependency. scripts/sw-build.mjs fills the four tokens from the final
    build output before the file is emitted as /sw.js, so the cache name and
    the precache list always describe exactly what shipped (see
    DECISIONS.md "PR-14" for the versioning and update policy).
@@ -19,7 +19,9 @@ const BASE = '__SW_BASE__';
 const PRECACHE = __SW_PRECACHE__;
 const CACHE_NAME = `saan-punta-${VERSION}`;
 const SHELL_URL = `${BASE}index.html`;
-const DATASET_URL = `${BASE}assets/dataset.json`;
+// Filled from DATASET_ASSET_PATH through the build, so the worker, the
+// precache list and the app's fetch URL cannot drift apart.
+const DATASET_URL = '__SW_DATASET__';
 
 self.addEventListener('install', (event) => {
   // No skipWaiting: this version precaches completely, then waits until no
@@ -42,55 +44,76 @@ self.addEventListener('activate', (event) => {
 
 /**
  * Serves a navigation from the network and falls back to the precached
- * shell when the network is gone. A successful response is NOT written back
- * into the cache: the cached shell must stay the one this version built,
- * otherwise an update could pair new HTML with assets this cache lacks.
+ * shell when the network is gone. A failed status (5xx, captive portal) also
+ * falls back: replacing a working app with a server error page is worse than
+ * the cached shell. A successful response is NOT written back into the
+ * cache: the cached shell must stay the one this version built, otherwise
+ * an update could pair new HTML with assets this cache lacks.
  *
  * @param {Request} request
  * @returns {Promise<Response>}
  */
 async function navigationFirst(request) {
+  let response = null;
   try {
-    return await fetch(request);
+    response = await fetch(request);
   } catch {
-    const cached = await caches.match(SHELL_URL, { cacheName: CACHE_NAME });
-    if (cached) {
-      return cached;
-    }
-    throw new Error('offline and no cached shell');
+    response = null;
   }
+  if (response && response.ok) {
+    return response;
+  }
+  const cached = await caches.match(SHELL_URL, { cacheName: CACHE_NAME });
+  if (cached) {
+    return cached;
+  }
+  if (response) {
+    return response;
+  }
+  throw new Error('offline and no cached shell');
 }
 
 /**
  * The dataset keeps its versioned path across builds, so it is refreshed
  * network-first (new fares/data ship on the next online load) and read from
- * the cache only when the network fails.
+ * the cache when the network fails. A 5xx or a proxy's HTML error page does
+ * not count as fresh data: it must neither replace the cached dataset nor
+ * reach the app while a good copy exists.
  *
  * @param {Request} request
  * @returns {Promise<Response>}
  */
 async function datasetFirst(request) {
+  /** @type {Response | null} */
+  let response = null;
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      try {
-        const cache = await caches.open(CACHE_NAME);
-        // Same URL-string key as the install precache, for the same Vary
-        // reason as cachedFirst. A failed write must not downgrade a
-        // successful network response.
-        await cache.put(DATASET_URL, response.clone());
-      } catch {
-        // best effort
-      }
+    response = await fetch(request);
+  } catch {
+    response = null;
+  }
+
+  const isJson = response?.headers.get('content-type')?.includes('json') ?? false;
+  if (response && response.ok && isJson) {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      // Same URL-string key as the install precache, for the same Vary
+      // reason as cachedFirst. A failed write must not downgrade a
+      // successful network response.
+      await cache.put(DATASET_URL, response.clone());
+    } catch {
+      // best effort
     }
     return response;
-  } catch {
-    const cached = await caches.match(DATASET_URL, { cacheName: CACHE_NAME });
-    if (cached) {
-      return cached;
-    }
-    throw new Error('offline and no cached dataset');
   }
+
+  const cached = await caches.match(DATASET_URL, { cacheName: CACHE_NAME });
+  if (cached) {
+    return cached;
+  }
+  if (response) {
+    return response;
+  }
+  throw new Error('offline and no cached dataset');
 }
 
 /**
