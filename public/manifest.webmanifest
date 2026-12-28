@@ -1,0 +1,19 @@
+{
+  "name": "Saan Punta — Commute Route Finder & Fare Calculator",
+  "short_name": "Saan Punta",
+  "description": "Point-to-point public transport route finder and fare estimator for Valenzuela, Caloocan and nearby Metro Manila: jeepney, tricycle, train, taxi, bus and motorcycle taxi.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -204,6 +204,22 @@ Playwright context permissions/fixes (including a denied context and a
 slow-provider double), clipboard via granted permissions and `readText`.
 The app's wrappers stay unit-tested with injected providers.
 
+`offline.spec.js` (PR-14) proves the production build runs from the service
+worker: it asserts the manifest parses, the worker is active, the single
+versioned cache holds exactly the precache list the served worker declares,
+then goes offline (`context.setOffline`), reloads, checks the reload came from
+the worker (and from that cache, via a stamp written into the cached shell),
+runs a cold search, and confirms the banner and the straight-line map notice
+before going back online. A second test in the same file warms the app's own
+trace cache online, reloads offline and proves road geometry is reused rather
+than refetched. `osrmFail`/`tileFail` are flipped for that step because the
+lockdown fulfils mocked hosts without a network hop. The full suite runs with
+the worker registered, so it also guards against the worker breaking the
+mocked-network assumptions. The worker's own strategies (5xx navigation
+fallback, HTML-at-dataset-URL, `activate` cleanup) are unit-tested in
+`src/utils/__tests__/sw-runtime-task14.test.js`, which loads the built worker
+source into a stubbed scope - no browser, no network.
+
 ## Production build & SEO fallback
 
 `npm run build` is a plain Vite build — no browser runs at any stage
@@ -217,6 +233,11 @@ the React app and never see the noscript block. Treat that block's
 text as frozen SEO copy — change it only as a deliberate, reviewed
 copy change, and re-check the built `dist/index.html` after any head
 edit.
+
+The build also writes `dist/sw.js` (PR-14): `src/sw.js` with its version and
+precache list filled from the files just emitted. It is not part of the
+`dist/assets/*.js` bundle budget (it is a worker served from the root scope);
+`scripts/check-bundle-size.mjs` still gates exactly what it gated before.
 
 ## Planned
 

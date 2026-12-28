@@ -9,6 +9,7 @@ import { capLimitMessage, ALL_MODES_EXCLUDED_MESSAGE } from './utils/empty-state
 import { ROUTING_PROFILES, sanitizeModeList, areAllModesExcluded } from './utils/profiles';
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
+import OfflineBanner from './components/OfflineBanner';
 import RouteSearch from './components/RouteSearch';
 import RouteList from './components/RouteList';
 
@@ -571,6 +572,12 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {/* Offline status (PR-14 slice 4): announced politely, clears on
+          reconnect; the map keeps its own failure notice for degraded
+          geometry. The search clause waits for the dataset so the strip
+          never promises search over the app's own load-failure alert. */}
+      <OfflineBanner searchAvailable={dataset !== null} />
 
       {/* Grid Dashboard */}
       <main className="main-content">

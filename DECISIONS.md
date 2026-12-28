@@ -2170,3 +2170,333 @@ haversine/nearest/threshold copy, normalize + rank. Component behaviour
 (chips, pressed states, 44 px targets, live announcements, print media,
 clipboard payload, geolocation granted/denied/miss, ranked dropdown) is
 covered by Playwright with platform-level mocks.
+
+## PR-14 - PWA / offline (2026-12-13)
+
+Branch `slim/pr14-pwa` from `62b04b0`. Nine slices; the decisions below are
+recorded as implemented, with the evidence that settled each one.
+
+### Manifest (slice 1)
+
+`public/manifest.webmanifest`, linked from `index.html`:
+name, short_name, description, lang `en`, `start_url`/`scope` `/`,
+`display: standalone`, `background_color`/`theme_color` `#020617` (the
+`--bg-primary` token, no new colour invented), and one icon: the existing
+`public/favicon.svg` at `sizes: "any"`, `purpose: "any"`.
+
+- **Maskable skipped, not faked.** The artwork is a 512x512 circle that
+  already fills its canvas; a maskable icon needs an inset safe zone, which
+  would mean drawing a new padded variant. None was drawn. Consequence:
+  Android installs with the `any` icon and may letter-box it instead of
+  cropping to the platform shape. Add a padded 512 PNG when real artwork
+  exists.
+- Validation: the offline e2e spec fetches `/manifest.webmanifest`, asserts
+  HTTP 200, asserts the full parsed object (name, display, lang, start_url,
+  scope, both colours, icon list), and the worker precaches it so the
+  manifest itself works offline.
+
+### Service worker build (slice 2)
+
+Hand-written `src/sw.js`; no workbox, no plugin package, no new dependency.
+`vite.config.js` gets a small `service-worker` plugin whose `closeBundle`
+writes `dist/sw.js` using `scripts/sw-build.mjs`.
+
+- **Precache list = the emitted directory**, not a prediction: every file the
+  build writes at any depth - today `index.html`, `manifest.webmanifest`,
+  `favicon.svg`, `robots.txt`, `sitemap.xml` and the four hashed JS/CSS files
+  plus `dataset.json` under `assets/` - except `sw.js` itself. Listing every
+  entry rather than naming files or filtering extensions means a future
+  emitted image or font, or a `public/` subdirectory Vite copies to the dist
+  root, is precached instead of silently missing offline. Consequence,
+  accepted: editing `robots.txt` or `sitemap.xml` bumps the version and
+  evicts the app cache, so a SEO-only edit costs every returning visitor one
+  re-download of the shell. Both files are ~80 B and change rarely; an
+  allowlist would reintroduce the "new file ships uncached" hole this exists
+  to close, so the list stays complete.
+- **First attempt failed, measured.** A `generateBundle` version built the
+  list from the rollup bundle and missed the extracted CSS assets (Vite's
+  CSS post plugin emits them later in the same phase). The offline reload
+  fetched `/index.html` from the worker and then failed both the module
+  script and the stylesheet with `net::ERR_FAILED` (precache held the
+  previous build's CSS name). `closeBundle` + reading the written files
+  fixed it; the offline spec asserts the cached paths include
+  `/assets/index-*.js`, `/assets/index-*.css` and `/assets/RouteMap-*.js`.
+- **Version = content hash.** SHA-256 over the worker source, then the
+  emitted bytes of every precached file framed by its path and length, then
+  the precache list; truncated to 12 hex, injected as `const VERSION`. A
+  dataset-only or manifest-only change keeps its filename but still bumps the
+  version, so the cache can never be stale under an unchanged name.
+  - Framing matters, and was a bug here before review found it: hashing the
+    raw bytes with no separators lets a change that moves bytes across a file
+    boundary hash identically (`"abc"` + `"def"` vs `"abcdef"` + `""`), which
+    keeps the previous cache name and serves stale content forever. Path and
+    length per file is the fix (`sw-build-task14.test.js` pins it).
+  - The worker source is in the hash too, so editing `src/sw.js` without
+    touching `dist` still produces a new version instead of reusing a cache
+    name over changed worker bytes.
+  - Paths sort by codepoint, not `localeCompare`: the default locale would
+    let two machines derive two versions from identical bytes, and every
+    deploy would evict every user's cache.
+  - Covered by `src/utils/__tests__/sw-build-task14.test.js` (deterministic,
+    bumps on content, rename, boundary move, worker-source change and new
+    asset; no placeholder left; non-root base) and cross-checked in e2e: the
+    cache contents must equal the `PRECACHE` array of the `sw.js` the preview
+    actually serves, and the cache key must equal `saan-punta-<VERSION>`.
+- **Navigation falls back on a failed status too**, not only on a thrown
+  fetch: a 5xx or a captive-portal page would otherwise replace a working
+  cached app with an error page.
+- **Hand-written over a plugin** because the worker is ~150 lines (101 of
+  code) with four policies; workbox's precache manifest plugins would add a
+  dependency to express the same rules, and this project keeps runtime deps
+  at 3.
+- `src/sw.js` is excluded from `tsc` (it runs in `ServiceWorkerGlobalScope`,
+  which the DOM lib does not model: `install`/`activate`/`fetch` are not
+  window events). The guard test in `type-escapes-task14.test.js` parses
+  `tsconfig.json` as strict JSON, so the exclusion line stays
+  machine-parseable - a JSON comment broke that test once and was removed.
+
+### Cache policy (slices 2-3)
+
+| What | How | Lifetime |
+| --- | --- | --- |
+| `/index.html` (shell) | precached at install; navigations are network-first with this as fallback | replaced only by the next version's `activate` |
+| `manifest.webmanifest`, `favicon.svg` | precached, served cache-first | same |
+| hashed `assets/*.js`, `*.css` (4 files) | precached, served cache-first | same |
+| `assets/dataset.json` | precached, then network-first with cache fallback | refreshed in place on every online load that returns `content-type: json`; copy survives offline |
+| OSRM geometry | **not** in the worker; the app's existing trace cache (200 entries / 262,144 B, localStorage, schema-invalidated) stays the single cache | existing policy |
+| map tiles | **not** intercepted; network only | none |
+
+- **OSRM is not cached twice.** The app already stores road geometry across
+  reloads with explicit caps and invalidation (`src/utils/trace-cache.js`).
+  An SW layer would duplicate that store with a second, different eviction
+  rule, and - measured while wiring this - SW-initiated fetches are invisible
+  to Playwright's `page.route`, so an SW OSRM cache would let the e2e
+  network lockdown miss a live external call. Offline behaviour is therefore
+  the shipped one: recompute locally, and where geometry is absent draw the
+  straight-line fallback with the map notice.
+- **Tiles are network-only.** Caching tiles means unbounded volume with no
+  quota control, and stale tiles are worse than the existing "Some map tiles
+  failed to load." notice.
+- **Navigation success is not written back into the cache.** Caching the
+  network's HTML under an old worker would pair new HTML with assets that
+  worker never precached; the precached shell is the only shell for that
+  version.
+- **Cache lookups go by URL string, not by the request object** (documented
+  at `cachedFirst`). The preview server sends `Vary: Origin`; `cache.addAll`
+  stores entries without an `Origin` header while module-script and
+  stylesheet requests carry one, so request-object matching missed and the
+  offline reload failed with `net::ERR_FAILED`. Matching `request.url` is
+  the fix and works with or without the header.
+
+### Update strategy (slice 5)
+
+**No `skipWaiting`, no `clients.claim`.** A new worker installs and
+precaches the complete next version, then waits until no page from the old
+version is open; `activate` deletes every other `saan-punta-*` cache.
+
+- Rationale: this is a single-page app with in-memory route and map state.
+  Immediate takeover can pair an old document with new chunks or delete a
+  cache a live page is still reading. Waiting costs one extra visit and no
+  UI at all - no "update available" chip, no CSS budget, no reload the user
+  did not ask for.
+- Honest limit: the transition cannot be forced from an e2e run without
+  serving a second worker file (page-level routing does not intercept the
+  worker script fetch). Coverage is the version-derivation unit spec, the
+  e2e cache-contents/`PRECACHE` cross-check against the served `sw.js`, the
+  install/activate unit spec (`sw-runtime-task14.test.js`, which loads the
+  real worker source and proves `activate` deletes `saan-punta-old` while
+  keeping its own cache), and the install/activate code being the standard
+  cache-version swap. Manual check: two sequential `npm run build` runs
+  produce different `VERSION` constants (unit-tested) and the old cache is
+  deleted on the first visit after the old tab closes.
+
+### Registration (slice 6)
+
+`src/main.jsx`: register `${BASE_URL}sw.js` on `window.load` only when
+`import.meta.env.PROD && 'serviceWorker' in navigator`; failures are
+swallowed (offline support is optional, the app is not). Dev unregisters any
+registration on the origin, defensively: dev (:5173) and preview (:4173) are
+different origins, so this only matters when a production worker was ever
+served on the dev origin (a preview started on the dev port, a previous
+local experiment) - then a cached shell would mask every edit. Both paths
+swallow failures with an empty catch, so production never logs and dev does
+not either; no logger call is involved.
+
+### Offline banner (slice 4)
+
+`src/components/OfflineBanner.jsx`, rendered between the header and the
+dashboard: a status strip with an inline `Offline` chip and one sentence -
+"Search, fares and saved trips still work. Road routing and map tiles need
+a connection." Wording stays inside what `navigator.onLine` actually
+reports (no network interface) and names both the working and the degraded
+parts instead of a generic "you are offline".
+
+- `role="status" aria-live="polite"`; the region stays mounted with empty
+  content online, so text changes are announced. It clears on the `online`
+  event, and the now-hidden region carries "Back online. Road routing and
+  map tiles are available again." for six seconds so a screen-reader user is
+  told the connection returned (the disappearing strip cannot say that).
+- **Content present at insertion is not announced**, so the first commit
+  renders the region empty and a mount effect fills it one commit later. A
+  cold offline load is exactly the case that would otherwise be silent: the
+  strip's text is already known at first render, and if the dataset then
+  fails to load, `searchAvailable` never flips, so no later mutation occurs
+  and a screen-reader user hears nothing at all - in the one state the banner
+  exists for.
+- The search clause is gated on `searchAvailable` (App passes
+  `dataset !== null`), so the strip never claims search works directly above
+  the app's own "Couldn't load route data" alert. On an offline reload the
+  strip therefore mounts while the cached dataset is still loading, then
+  completes - a second real region update.
+- Complements, not duplicates, the PR-09 map notice: the banner is global
+  and about capability, the map notice lives inside the map, fires only
+  after tiles/OSRM actually failed, and names the straight-line fallback.
+  The two do not share a sentence.
+- No animation, so reduced motion needs no override. Hidden in print
+  (`print.css`).
+- The strip is in flow, so its mount/unmount resizes the map panel. Leaflet
+  only re-reads its size on window resize, so `LeafletMap` now observes its
+  own container (`ResizeObserver` -> `invalidateSize({ pan: false })`);
+  without it the band Leaflet gained or lost stayed blank until a pan/zoom.
+- Contrast on the strip as it composites over the page gradient: chip
+  `#f59e0b` 7.2-8.1:1, body `--text-primary` 14.9-16.7:1 (review-measured
+  range; earlier comment claimed 8.4/17 and was corrected).
+- CSS: 13,067 B -> 13,154 B of the 15,360 B hard gate (banner + chip).
+- `<meta name="theme-color" content="#020617">` added in `index.html`
+  alongside the manifest link: Safari ignores the manifest and would
+  otherwise paint a white URL bar over the dark shell.
+
+### Tests (slice 7)
+
+`e2e/offline.spec.js` holds two tests. The first (43 assertions) proves the
+production build really runs from the worker: manifest 200 + full parse;
+worker active in scope `/`; exactly one cache, and its contents equal the
+`PRECACHE` array of the `sw.js` the preview serves; the cached shell is
+stamped in the cache, then storage is cleared and the offline reload is
+asserted `fromServiceWorker()` true *with the stamp present*, so the reload
+came from that cache and not from a still-reachable server; the strip is
+visible with its copy while the dataset loads; a cold A->B search computes
+locally (₱36.49 top fare); the map notice reports road routing unavailable
+and the straight-line fallback while tiles fail; back online clears the
+strip and attaches the "Back online." announcement; no page errors; no
+unmocked external request.
+
+The second test (10 assertions) proves the OSRM decision empirically: it
+warms the trace cache with one online OSRM pass, waits for the debounced
+cache writes to settle, keeps the geometry but drops the saved search, then
+reloads offline and repeats the search. The map must still report the failed
+tiles but *not* "Road routing unavailable", and the cached entry count must
+be unchanged - road geometry was reused, nothing was refetched or lost.
+
+The external hosts are still fulfilled by the shared lockdown, so
+`osrmFail`/`tileFail` are flipped at the offline step to stand in for
+"unreachable" (same mechanism as `map-interactions.spec.js`).
+Full suite is 62 tests and stays green with the worker registered.
+
+Unit coverage for the worker itself: `sw-build-task14.test.js` (version
+derivation: content, rename, cross-file boundary, worker source, new asset,
+non-root base) and `sw-runtime-task14.test.js`, which loads the *built*
+worker source into a stubbed scope and executes the branches the e2e never
+reaches - a 5xx navigation falling back to the cached shell, an HTML error
+page not replacing the cached dataset, `activate` deleting the old cache and
+keeping its own, and non-GET/cross-origin/unlisted requests left untouched.
+
+### Backend spike (slice 9, no code)
+
+If this product had a backend, offline mode would need:
+
+1. **A routing service** (OSRM/GraphHopper/Valhalla on a Philippines graph)
+   with a versioned graph, a latency/SLA target and an update cadence.
+2. **An authoritative fare API** - the LTFRB matrix with effective dates,
+   served versioned, plus an admin surface for corrections. Today the fare
+   matrix is code and data in the repo.
+3. **Accounts and auth** for saved trips that follow a commuter across
+   devices (email/OAuth, session handling, sync and conflict resolution),
+   which also means storing personal trip history.
+4. **A tile agreement or self-hosted tiles**, since public OSM tile usage
+   has no volume guarantee, plus secrets management, rate limiting,
+   monitoring and a monthly bill.
+
+It is out of scope on purpose: the assignment forbids secrets, accounts and
+paid services; the parity goldens compare the local engine against frozen
+fixtures and must stay byte-frozen, while a remote router changes results
+whenever its graph updates; and a fare API would put a network dependency in
+front of the one thing that must work offline. Nothing was added - zero
+code, zero services, zero keys.
+
+### Review wave (PR-14)
+
+Two axes ran in parallel subagents (Spec; tests/service-worker), both on the
+session model, then sol-loop on the review fixes.
+
+- **Spec axis: APPROVE-WITH-NITS, no blockers.** Every one of the nine scope
+  items present. Its real output was stale prose: the precache list omitted
+  `robots.txt`/`sitemap.xml`, the seed description named "four unhashed
+  files", the test counts said one test / 61 in the suite, the worker was
+  "~120 lines", and README framed the dev unregister as cleaning up a
+  preview (different origins - it is defensive). All corrected above.
+- **Tests/service-worker axis: APPROVE-WITH-NITS, no blockers.** Found
+  defects the Spec axis could not see, and proved them with node one-liners
+  against the real module:
+  - the version seed concatenated raw bytes with no framing, so
+    `"abc"+"def"` and `"abcdef"+""` hashed identically - a real content
+    change could reuse the previous cache name;
+  - `public/` subdirectories copied to the dist root were neither precached
+    nor hashed (today's `public/` is flat, so latent);
+  - `localeCompare` with no locale made version derivation depend on the
+    host's ICU, so two machines could disagree on identical bytes;
+  - a cold offline load announced nothing (content present at insertion);
+  - the e2e trace-count baseline was read before the 300 ms debounce
+    settled.
+- **sol-loop round 1 (inline-capable reviewer, session model): APPROVE**,
+  nine findings, two `should`:
+  - `requestAnimationFrame` is paused in a hidden tab, so an offline load in
+    a background tab showed a visible strip with no text and announced
+    nothing until focus. Now a zero-delay timeout.
+  - `registerServiceWorker` assumed a container; on an origin without
+    `navigator.serviceWorker` the call threw synchronously inside the load
+    handler, where the empty catch could not see it. Returns early now, and
+    registers immediately when the module runs after `readyState ===
+    'complete'` (no load event left to wait for).
+  - Nits fixed: `base`/`datasetUrl` are filled into the worker so they are in
+    the version hash; the precache placeholder is replaced with a function
+    (a replacement string would let `$&` in a shipped path corrupt the
+    emitted tokens); e2e test 2 now waits for the drawing, asserts the whole
+    notice text, polls the trace count, and compares per-host OSRM/tile
+    counters (non-enumerable, so no existing spec's `toEqual` changes).
+- **Declined nit, with reason:** matching a query-bearing URL against the
+  precache (`PRECACHE.includes(url.pathname)` drops the query). Every built
+  reference is emitted query-free - verified in `dist/index.html`:
+  `/assets/index-*.js`, `/assets/index-*.css`, no `?v=`. A query-tolerant
+  match would accept any `?v=` variant of a precached asset, a
+  cache-poisoning surface for a request this app never makes. Follow-up if
+  campaign-tagged asset URLs ever appear.
+- **Round 2: APPROVE on the fix commit**, verified inline: two consecutive
+  `npm run build` runs produce the same `VERSION` (determinism), the emitted
+  `PRECACHE` equals the dist listing exactly (10/10, `sw.js` excluded,
+  codepoint-sorted, no placeholders), and the S9 decline is supported by the
+  emitted HTML above.
+- **Process note:** the first reviewer dispatch died
+  (`Invalid openkodo/chat-completions stream event`) and the plan's in-flight
+  limit fired twice during this PR; the review was completed in-context
+  instead. Nothing about the verdict depends on it - every claim above is
+  backed by a command output or a file line.
+
+### Deliberately skipped
+
+- Maskable icon (would require new artwork) - see above.
+- `skipWaiting`/"update available" prompt - waiting activates on the next
+  visit with no UI.
+- SW caches for OSRM or tiles - duplicate eviction, lockdown blind spot,
+  unbounded tile volume.
+- Workbox or a precache plugin - a dependency for ~150 lines already
+  written.
+- Root-file allowlist for the precache (only shell/manifest/favicon) -
+  `robots.txt` and `sitemap.xml` are precached instead, and a SEO-only edit
+  costs returning visitors one shell re-download. Re-adding an allowlist
+  would let a future `public/` file ship uncached, which is the worse
+  failure.
+- True worker-version transition in e2e - not reachable without serving a
+  second worker script; covered by unit spec + cache cross-check.
+- No new runtime or dev dependency was added; npm scripts and CI are
+  unchanged.
