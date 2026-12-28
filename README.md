@@ -1,32 +1,176 @@
 # Saan Punta - Commute Route Finder & Fare Calculator
 
-**Saan Punta** is a highly optimized React + Vite point-to-point public transport commute route finder and fare calculator covering **56 major nodes** and **354 legs** across Metro Manila (Valenzuela, Caloocan, Manila, Quezon City, San Juan, Mandaluyong, Makati, Pasig, Marikina, Taguig/BGC, Pasay) and surrounding provinces (Bulacan and Rizal).
+**Saan Punta** is a point-to-point public transport route finder and fare
+calculator covering **56 nodes** and **354 legs** across Metro Manila
+(Valenzuela, Caloocan, Manila, Quezon City, San Juan, Mandaluyong, Makati,
+Pasig, Marikina, Taguig/BGC, Pasay) and surrounding provinces (Bulacan and
+Rizal).
 
-It calculates travel paths across multiple transport modes (jeepneys, modern e-jeeps, buses, trains, tricycles, taxis, motorcycle taxis, walking) using an optimized O(V + E) graph traversal algorithm, rendering the route on an interactive OpenStreetMap (Leaflet) map with OSRM street-tracing and detailed step-by-step fare cards.
+It searches a weighted directed graph for the best routes under seven named
+routing profiles, prices every leg from a per-mode fare table, and renders the
+selected route on an interactive OpenStreetMap (Leaflet) map with OSRM
+street-tracing and a step-by-step fare card. Everything - dataset, routing
+engine, fares - runs in the browser, and the installed PWA keeps working
+offline.
+
+---
+
+## Features
+
+**Search and results**
+
+- Origin/destination search over all 56 nodes, case- and accent-insensitive,
+  ranked exact > prefix > word-start > substring.
+- Swap the endpoints in one click.
+- Up to 15 meaningfully-different alternatives per search (the app asks the
+  engine for 15; Yen's algorithm bounds the search) de-duplicated by the
+  ordered sequence of lines and modes.
+- Route cards with fare, distance, transfer count, walk distance and ETA;
+  collapsed badges and an expanded step-by-step guide.
+- Route selection: pick a card, the map and the share link follow.
+
+**Costing**
+
+- Seven routing profiles: Recommended, Pinakamura, Pinakamabilis, Kaunting
+  Sakay, Kaunting Lakad, Pinakamadali, No Taxi / No Moto-Taxi.
+- Concessionary discount toggle (students, seniors, PWDs).
+- Fare preferences: shared vs special tricycle, aircon vs ordinary bus, SVC/
+  Beep vs Single Journey Ticket train.
+- Hard ceilings: maximum total fare and maximum total walk.
+- Per-mode exclusion toggles.
+
+**Memory and sharing**
+
+- Recent searches (5, newest first, with per-chip removal and clear-all).
+- Saved trips (10, refused past the cap instead of silently evicting).
+- Share links carrying every input plus the selected route.
+- Copy-itinerary to the clipboard, and a print layout.
+
+**Map and platform**
+
+- Leaflet map with OSRM road geometry, straight-line fallback when routing or
+  tiles are unavailable, and a notice that says which.
+- "Use my location": one platform fix, snapped to the nearest stop within
+  500 m; outside that radius it names the true nearest stop instead.
+- Offline PWA: app shell, dataset, saved trips and preferences cached; search
+  and fares keep working with no connection.
 
 ---
 
 ## Important Disclaimer
 
-- **Estimates Only:** All fares displayed are estimates based on published LTFRB rate matrices as of **March 2026** and may not reflect actual fares, driver rounding, locally negotiated rates, or future tariff hikes.
-- **Taxis:** Fares are computed via distance formula (`₱45 base + ₱13.50/km`) and are flagged as *regulated but variable by traffic conditions*.
-- **Motorcycle Taxis (MoveIt / Angkas):** Prices are represented solely as **wide estimate ranges** (min-max). They are *rough estimates, not sourced from any official rate table*, and surge pricing will apply in real-world scenarios.
-- **Curated Dataset:** Routes and locations are manually curated. Only legs defined in `routes.json` are processed. With 56 nodes and 354 routes, it covers all major schools, malls, parks, performance arenas, and transit interchanges in the region.
+- **Estimates Only:** All fares displayed are estimates based on published
+  LTFRB rate matrices as of **March 2026** and may not reflect actual fares,
+  driver rounding, locally negotiated rates, or future tariff hikes.
+- **Taxis:** Fares are computed via distance formula (₱45 base + ₱13.50/km)
+  and are flagged as *regulated but variable by traffic conditions*.
+- **Motorcycle Taxis (MoveIt / Angkas):** Prices are represented solely as
+  **wide estimate ranges** (min-max). They are *rough estimates, not sourced
+  from any official rate table*, and surge pricing will apply in real-world
+  scenarios.
+- **Curated Dataset:** Routes and locations are manually curated. Only legs
+  defined in `routes.json` are processed.
 
 ---
 
-## Data Structure (`routes.json`)
+## Fares
 
-To add, edit, or customize locations (nodes) and transport connections (legs), modify the [routes.json](file:///src/data/routes.json) file located at `src/data/routes.json`. 
+| Mode | Base fare / formula | Excess | 20% discount |
+| :--- | :--- | :--- | :---: |
+| Traditional jeepney | ₱14.00 (first 4.0 km) | +₱2.00 / km | Yes |
+| Modern jeepney | ₱17.00 (first 4.0 km) | +₱2.40 / km | Yes |
+| Aircon bus | ₱18.00 (first 5.0 km) | +₱2.98 / km | Yes |
+| Ordinary bus | ₱15.00 (first 5.0 km) | +₱2.49 / km | Yes |
+| Tricycle (shared) | ₱10.00 (first 1.0 km) | +₱2.50 / km | No |
+| Tricycle (special/solo) | negotiated flat fare from the leg, else ₱50 + ₱15/km over 2 km | - | No |
+| Taxi | ₱45.00 flagdown | +₱13.50 / km | No |
+| LRT/MRT train (SVC/Beep) | ₱16.25 + ₱1.47/km, rounded to ₱1, clamped to ₱19-₱52 | - | Yes |
+| LRT/MRT train (Single Journey Ticket) | same base, rounded to ₱5, clamped to ₱20-₱55 | - | Yes |
+| MoveIt / Angkas | range: ₱50 + ₱10/km to ₱80 + ₱15/km, whole pesos | - | No |
+| Walking | free | - | - |
 
-#### Build/runtime data pipeline
-- **Source of truth:** `src/data/routes.json` — edit only this file. `npm run validate:data` validates the source (shape, ids, references, modes, fare types) and fails the gate on defects.
-- **Build time:** a Vite plugin (`vite.config.js`) compacts the source into tuple form (node `[id, name, lat, lng]`; leg `[id, from, to, mode, route_name, distance_km, fare_type, notes, flat_fare, bidirectional]` — see `src/utils/compact-dataset.js`) and emits `dist/assets/dataset.json`. The `_comment` field stays in the source only and is not shipped.
-- **Runtime:** the app fetches `/assets/dataset.json` and expands the tuples back into the same node/leg objects before searching. While loading, the search panel shows a placeholder; if the fetch fails, an error card offers a reload.
-- **Tests/benchmarks** import the source JSON directly, and the parity goldens are computed from it — the compact asset is a transport encoding only, never a second dataset.
+The single source of truth is the per-mode rule table in
+`src/utils/fares.js`; the figures above (including the ₱19-₱52 and ₱20-₱55
+train clamps) are read from it. Known quirks are intentional and asserted
+as-is: a leg with `fare_type: null` is free, an unrecognized jeepney fare
+type falls back to modern pricing, and a special tricycle leg with
+`flat_fare: 0` falls back to the distance estimate.
 
-### Nodes (Locations)
-Each node represents a named transit hub or destination, requiring unique IDs and exact coordinate bindings for the map rendering.
+---
+
+## Getting started
+
+Requires Node.js 22 or newer. npm only.
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run dev` serves the app with the dataset available as a live asset; the
+service worker is never registered in dev, so an edit can never be masked by a
+cached shell.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server |
+| `npm run build` | Production build into `dist/` (dataset asset + service worker included) |
+| `npm run preview` | Serve the built `dist/` |
+| `npm run check` | Quick gate: validate → lint → typecheck → unit → parity → build → bundle |
+| `npm run check:full` | `check` plus Playwright e2e; writes `PR_CHECK_REPORT.md` |
+| `npm run validate:data` | Schema and integrity validation of `src/data/routes.json` |
+| `npm run lint` | oxlint (React hooks rules enabled) |
+| `npm run typecheck` | `tsc --noEmit`, strict `checkJs` over the whole app surface |
+| `npm test` | Unit/regression suite (Vitest, single run) |
+| `npm run test:parity` | All-pairs golden parity harness |
+| `npm run test:e2e` | Playwright suite against the production build |
+| `npm run bench:routing` | Routing benchmarks (informational) |
+| `npm run check:bundle-size` | Bundle-size gate over `dist/` (run after `npm run build`) |
+
+### Enable the pre-push gate
+
+`npm run check` is the same quick gate CI runs first, and the repository ships
+a hook that runs it before every push:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+One command per clone; a red `npm run check` then blocks the push.
+
+See [TESTING.md](TESTING.md) for what each gate proves.
+
+---
+
+## The dataset
+
+### Pipeline: source JSON → compact build asset → expanded at runtime
+
+1. **Source of truth:** `src/data/routes.json`. Edit only this file.
+   `npm run validate:data` validates shape, ids, references, modes and fare
+   types, and fails the gate on defects.
+2. **Build time:** a Vite plugin (`vite.config.js` →
+   `src/utils/compact-dataset.js`) compacts the source into tuple form and
+   emits `dist/assets/dataset.json`. Node: `[id, name, lat, lng]`. Leg:
+   `[id, from, to, mode, route_name, distance_km, fare_type, notes,
+   flat_fare, bidirectional]`. The source-only `_comment` field is not
+   shipped.
+3. **Runtime:** the app fetches `/assets/dataset.json` and expands the tuples
+   back into the same node/leg objects before searching. While loading, the
+   search panel shows a placeholder; if the fetch fails, an error card offers
+   a reload.
+
+Tests and benchmarks import the source JSON directly, and the parity goldens
+are computed from it: the compact asset is a transport encoding, never a
+second dataset.
+
+### Nodes
+
+Each node is a named transit hub or destination with a unique id and exact
+coordinates.
+
 ```json
 {
   "id": "plv",
@@ -36,8 +180,8 @@ Each node represents a named transit hub or destination, requiring unique IDs an
 }
 ```
 
-### Legs (Connections)
-Legs connect two nodes together and specify the transit mode, route details, distance, and fare model.
+### Legs
+
 ```json
 {
   "id": "leg-1",
@@ -51,62 +195,69 @@ Legs connect two nodes together and specify the transit mode, route details, dis
 }
 ```
 
-#### Leg Fields Guide
-- `id` *(string)*: Unique identifier for the leg (e.g., `leg-1`, `leg-2`).
-- `from` *(string)*: Starting Node ID matching a node in the `nodes` list.
-- `to` *(string)*: Destination Node ID matching a node in the `nodes` list.
-- `mode` *(string)*: Must be one of: `"jeepney" | "tricycle" | "taxi" | "moto_taxi" | "train" | "walk"`.
-- `route_name` *(string/null)*: Jeepney/tricycle line name or train line name (e.g., `"LRT-1"`, `"Malanday - Monumento"`). Set to `null` for taxi, moto_taxi, or walking.
-- `distance_km` *(number)*: Actual distance in kilometers.
-- `fare_type` *(string/null)*: Must be one of: `"traditional" | "modern" | "tricycle" | "taxi" | "estimate" | null`.
-- `flat_fare` *(number)*: (Tricycle mode only) Custom flat fare value.
-- `notes` *(string)*: (Optional) Helpful commute advice or transit directions shown in the UI card.
+- `id` - unique leg identifier (`leg-1`, `leg-2`, …).
+- `from` / `to` - node ids on the same leg; adding the reverse leg is the
+  normal way to make a corridor two-way.
+- `mode` - one of `jeepney | bus | tricycle | taxi | moto_taxi | train | walk`.
+- `route_name` - line name for jeepney/tricycle/bus/train, `null` for
+  taxi/moto_taxi/walk.
+- `distance_km` - positive distance in kilometers.
+- `fare_type` - `traditional | modern | ordinary | aircon | tricycle | taxi |
+  estimate`, or `null` for a free leg.
+- `flat_fare` - flat fare for a special/solo tricycle leg.
+- `notes` - optional advice rendered in the step-by-step card.
+- `bidirectional` - omit for the default two-way leg; set `false` to make a
+  leg one-way (the engine then emits only the forward edge).
 
 ---
 
-## Fare Logic Matrix
+## Bundle budget
 
-| Mode | Base Fare / Formula | Excess Fare / Rate | Special Discount Toggle | Notes / Warning |
-| :--- | :--- | :--- | :---: | :--- |
-| **Traditional Jeepney** | ₱14.00 (first 4.0 km) | +₱2.00 / km | **Yes (20%)** | Regulated fixed rate |
-| **Modern Jeepney** | ₱17.00 (first 4.0 km) | +₱2.40 / km | **Yes (20%)** | Regulated fixed rate (Aircon) |
-| **Tricycle** | Custom flat fare | N/A (Flat) | No | Negotiated locally per leg |
-| **Taxi** | ₱45.00 (Flagdown) | +₱13.50 / km | No | Regulated, variable by traffic |
-| **LRT/MRT Train** | Tier-based: 0-4km = ₱15 \| 4-8km = ₱20 \| 8-12km = ₱25 \| >12km = ₱30 | N/A | **Yes (20%)** | Fixed station-to-station tiers |
-| **MoveIt / Angkas** | Min: `₱50 + ₱10/km` \| Max: `₱80 + ₱15/km` | Range | No | Rough estimate range only |
+The gate enforces three things on every build
+(`scripts/check-bundle-size.mjs`, Node zlib `gzipSync`, default level):
 
-*Note: The **20% discount** for Students, Seniors, and PWDs applies exclusively to Traditional Jeepneys, Modern Jeepneys, and Train fares.*
+| Gate | Budget | Current | Verdict |
+| --- | ---: | ---: | --- |
+| CSS gzip total | 15,360 B | 13,154 B | **PASS** (hard fail) |
+| Initial `index` JS chunk | 102,400 B | 89,883 B gzip | **PASS** (hard fail) |
+| JS gzip total (lazy chunks included) | 102,400 B (100 KB) | 137,594 B | **waiver** (report only) |
+| `dataset.json` (fetched separately) | must exist | 8,492 B gzip | **PASS**, reported |
 
----
-
-## Getting Started
-
-### Prerequisites
-Make sure you have [Node.js](https://nodejs.org/) installed.
-
-### Setup and Development Run
-1. Navigate to the root project folder:
-   ```bash
-   cd saan-punta
-   ```
-2. Install npm packages:
-   ```bash
-   npm install
-   ```
-3. Start the Vite local development server:
-   ```bash
-   npm run dev
-   ```
-4. Open the displayed local server link in your browser.
-5. (Optional, recommended) Enable the pre-push gate so a red
-   `npm run check` blocks the push:
-   ```bash
-   git config core.hooksPath .githooks
-   ```
+The CSS budget and the initial-chunk budget are hard fails and always have
+been. The JS *total* is met by the initial chunk alone: it is over only
+because it counts the lazy Leaflet chunk, and every rung of the size ladder
+was measured and exhausted in PR-08 (react-leaflet removed, lucide replaced by
+inline SVGs, lazy-loading the modal and the dropdown declined on UX grounds).
+That waiver is explicit, constant, cited in `scripts/check-bundle-size.mjs`,
+and conditional on the initial chunk staying under budget - which the gate
+enforces. The arithmetic and the refused rungs are recorded in
+[DECISIONS.md](DECISIONS.md). The build still fails if the CSS or initial-chunk
+budget is exceeded, or the dataset asset is missing.
 
 ---
 
-## Offline Use (PWA)
+## Project layout
+
+```
+src/
+  App.jsx                 dataset load, hydration, URL sync, layout
+  components/             RouteSearch, RouteList, RouteMap, SearchableDropdown, ...
+  data/routes.json        the dataset (source of truth)
+  styles/                 tokens, base, layout, components, map, modal, print
+  utils/                  routing engine, fares, persistence, URL, PWA helpers
+  utils/__tests__/        unit/regression suite + parity harness and goldens
+e2e/                      Playwright specs (mocked network)
+scripts/                  data validation, bundle gate, bench compare, gate runner, SW build
+benchmarks/               routing benchmarks + the PR-01 baseline JSON
+```
+
+The routing engine is described in [TESTING.md](TESTING.md#routing-engine):
+one Dijkstra search loop for every variant, Yen's algorithm for alternatives,
+optional A*, and a test-only legacy DFS oracle for parity.
+
+---
+
+## Offline use (PWA)
 
 After one visit on a connection, Saan Punta installs as a PWA and keeps
 working offline:
@@ -121,8 +272,8 @@ working offline:
   first visit after every tab running the old version is closed. Nothing to
   click, and a half-loaded update is never applied mid-session.
 - **Clear saved data:** clear site data for the site in your browser. That
-  removes the downloaded app shell, the cached dataset, favorites, recents
-  and preferences.
+  removes the downloaded app shell, the cached dataset, favorites, recents and
+  preferences.
 
 The service worker is generated by `npm run build` and registered only in a
 production build, so `npm run dev` never serves a stale cached app. Dev and
@@ -132,11 +283,11 @@ ever served on the dev port.
 
 ---
 
-## Disclaimer: AI-Generated Project
+## Disclaimer: AI-generated project
 
 > **Notice:** This project was largely generated using Artificial Intelligence.
 
-* **Generation Tooling**: Built utilizing autonomous AI agents and generative tools.
-* **Code & Docs**: Codebase structure, functions, and documentation were machine-generated.
-
-
+- **Generation tooling**: Built utilizing autonomous AI agents and generative
+  tools.
+- **Code & docs**: Codebase structure, functions, and documentation were
+  machine-generated.
