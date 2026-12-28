@@ -7,7 +7,7 @@
    This file runs in ServiceWorkerGlobalScope, which the app's DOM-lib
    typecheck does not model (install/activate/fetch are not window events),
    so tsconfig.json excludes it from `tsc`; src/utils/__tests__/
-   sw-build-task14.test.js and e2e/offline.spec.js cover it instead.
+   service-worker-build.test.js and e2e/offline.spec.js cover it instead.
 
    Scope is same-origin GET only. Cross-origin requests (OSRM, map tiles)
    are left to the network on purpose: the app's localStorage trace cache is
