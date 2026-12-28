@@ -2500,3 +2500,299 @@ session model, then sol-loop on the review fixes.
   second worker script; covered by unit spec + cache cross-check.
 - No new runtime or dev dependency was added; npm scripts and CI are
   unchanged.
+
+## PR-15 - Closeout: tests, docs, hard gates (2026-12-28)
+
+The final PR of the run. It changes documentation, test filenames, test
+coverage and the bundle-gate policy - and nothing else. `src/data/routes.json`,
+the parity goldens, engine code and fare code are untouched (proved in
+slice 11).
+
+### Slice 1-2 - test names and e2e gaps
+
+**Every `*-taskN.test.js` is gone: 32 files renamed, not the 13 the
+assignment listed.** The glob matches 32 (`Get-ChildItem -Filter '*task*.test.js'`
+under `src/utils/__tests__` returns 32). A rule that leaves 19 of them behind
+is not the rule, so all 32 were renamed:
+
+| Old | New |
+| --- | --- |
+| `profiles-task1` | `routing-profiles` |
+| `persistence-caps-task1` | `persistence-caps` |
+| `route-url-caps-task2` | `route-url-caps` |
+| `constraints-task3` | `budget-ceilings` |
+| `caps-input-task3` | `cap-input-validation` |
+| `k-shortest-k-task4` | `k-shortest-explicit-k` |
+| `empty-state-task4` | `caps-empty-state-copy` |
+| `astar-task5` | `astar-contract` |
+| `route-url-prefs-task5` | `route-url-fare-preferences` |
+| `dataset-expansion-task6` | `dataset-edsa-corridor` |
+| `route-url-matrix-task6` | `route-url-matrix` |
+| `directionality-task7` | `one-way-legs` |
+| `route-url-selection-task7` | `route-url-route-selection` |
+| `rail-completion-task8` | `rail-network-completion` |
+| `engine-excluded-modes-task8` | `engine-excluded-modes` |
+| `persistence-task9` | `persistence-schema` |
+| `persistence-modes-task9` | `persistence-excluded-modes` |
+| `route-url-modes-task9` | `route-url-excluded-modes` |
+| `route-url-task10` | `route-url-encoding` |
+| `recent-searches-task11` | `recent-searches-list` |
+| `route-badges-task12` | `route-badge-totals` |
+| `favorites-task13` | `saved-trips` |
+| `geolocation-task13` | `geolocation-wrapper` |
+| `itinerary-task13` | `itinerary-formatting` |
+| `nearest-node-task13` | `nearest-stop-snapping` |
+| `node-search-task13` | `node-search-ranking` |
+| `offline-banner-task14` | `offline-banner-copy` |
+| `service-worker-task14` | `service-worker-registration` |
+| `sw-build-task14` | `service-worker-build` |
+| `sw-runtime-task14` | `service-worker-runtime` |
+| `type-escapes-task14` | `type-escape-guard` |
+| `dataset-coverage-task15` | `dataset-leg-coverage` |
+
+**Assertions are provably untouched.** `git diff -M` on the rename commit
+shows 32 files changed, **0 insertions, 0 deletions** for 28 of them. Four
+files changed exactly one line each, and those four lines are `describe()`
+titles that named the historical task:
+
+- `describe('profile definitions (Task 1)')` -> `('profile definitions')`
+- `describe('Task 6 dataset expansion (41->44 nodes, 316->336 legs)')` ->
+  `('EDSA corridor expansion')` (that title was also the last stale 41/316
+  in the repo)
+- `describe('Task 8 rail completion counts')` -> `('rail network completion counts')`
+- `describe('dataset coverage (Task 15)')` -> `('dataset coverage')`
+
+No `it()` title changed, no assertion changed, no test added or removed. The
+suite is **44 files / 569 tests before and after**.
+
+**Three e2e gaps, each a named missing assertion - not filler.**
+
+| Gap | Why nothing covered it | New spec |
+| --- | --- | --- |
+| The swap button | Every prior spec touched `.swap-btn` only to measure its 44 px target or its reduced-motion transition. Nothing proved it swaps anything. | `e2e/swap.spec.js` |
+| Fare-class pricing | `full-share.spec.js` asserted the URL param and the pressed state of tricycle/bus/train, so a UI that wrote the param and ignored it would have passed. | `e2e/fare-preferences.spec.js` |
+| Dataset load failure | App's `datasetError` branch (the only recovery affordance in the app) had no end-to-end coverage at all. | `e2e/dataset-failure.spec.js` |
+
+The swap spec asserts both inputs trade values, the URL follows, the search
+re-runs and a reload restores the swapped pair. The fare-preference spec pins
+the top-card fare on **both sides** of each toggle - tricycle shared 36.00 ->
+special 29.00 on `plv->novaliches_term`, bus aircon 36.49 -> ordinary 33.25 on
+`plv->sm_north`, train SVC 38.00 -> SJT 28.00 on `shaw_blvd->buendia_mrt`, and
+the discount toggle 36.49 -> 29.19 - plus the URL write and the param removal
+when a default is restored. The dataset spec fulfils a 503 once, asserts the
+alert (search surface absent, no offline claim), clicks "Reload page" and
+proves a working, priced search comes back.
+
+**Coverage matrix (surface x spec), with the additions marked:**
+
+| Surface | Specs |
+| --- | --- |
+| Search journey, result rendering | `journey` |
+| Share links, deep-link restore | `share-link`, `full-share` |
+| Swap endpoints | **`swap` (new)** |
+| Caps + mode + selection + full-share | `caps`, `mode-exclusions`, `route-selection`, `full-share` |
+| Favorites / recents / itinerary / geo / print | `missed-features`, `recent-searches` |
+| Keyboard journey, focus, targets | `keyboard-journey` |
+| Map, tiles/OSRM notices, disclaimer, dropdown | `map-interactions` |
+| Badges | `collapsed-badges` |
+| Fare-class pricing | **`fare-preferences` (new)** |
+| Dataset failure + recovery | **`dataset-failure` (new)** |
+| Offline PWA | `offline` |
+
+e2e: **62 -> 68 tests**, 12 -> 15 files. Full suite green locally and in CI.
+
+### Slice 3-4 - README and TESTING rewritten to the code
+
+Both documents were rewritten after reading the code, not the previous docs.
+Corrections worth naming because the old text was wrong:
+
+- Seven routing profiles, not five (the old TESTING.md said five while
+  `PROFILES` had seven since PR-12).
+- The README had no bus row in the fare table and no train clamp values; both
+  are now read from `FARE_RULES` in `src/utils/fares.js`.
+- The parity harness is **36 configs / 110,880 comparisons** (default 1 +
+  profiles 14 + fareprefs 16 + caps 5), not the 31/95,480 the old TESTING.md
+  claimed - the caps group landed in PR-12 and the doc was never updated.
+- Lint is **zero warnings**, not the "5 pre-existing" the old files claimed.
+- Unit suite is **569 tests**, not 291.
+- The command table matches `package.json` exactly.
+- Every `*-taskN.test.js` reference inside both docs (and inside
+  `src/sw.js`'s comment) now names the renamed file.
+
+### Slice 5 - the budget decision (§6)
+
+**Decision: CSS stays a hard fail; JS keeps a documented waiver, made
+explicit and enforced.**
+
+Per-chunk numbers, measured by `scripts/check-bundle-size.mjs` (Node zlib
+`gzipSync`, default level):
+
+| Asset | Raw | Gzip |
+| --- | ---: | ---: |
+| `index-*.js` (initial) | 292,029 | **89,883** |
+| `RouteMap-*.js` (lazy) | 160,429 | **47,711** |
+| **JS total** | **452,458** | **137,594** |
+| `index-*.css` | 34,698 | 6,783 |
+| `RouteMap-*.css` | 15,095 | 6,371 |
+| **CSS total** | **49,793** | **13,154** |
+| `dataset.json` (separately fetched) | 46,817 | 8,492 |
+
+Arithmetic: 137,594 - 102,400 = **35,194 B over**. Initial chunk: 102,400 -
+89,883 = **12,517 B under**. Leaflet alone is 42,706 B gzip = **89.5 %** of
+the lazy chunk.
+
+Ladder rungs, in the order attempted, with measured savings:
+
+| Rung | Change | Saving | Status |
+| --- | --- | ---: | --- |
+| 1 | `react-leaflet` -> direct Leaflet wrapper | -1,354 B | done (PR-08) |
+| 2 | `lucide-react` -> inline SVGs from its own icon data | -1,945 B | done (PR-08) |
+| 3 | lazy `DisclaimerModal` | <= -4,828 B | declined (auto-opens as the compliance modal) |
+| 4 | lazy `SearchableDropdown` | <= -4,332 B | declined (primary input control) |
+| 5 | remove Leaflet | -42,706 B | out of scope (that is the map) |
+
+Rungs 3 and 4 are **upper bounds** (each was probed with React external, so
+the real saving is smaller because shared deps stay in the index chunk).
+Applying both bounds to today's total leaves 128,434 B - still 26,034 B over.
+**Rung 5 is the only rung whose arithmetic closes the budget, and it does so
+by deleting a shipped feature.** No rung is left unexplored; the floor is
+structural.
+
+What changed in the script, so the waiver is defensible rather than a shrug:
+
+- The header now states the final decision, the per-chunk numbers, Leaflet's
+  share of the lazy chunk, and the whole ladder table above, in the file
+  next to the constant.
+- **A new `INITIAL_CHUNK_HARD_FAIL`: the claim that carries the waiver ("the
+  index chunk alone is under budget") is now itself a hard failure.** Proved
+  by injecting a 200,083 B incompressible `index-*.js` into `dist/assets` -
+  the gate exited 1 naming that chunk - then removing it.
+- The verdict prints the per-chunk breakdown and the initial-chunk number
+  beside the total instead of a generic overage line.
+- CSS hard fail untouched, dataset-asset check untouched, no extension
+  renamed, no bytes hidden.
+
+### Slice 6 - branch protection re-attempted
+
+`gh api repos/not-wowmagic/Saan-Punta/branches/main/protection` -> required
+status checks `quality`, `build`, `e2e`, `strict: true`. Nothing had drifted.
+The PUT was still re-issued once as instructed; it returned the same three
+contexts with `strict: true`, `allow_force_pushes: false`,
+`allow_deletions: false`. Verbatim result:
+
+```
+{"contexts":["quality","build","e2e"],"deletions":false,"forcePush":false,"strict":true}
+```
+
+### Slice 7 - final bench vs the PR-01 baseline
+
+`npm run bench:routing`, two full runs back to back (medians move with machine
+load, so the table quotes both and the comparison uses the **worse** of the
+two - the honest direction). `scripts/check-bench-regression.mjs` output:
+
+```
+No benchmark median regressed >20% vs PR-01 baseline (11 compared).
+```
+
+| Benchmark | Baseline | Run 1 | Run 2 | Worst | Delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| real dataset: legacy bounded DFS | 232.372 | 150.077 | 87.731 | 150.077 | -35.4% |
+| real dataset: dijkstra single best | 0.267 | 0.060 | 0.059 | 0.060 | -77.7% |
+| real dataset: astar (recommended, h>0) | 1.578 | 0.433 | 0.421 | 0.433 | -72.5% |
+| real dataset: astar (omitted profile, h=0) | 0.227 | 0.064 | 0.064 | 0.064 | -71.6% |
+| 15x15 near: legacy DFS | 0.214 | 0.109 | 0.165 | 0.165 | -22.7% |
+| 15x15 near: dijkstra | 0.041 | 0.015 | 0.023 | 0.023 | -43.4% |
+| 15x15 deep: legacy DFS | 0.136 | 0.074 | 0.072 | 0.074 | -45.5% |
+| 15x15 deep: dijkstra | 1.025 | 0.294 | 0.329 | 0.329 | -67.9% |
+| 40x40 (1600 nodes): dijkstra | 7.418 | 3.472 | 4.369 | 4.369 | -41.1% |
+| 40x40: astar (h=0) | 10.018 | 3.496 | 4.947 | 4.947 | -50.6% |
+| 40x40: astar (recommended, h=0) | 15.789 | 7.033 | 7.305 | 7.305 | -53.7% |
+| real dataset: dijkstra constrained | (new) | 0.746 | 0.657 | 0.746 | new |
+| real dataset: yen k=5 | (new) | 5.402 | 5.773 | 5.773 | new |
+| real dataset: yen k=15, coords threaded | (new) | 62.122 | 48.265 | 62.122 | new |
+
+Three benchmarks are new because their code did not exist at baseline
+(constrained search is PR-06's unified loop; the two Yen benches are PR-07's
+honest alternative measurement).
+
+**Honesty about the deltas.** These are not all attributable to the PRs. The
+baseline was measured on 2026-12-13 on the same machine and Node version, but
+the biggest apparent win - legacy DFS 232 ms -> 87-150 ms - is test-only code
+that no PR touched, so that spread is machine/thermal noise, not a
+regression or an improvement. The reliable signal is the direction: nothing
+regressed >20%, and the real engine improvements that did land are structural
+and separately evidenced - PR-05's fare cache (numeric-only `calcLegFareAmount`,
+one fare computation per leg instead of two plus display formatting per
+relaxation) and PR-07's Yen rewrite (ban-set spurs instead of a graph clone per
+spur, cached prefixes, candidate heap). The dijkstra single-best median
+(0.267 -> 0.060 ms) is consistent with PR-05 on the hot path.
+
+### Slice 8 - final screenshot set
+
+16 assets under `.github/pr-assets/pr15-*`: home, searched route with map
+trace, preferences with a fare + walk cap and Taxi excluded, location dropdown
+with a query, disclaimer modal, route cards with the selected card expanded,
+the offline strip after a real offline reload, and the print layout (full
+page). Both 1440x900 and 390x844. Captured from the production build with the
+shared e2e network lockdown, so tiles and OSRM are mocked identically to CI and
+no live API is touched. The capture harness was a temporary spec and is
+deleted; the committed PNGs are the only product.
+
+### Slice 9 - baseline archived
+
+`BASELINE.md` -> `docs/BASELINE.md` (git mv, evidence intact). The title and a
+leading block now mark it **archived/historical**, pin it to commit `7b530c5`
+on 2026-12-13, and point at this section for the final numbers. No figure was
+edited. References updated in `scripts/check-bench-regression.mjs` and the PR
+template.
+
+### Totals
+
+| Metric | Baseline (PR-01) | Final (PR-15) |
+| --- | ---: | ---: |
+| Unit test files / tests | 23 / 291 | 44 / 569 |
+| Parity configs / comparisons | 31 / 95,480 | 36 / 110,880 |
+| e2e tests / files | 15 / 4 | 68 / 15 |
+| Lint warnings | 5 | 0 |
+| JS gzip total | 146,326 B | 137,594 B (waiver) |
+| Initial JS chunk gzip | 93,436 B | 89,883 B (hard fail, PASS) |
+| CSS gzip total | 11,042 B | 13,154 B (hard fail, PASS) |
+| Dataset asset gzip | in bundle | 8,492 B, separate |
+
+Parity stayed **diff-empty** through every engine PR; the goldens are
+byte-frozen and this PR does not touch them.
+
+### Model and process lessons
+
+- **In-flight request limit.** Two sessions were killed mid-work by the
+  machine's in-flight cap before this PR. The response here: run sol-loop
+  inline in the owning context instead of dispatching it, and allow at most
+  one narrow subagent at a time. Every review round in this PR was done
+  in-context for that reason.
+- **Review in the context that has the evidence.** A reviewer with the diff
+  but not the command output re-derives claims; the owner already has the
+  measurements. Inline review was faster and better grounded, not just
+  cheaper.
+- **Test names are documentation.** 32 files named after the ticket that
+  requested them aged into noise the moment the tickets stopped existing;
+  nothing in the suite said what any of them pinned.
+- **A waiver that is not enforced drifts.** The old JS waiver only printed
+  a number. Enforcing the initial chunk is what makes "the total is over but
+  the first load is not" a claim the build checks instead of a sentence in a
+  comment.
+- **Docs drift silently and then mislead.** TESTING.md said 31 configs while
+  the harness had 36, and 5 lint warnings while lint was clean. Both were
+  true once.
+
+### Remaining work
+
+**None known.** Every slice of the assignment is delivered, every gate is
+green, and the one deliberately open item is the budget itself:
+
+- **JS total gzip is 35,194 B over the 100 KB budget, under a waiver.** This is
+  not "work left undone" - it is a closed decision with arithmetic (slice 5).
+  Closing it for real requires removing the Leaflet map or cutting ~35 KB of
+  app code; neither is in scope, and the ladder has no unexplored rung.
+- No test is skipped, no assertion weakened, no `test.skip`/`describe.skip`
+  exists in the suite.
+- No runtime dependency was added in this PR. npm only.
