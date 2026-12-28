@@ -206,13 +206,19 @@ The app's wrappers stay unit-tested with injected providers.
 
 `offline.spec.js` (PR-14) proves the production build runs from the service
 worker: it asserts the manifest parses, the worker is active, the single
-versioned cache holds the shell/dataset/hashed assets, then goes offline
-(`context.setOffline`), reloads, checks the reload came from the worker, runs
-a cold search, and confirms the banner and the straight-line map notice
-before going back online. `osrmFail`/`tileFail` are flipped for that step
-because the lockdown fulfils mocked hosts without a network hop. The full
-suite runs with the worker registered, so it also guards against the worker
-breaking the mocked-network assumptions.
+versioned cache holds exactly the precache list the served worker declares,
+then goes offline (`context.setOffline`), reloads, checks the reload came from
+the worker (and from that cache, via a stamp written into the cached shell),
+runs a cold search, and confirms the banner and the straight-line map notice
+before going back online. A second test in the same file warms the app's own
+trace cache online, reloads offline and proves road geometry is reused rather
+than refetched. `osrmFail`/`tileFail` are flipped for that step because the
+lockdown fulfils mocked hosts without a network hop. The full suite runs with
+the worker registered, so it also guards against the worker breaking the
+mocked-network assumptions. The worker's own strategies (5xx navigation
+fallback, HTML-at-dataset-URL, `activate` cleanup) are unit-tested in
+`src/utils/__tests__/sw-runtime-task14.test.js`, which loads the built worker
+source into a stubbed scope - no browser, no network.
 
 ## Production build & SEO fallback
 
