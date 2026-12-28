@@ -2424,6 +2424,64 @@ whenever its graph updates; and a fare API would put a network dependency in
 front of the one thing that must work offline. Nothing was added - zero
 code, zero services, zero keys.
 
+### Review wave (PR-14)
+
+Two axes ran in parallel subagents (Spec; tests/service-worker), both on the
+session model, then sol-loop on the review fixes.
+
+- **Spec axis: APPROVE-WITH-NITS, no blockers.** Every one of the nine scope
+  items present. Its real output was stale prose: the precache list omitted
+  `robots.txt`/`sitemap.xml`, the seed description named "four unhashed
+  files", the test counts said one test / 61 in the suite, the worker was
+  "~120 lines", and README framed the dev unregister as cleaning up a
+  preview (different origins - it is defensive). All corrected above.
+- **Tests/service-worker axis: APPROVE-WITH-NITS, no blockers.** Found
+  defects the Spec axis could not see, and proved them with node one-liners
+  against the real module:
+  - the version seed concatenated raw bytes with no framing, so
+    `"abc"+"def"` and `"abcdef"+""` hashed identically - a real content
+    change could reuse the previous cache name;
+  - `public/` subdirectories copied to the dist root were neither precached
+    nor hashed (today's `public/` is flat, so latent);
+  - `localeCompare` with no locale made version derivation depend on the
+    host's ICU, so two machines could disagree on identical bytes;
+  - a cold offline load announced nothing (content present at insertion);
+  - the e2e trace-count baseline was read before the 300 ms debounce
+    settled.
+- **sol-loop round 1 (inline-capable reviewer, session model): APPROVE**,
+  nine findings, two `should`:
+  - `requestAnimationFrame` is paused in a hidden tab, so an offline load in
+    a background tab showed a visible strip with no text and announced
+    nothing until focus. Now a zero-delay timeout.
+  - `registerServiceWorker` assumed a container; on an origin without
+    `navigator.serviceWorker` the call threw synchronously inside the load
+    handler, where the empty catch could not see it. Returns early now, and
+    registers immediately when the module runs after `readyState ===
+    'complete'` (no load event left to wait for).
+  - Nits fixed: `base`/`datasetUrl` are filled into the worker so they are in
+    the version hash; the precache placeholder is replaced with a function
+    (a replacement string would let `$&` in a shipped path corrupt the
+    emitted tokens); e2e test 2 now waits for the drawing, asserts the whole
+    notice text, polls the trace count, and compares per-host OSRM/tile
+    counters (non-enumerable, so no existing spec's `toEqual` changes).
+- **Declined nit, with reason:** matching a query-bearing URL against the
+  precache (`PRECACHE.includes(url.pathname)` drops the query). Every built
+  reference is emitted query-free - verified in `dist/index.html`:
+  `/assets/index-*.js`, `/assets/index-*.css`, no `?v=`. A query-tolerant
+  match would accept any `?v=` variant of a precached asset, a
+  cache-poisoning surface for a request this app never makes. Follow-up if
+  campaign-tagged asset URLs ever appear.
+- **Round 2: APPROVE on the fix commit**, verified inline: two consecutive
+  `npm run build` runs produce the same `VERSION` (determinism), the emitted
+  `PRECACHE` equals the dist listing exactly (10/10, `sw.js` excluded,
+  codepoint-sorted, no placeholders), and the S9 decline is supported by the
+  emitted HTML above.
+- **Process note:** the first reviewer dispatch died
+  (`Invalid openkodo/chat-completions stream event`) and the plan's in-flight
+  limit fired twice during this PR; the review was completed in-context
+  instead. Nothing about the verdict depends on it - every claim above is
+  backed by a command output or a file line.
+
 ### Deliberately skipped
 
 - Maskable icon (would require new artwork) - see above.
