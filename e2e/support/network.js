@@ -46,11 +46,17 @@ function isTileHost (hostname) {
  * `flags` is read per request, so a test can flip failure modes
  * mid-flight: `flags.osrmFail` aborts OSRM requests,
  * `flags.tileFail` aborts tile requests (both off by default).
+ *
+ * The returned object carries every host seen: `external` is only the
+ * unmocked hosts (what most specs assert empty), while `osrm`/`tiles` count
+ * the mocked ones, so a spec can prove a request never happened at all
+ * rather than merely that it was not recorded as unmocked.
  * @param {{osrmFail?: boolean, tileFail?: boolean}} [flags]
- * @returns {Promise<string[]>} live array of attempted unmocked external URLs (assert empty per test)
+ * @returns {Promise<string[] & {osrm: number, tiles: number, external: string[]}>}
  */
 export async function installNetworkLockdown(page, flags = {}) {
   const attemptedExternal = [];
+  const counts = { osrm: 0, tiles: 0 };
   await page.route('**/*', async (route) => {
     const url = route.request().url();
     const parsed = new URL(url);
@@ -60,6 +66,7 @@ export async function installNetworkLockdown(page, flags = {}) {
     if (LOCAL_HOSTS.has(hostname)) {
       await route.continue();
     } else if (hostname === OSRM_HOST) {
+      counts.osrm += 1;
       if (flags.osrmFail) {
         await route.abort();
       } else {
@@ -70,6 +77,7 @@ export async function installNetworkLockdown(page, flags = {}) {
         });
       }
     } else if (isTileHost(hostname)) {
+      counts.tiles += 1;
       if (flags.tileFail) {
         await route.abort();
       } else {
@@ -79,6 +87,14 @@ export async function installNetworkLockdown(page, flags = {}) {
       attemptedExternal.push(url);
       await route.abort();
     }
+  });
+  // Same array every spec already asserts on, plus counters for the mocked
+  // hosts. The counters are non-enumerable so `toEqual([...])` keeps comparing
+  // the URL list only, and no existing spec changes.
+  Object.defineProperties(attemptedExternal, {
+    external: { value: attemptedExternal },
+    osrm: { get: () => counts.osrm },
+    tiles: { get: () => counts.tiles }
   });
   return attemptedExternal;
 }

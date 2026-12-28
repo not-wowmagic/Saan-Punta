@@ -35,10 +35,11 @@ export default function OfflineBanner(props = {}) {
   const restoreTimer = useRef(0);
 
   useEffect(() => {
-    // A frame, not a synchronous setState: the latch must land after the
-    // region is in the document, and an effect-time setState would cascade
-    // renders. The text is still painted on the first frame.
-    const frame = requestAnimationFrame(() => setAnnounce(true));
+    // A timer, not requestAnimationFrame: rAF does not run in a hidden tab,
+    // so an offline load in a background tab would show a visible strip with
+    // no text and announce nothing until the tab was focused. A timeout
+    // fires either way and still lands after the region is in the document.
+    const latch = window.setTimeout(() => setAnnounce(true), 0);
     const goOnline = () => {
       setIsOffline(false);
       setRestored(true);
@@ -55,7 +56,7 @@ export default function OfflineBanner(props = {}) {
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
     return () => {
-      cancelAnimationFrame(frame);
+      window.clearTimeout(latch);
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
       window.clearTimeout(restoreTimer.current);

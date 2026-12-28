@@ -72,7 +72,10 @@ export function readServiceWorkerInputs(distDir, base, datasetAsset) {
  * @returns {{version: string, source: string}}
  */
 export function buildServiceWorker({ source, base, precache, versionSeed, datasetUrl }) {
-  const hash = createHash('sha256').update(source);
+  // The filled tokens are part of what ships, so they are part of the
+  // version: a base or dataset path change alone produces different worker
+  // bytes and must not reuse the previous cache name.
+  const hash = createHash('sha256').update(source).update(`\u0000${base}\u0000${datasetUrl}\u0000`);
   for (const file of versionSeed) {
     // Frame each file by path and length. Concatenating raw bytes lets a
     // change that moves bytes across a file boundary hash identically
@@ -84,6 +87,6 @@ export function buildServiceWorker({ source, base, precache, versionSeed, datase
     .replace("'__SW_VERSION__'", JSON.stringify(version))
     .replace("'__SW_BASE__'", JSON.stringify(base))
     .replace("'__SW_DATASET__'", JSON.stringify(datasetUrl))
-    .replace('__SW_PRECACHE__', JSON.stringify(precache));
+    .replace('__SW_PRECACHE__', () => JSON.stringify(precache));
   return { version, source: filled };
 }

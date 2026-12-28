@@ -192,4 +192,26 @@ describe('service worker build inputs', () => {
     const { precache } = readServiceWorkerInputs(dir, '/', DATASET_ASSET);
     expect(precache).toEqual([...precache].sort());
   });
+
+  it('changes the version when only the base or dataset URL changes', () => {
+    const dir = makeDist();
+    const { precache, versionSeed, datasetUrl } = readServiceWorkerInputs(dir, '/', DATASET_ASSET);
+    const build = (base, url) =>
+      buildServiceWorker({ source: WORKER_SOURCE, base, precache, versionSeed, datasetUrl: url })
+        .version;
+
+    expect(build('/app/', datasetUrl)).not.toBe(build('/', datasetUrl));
+    expect(build('/', '/other/dataset.json')).not.toBe(build('/', datasetUrl));
+  });
+
+  it('emits a precache containing a dollar sign verbatim', () => {
+    // String.replace interprets $& and friends in a replacement string; a
+    // path containing $ must survive into the emitted worker unchanged.
+    const dir = makeDist();
+    writeFileSync(join(dir, 'assets', 'price$&deals.js'), 'console.log(1)');
+    const { source, precache } = buildFor(dir);
+    expect(precache).toContain('/assets/price$&deals.js');
+    expect(source).toContain(JSON.stringify(precache));
+    expect(source).not.toContain('__SW_PRECACHE__');
+  });
 });

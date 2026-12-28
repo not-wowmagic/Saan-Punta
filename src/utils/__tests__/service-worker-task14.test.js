@@ -26,17 +26,39 @@ function fakeContainer(registrationCount = 0) {
   };
 }
 
-function fakeWindow() {
+function fakeWindow(readyState = 'loading') {
   /** @type {Map<string, () => void>} */
   const listeners = new Map();
   return {
     listeners,
+    document: { readyState },
     addEventListener: (type, handler) => listeners.set(type, handler),
     fire: (type) => listeners.get(type)?.()
   };
 }
 
 describe('registerServiceWorker', () => {
+  it('returns without throwing when the origin has no service worker API', () => {
+    // Plain http and some webviews: absent container, not a rejected promise.
+    expect(() =>
+      registerServiceWorker({ isProd: true, baseUrl: '/', container: undefined, windowImpl: fakeWindow() })
+    ).not.toThrow();
+    expect(() =>
+      registerServiceWorker({ isProd: false, baseUrl: '/', container: undefined, windowImpl: fakeWindow() })
+    ).not.toThrow();
+  });
+
+  it('registers immediately when the document already finished loading', () => {
+    // A late entry point has no load event left to wait for; waiting for one
+    // would mean offline support silently never existed.
+    const container = fakeContainer();
+    const windowImpl = fakeWindow('complete');
+    registerServiceWorker({ isProd: true, baseUrl: '/app/', container, windowImpl });
+
+    expect(container.calls.register).toEqual([{ url: '/app/sw.js', options: { scope: '/app/' } }]);
+    expect(windowImpl.listeners.has('load')).toBe(false);
+  });
+
   it('production registers the built worker on load, at the base scope', () => {
     const container = fakeContainer();
     const windowImpl = fakeWindow();

@@ -271,6 +271,12 @@ test('offline reload reuses the persisted road geometry (existing trace-cache ca
     if (trace) localStorage.setItem('saan_punta_road_coords_cache', trace);
   });
 
+  // Baseline the mocked-host counters here, after the online warm pass and
+  // its debounced cache writes have fully settled: everything counted from
+  // this point on happens during the offline reload.
+  const osrmOnline = attemptedExternal.osrm;
+  const tilesOnline = attemptedExternal.tiles;
+
   flags.osrmFail = true;
   flags.tileFail = true;
   await context.setOffline(true);
@@ -287,9 +293,26 @@ test('offline reload reuses the persisted road geometry (existing trace-cache ca
   // map must not claim the straight-line fallback, and no geometry was lost.
   const notice = page.locator('.map-notice');
   await expect(notice).toContainText('Some map tiles failed to load');
+  // The notice can gain the OSRM clause after the tile clause appears, so an
+  // instant `not.toContainText` could pass before the failing state arrived.
+  // Wait for the drawing itself to settle, then assert the whole notice is
+  // still tile-only.
+  await expect(page.locator('.leaflet-overlay-pane path').first()).toBeVisible();
+  await expect(notice).toHaveText(/^(?!.*Road routing unavailable).*tiles failed to load.*$/s);
   await expect(notice).not.toContainText('Road routing unavailable');
-  expect(await cachedLegs()).toBe(legsOnline);
+
+  // The trace cache is written through a debounce, so an immediate read could
+  // see the pre-search value whether or not geometry was produced. Wait for
+  // it to reach the online baseline (it must not shrink) and stay there.
+  await expect.poll(cachedLegs, { timeout: 15000 }).toBe(legsOnline);
 
   expect(pageErrors).toEqual([]);
+  // Unmocked hosts only: the mocked tile and OSRM hosts are aborted without
+  // being recorded there, so an empty list would not prove OSRM was spared.
+  // The counters do: no OSRM request may happen after the offline reload,
+  // because the geometry came from the trace cache. Tiles are still tried and
+  // still fail, which is what makes the notice above meaningful.
   expect(attemptedExternal).toEqual([]);
+  expect(attemptedExternal.osrm).toBe(osrmOnline);
+  expect(attemptedExternal.tiles).toBeGreaterThan(tilesOnline);
 });
