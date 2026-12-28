@@ -92,9 +92,18 @@ export default function LeafletMap(props) {
     tiles.on('load', () => tileCallbacks.current.onTileLoad?.());
     groupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    // The container can resize without a window resize: the offline strip
+    // pushes the dashboard down and back up, and Leaflet only re-reads its
+    // size on a window resize. Without this the exposed band stays part of
+    // the stale viewport until a pan or zoom.
+    const resizeObserver = new ResizeObserver(() => {
+      mapRef.current?.invalidateSize({ pan: false });
+    });
+    resizeObserver.observe(containerRef.current);
     const segmentsByIndex = segmentLayers.current;
     const markersById = markerLayers.current;
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       groupRef.current = null;

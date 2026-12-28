@@ -575,8 +575,9 @@ export default function App() {
 
       {/* Offline status (PR-14 slice 4): announced politely, clears on
           reconnect; the map keeps its own failure notice for degraded
-          geometry. */}
-      <OfflineBanner />
+          geometry. The search clause waits for the dataset so the strip
+          never promises search over the app's own load-failure alert. */}
+      <OfflineBanner searchAvailable={dataset !== null} />
 
       {/* Grid Dashboard */}
       <main className="main-content">
