@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Compares a vitest bench --outputJson result against the committed
- * PR-01 baseline (benchmarks/baseline.json, see BASELINE.md).
+ * PR-01 baseline (benchmarks/baseline.json, see docs/BASELINE.md).
  *
  * Informational only (assignment §4): a median more than 20% slower than
  * baseline prints a ::warning:: annotation and a job-summary line for the

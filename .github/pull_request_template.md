@@ -23,7 +23,7 @@
 ## Bundle delta
 
 <!-- Per-chunk gzip before/after (scripts/check-bundle-size.mjs method).
-     For PR-01 baseline: quote BASELINE.md and state delta = none + why. -->
+     For PR-01 baseline: quote docs/BASELINE.md and state delta = none + why. -->
 
 ## Bench regression flag
 
