@@ -97,16 +97,19 @@ export function buildCommonsPhotoUrl(options) {
  */
 export function stripHtml(value) {
   if (typeof value !== 'string') return '';
-  const withoutTags = value.replace(/<[^>]*>/g, ' ');
-  const decoded = withoutTags
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_match, /** @type {string} */ code) => {
-      const parsed = Number(code);
+  // Single pass: decoding chained replacements would double-unescape
+  // inputs like "&amp;#39;" (CodeQL js/double-escaping).
+  const decoded = value
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(nbsp|amp|lt|gt|quot|apos|#0*39|#x0*27|#\d+);/gi, (entity, name) => {
+      const key = String(name).toLowerCase();
+      if (key === 'nbsp') return ' ';
+      if (key === 'amp') return '&';
+      if (key === 'lt') return '<';
+      if (key === 'gt') return '>';
+      if (key === 'quot') return '"';
+      if (key === 'apos') return "'";
+      const parsed = key.startsWith('#x') ? Number.parseInt(key.slice(2), 16) : Number(key.slice(1));
       return Number.isFinite(parsed) && parsed > 0 && parsed < 0x110000
         ? String.fromCodePoint(parsed)
         : '';

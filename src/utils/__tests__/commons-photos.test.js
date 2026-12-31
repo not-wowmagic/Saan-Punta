@@ -122,6 +122,8 @@ describe('stripHtml', () => {
     ).toBe('Judgefloro');
     expect(stripHtml('A &amp; B&nbsp;&lt;photo&gt; &#39;quoted&#39;')).toBe("A & B <photo> 'quoted'");
     expect(stripHtml('  line\n  break  ')).toBe('line break');
+    // Single-pass decode: an escaped entity stays literal, never double-unescaped.
+    expect(stripHtml('&amp;#39; &amp;lt;tag&amp;gt;')).toBe('&#39; &lt;tag&gt;');
     expect(stripHtml(null)).toBe('');
     expect(stripHtml(42)).toBe('');
   });
