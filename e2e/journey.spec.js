@@ -56,15 +56,16 @@ test('full journey: search → profile switch → route select → map renders t
     await expect(page.locator('.route-card').first()).not.toHaveClass(/active-route-card/);
   });
 
-  // 4. Map actually renders the selected route: wait for Leaflet's SVG
-  //    polyline paths and marker icons (deterministic signals, no sleeps).
+  // 4. Map actually renders the selected route: the static map viewport,
+  //    the SVG route polyline and the start/destination markers
+  //    (deterministic signals, no sleeps).
   await test.step('map render: polyline paths and markers present', async () => {
-    await expect(page.locator('.leaflet-container')).toBeVisible();
+    await expect(page.locator('.map-viewport')).toBeVisible();
     await expect
-      .poll(() => page.locator('.leaflet-container svg path').count(), { timeout: 15000 })
+      .poll(() => page.locator('.map-route-line').count(), { timeout: 15000 })
       .toBeGreaterThan(0);
     await expect
-      .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
+      .poll(() => page.locator('.map-marker').count(), { timeout: 15000 })
       .toBeGreaterThanOrEqual(2);
   });
 

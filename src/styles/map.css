@@ -1,258 +1,94 @@
-/* PR-10 slice 5 split of index.css. Import order in index.css
-   (tokens, base, layout, components, map, modal) preserves the
-   pre-split cascade; breakpoint rules moved to their owning file. */
-/* MAP WRAPPER AND LEAFLET OVERRIDES */
-.leaflet-map-container {
-  height: 100%;
-  width: 100%;
-  border-radius: 12px;
-}
-
+/* Static route map + location photos (PR-19).
+   Replaces the Leaflet layer: a fixed OSM tile mosaic projected in pure JS
+   plus an SVG route overlay, and a compact Wikimedia Commons photo strip.
+   Import order in index.css (tokens, base, layout, components, map, modal)
+   preserves the pre-split cascade. */
 .map-wrapper {
   height: 100%;
   width: 100%;
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: var(--space-2);
-}
-
-.custom-div-icon {
-  background: transparent !important;
-  border: none !important;
-}
-
-.map-popup {
-  font-family: var(--font-sans);
-  color: var(--surface-input);
-}
-
-/* Popup utility hooks used by RouteMap's HTML strings: previously
-   undefined classes, now defined on the type/space scales. */
-.text-xs { font-size: var(--text-xs); }
-.mt-1 { margin-top: var(--space-1); }
-.popup-legs-info {
-  font-size: var(--text-xs);
-  line-height: 1.45;
-}
-
-.map-popup strong {
-  font-weight: 700;
-  display: block;
-}
-
-.node-popup-title {
-  font-size: var(--text-md);
-  margin-bottom: var(--space-1);
-  color: var(--surface-input);
-}
-
-.popup-badge {
-  display: inline-block;
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  color: var(--text-inverse);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 4px;
-  margin-bottom: var(--space-1);
-}
-
-/* PR-11 slice 5: white badge text at 0.65rem was 3.68:1 on accent blue
-   and 3.76:1 on danger red. One step darker each passes AA; the red
-   reuses the taxi mode token (same hex family, already a token). */
-.bg-danger { background-color: var(--mode-taxi); }
-.bg-primary { background-color: var(--accent-primary-hover); }
-
-/* Popup legs summary: .text-muted now resolves to the dark-surface
-   muted step, which fails on the light popup; the on-light step keeps
-   this line AA on white (PR-11 slice 5). */
-.map-popup .text-muted { color: var(--text-on-light); }
-.map-popup .text-warning { color: var(--warning-on-light); }
-
-/* Map legend control. Background alpha raised from --bg-card's 0.65
-   to 0.88 in the PR-09 review wave: #94a3b8 label text over light
-   tiles measured ~2.17:1 at 0.65 (WCAG AA fail); 0.88 passes. */
-.map-legend {
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(var(--blur-sm));
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
-  position: absolute;
-  bottom: var(--space-6);
-  left: var(--space-6);
-  /* Stay clear of Leaflet attribution (bottom-right, ~200px wide):
-     the legend wraps inside the remaining width, never over it. */
-  max-width: calc(100% - var(--space-6) - 200px);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  pointer-events: none; /* Let clicks pass through if needed */
-  box-shadow: var(--shadow-lg);
-}
-
-.legend-title {
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--text-inverse);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.legend-items {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-/* Swatch+label grid (PR-10 slice 10): the fixed 16px swatch column
-   keeps every row's swatches aligned when the legend wraps. */
-.legend-item {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  align-items: center;
-  column-gap: var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.legend-line {
-  display: inline-block;
-  width: 16px;
-  height: 4px;
-  border-radius: 2px;
-  background-color: var(--legend-color, var(--mode-jeepney));
-}
-
-/* Walk swatch: transparent fill with a dashed rule in the mode color
-   (color arrives via the per-row --legend-color custom property). */
-.legend-line--dashed {
-  background-color: transparent;
-  border-bottom: 2px dashed var(--legend-color, var(--mode-walk));
-}
-
-/* Leaflet theme adjustments */
-.leaflet-bar {
-  border: 1px solid var(--border-light) !important;
-  box-shadow: var(--shadow-lg) !important;
-}
-
-.leaflet-bar a {
-  background-color: var(--bg-secondary) !important;
-  color: var(--text-primary) !important;
-  border-bottom: 1px solid var(--border-light) !important;
-  transition: background-color var(--transition-fast);
-}
-
-.leaflet-bar a:hover {
-  background-color: var(--surface-raised) !important;
-}
-
-/* PR-11 slice 6: Leaflet zoom +/- ship at 30x30; grow to the 44px
-   control scale (line-height centers the glyph at the new size). */
-.leaflet-control-zoom a {
-  width: var(--control-h) !important;
-  height: var(--control-h) !important;
-  line-height: var(--control-h) !important;
-  font-size: 20px;
-}
-
-/* Popup close ships ~18px; the transparent extension to 44px is the
-   tap target (glyph centered, same visual spot in the popup corner).
-   Color moves to the on-light step so the glyph passes AA on white. */
-.leaflet-popup-close-button {
-  min-width: var(--control-h) !important;
-  min-height: var(--control-h) !important;
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: var(--text-on-light) !important;
-}
-
-.leaflet-popup-content-wrapper {
-  background: rgba(255, 255, 255, 0.95) !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-lg) !important;
-}
-
-.leaflet-popup-tip {
-  background: rgba(255, 255, 255, 0.95) !important;
-}
-
-/* Custom SVG Map Pins */
-.custom-svg-pin-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -100%);
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
-  transition: transform var(--transition-fast);
-}
-
-.custom-svg-pin-wrapper:hover {
-  transform: translate(-50%, -105%) scale(1.15);
-  z-index: 1000;
-}
-
-.custom-svg-pin {
-  display: block;
-}
-
-/* Map interaction lock button floating overlay */
-.map-lock-btn {
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-  z-index: 1000;
-  background: var(--bg-card);
-  -webkit-backdrop-filter: blur(var(--blur-md));
-  backdrop-filter: blur(var(--blur-md));
-  border: 1px solid var(--border-light);
-  color: var(--text-primary);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
-  min-height: var(--control-h);
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
-  cursor: pointer;
-  box-shadow: var(--shadow-lg);
-  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+  padding: var(--space-2);
+  min-height: 0;
 }
 
-.map-lock-btn:hover {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(59, 130, 246, 0.35);
-  transform: translateY(-1px);
+.map-figure {
+  margin: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.map-lock-btn:active {
-  transform: translateY(0);
+.map-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-light);
 }
 
-.map-lock-btn:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(2, 6, 23, 0.6);
+/* OSM standard tiles are light; this filter keeps the basemap in the
+   app's dark-glass palette without a tile provider API key. */
+.map-tile {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(1.05) saturate(0.75);
 }
 
-/* Reduced-motion handling for the lock button now comes from the
-   global kill-switch after the imports in index.css (slice 14). */
+.map-schematic-bg {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(circle at 30% 25%, rgba(59, 130, 246, 0.16), transparent 55%),
+    radial-gradient(circle at 75% 80%, rgba(139, 92, 246, 0.12), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.09) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.09) 0 1px, transparent 1px 32px);
+}
 
-/* Tile/OSRM failure notice: sits below the zoom controls, clear of
-   the lock button (top-right), legend (bottom-left) and attribution
-   (bottom-right). No animation, so it is reduced-motion safe. The
-   live region itself is always mounted; without a failure it wears
-   the sr-only style so injected text announces reliably. */
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* Attribution chip: AA contrast on the dark chip (--text-primary link,
+   --text-secondary text on rgba(2, 6, 23, 0.82)). */
+.map-attribution {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 2;
+  max-width: calc(100% - var(--space-4));
+  padding: 2px var(--space-2);
+  border-radius: 4px;
+  background: rgba(2, 6, 23, 0.82);
+  border: 1px solid var(--border-light);
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+}
+
+.map-attribution a {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* Tile/OSRM failure notice: short, non-interactive status chip in the
+   top-left corner. The live region itself is always mounted; without a
+   failure it wears the sr-only style so injected text announces reliably. */
 .map-notice-sr-only {
   position: absolute;
   width: 1px;
@@ -266,16 +102,13 @@
 
 .map-notice {
   position: absolute;
-  top: 84px;
-  left: var(--space-3);
-  z-index: 1000;
-  max-width: min(300px, calc(100% - 24px));
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 3;
+  max-width: min(300px, calc(100% - var(--space-4)));
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  background: rgba(15, 23, 42, 0.88);
+  padding: var(--space-1) var(--space-2);
+  background: rgba(15, 23, 42, 0.9);
   -webkit-backdrop-filter: blur(var(--blur-sm));
   backdrop-filter: blur(var(--blur-sm));
   border: 1px solid var(--border-light);
@@ -286,62 +119,142 @@
   line-height: 1.4;
 }
 
-.map-notice-text {
-  flex: 1;
-}
-
-.map-notice-dismiss {
+/* Wikimedia Commons photo strip under the map. */
+.map-photos {
   flex: 0 0 auto;
-  pointer-events: auto;
-  min-width: var(--control-h);
-  min-height: var(--control-h);
+  min-width: 0;
+}
+
+.map-photos-title {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.map-photos-source {
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.map-photos-list {
+  list-style: none;
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.map-photo-item {
+  flex: 1 1 0;
+  width: 0;
+  max-width: 190px;
+  min-width: 0;
+}
+
+.map-photo-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-decoration: none;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border-light);
   border-radius: var(--radius-sm);
+  padding: var(--space-1);
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.map-photo-card:hover {
+  border-color: rgba(59, 130, 246, 0.4);
+  transform: translateY(-1px);
+}
+
+.map-photo-thumb {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--surface-raised);
+}
+
+.map-photo-thumb[hidden] {
+  display: none;
+}
+
+.map-photo-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.map-photo-place {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.map-photo-credit {
+  font-size: var(--text-2xs);
   color: var(--text-secondary);
-  font-size: var(--text-lg);
-  cursor: pointer;
-}
-
-.map-notice-dismiss:hover {
-  color: var(--text-inverse);
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-.map-notice-dismiss:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(2, 6, 23, 0.6);
-}
-
-/* Responsive legend rules (formerly in the combined breakpoint
-   blocks; declarations unchanged). */
-@media (max-width: 1024px) {
-  .map-legend {
-    bottom: var(--space-3);
-    left: var(--space-3);
-    /* 240px reserve here: at tablet widths the wrapped legend's right
-       edge grazed the attribution (measured in the 1024 screenshot). */
-    max-width: calc(100% - var(--space-3) - 240px);
-  }
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 @media (max-width: 768px) {
-  .map-legend {
-    display: none; /* Hide map legend overlay to free up map touch area */
-  }
-
-  /* Mobile blur reduction (PR-10 slice 13): md 12px -> 6px, sm 10px -> 4px. */
-  .map-lock-btn {
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
-
   .map-notice {
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
+  }
+
+  /* Mobile: compact horizontal filmstrip so the map keeps most of the
+     panel height; cards scroll sideways without widening the page. */
+  .map-photos-list {
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .map-photo-item {
+    flex: 0 0 auto;
+    width: 210px;
+    max-width: none;
+  }
+
+  .map-photo-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .map-photo-thumb {
+    width: 48px;
+    height: 48px;
+    aspect-ratio: auto;
+    flex: 0 0 48px;
+  }
+
+  .map-photo-meta {
+    flex: 1 1 auto;
   }
 }

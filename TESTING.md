@@ -20,7 +20,7 @@ split across the `quality`, `build` and `e2e` jobs.
 | 4 | Unit | `npm test` | The pure-logic suite: fares, graph/engine contracts, profiles, caps, persistence, URL encoding, PWA helpers, dataset coverage. No DOM, no network. |
 | 5 | Parity | `npm run test:parity` | Every ordered node pair × every routing config matches a byte-frozen golden (see below). The anti-regression wall for the engine and fare math. |
 | 6 | Build | `npm run build` | The production build succeeds: React app, compact dataset asset, and service worker emitted. |
-| 7 | Bundle | `npm run check:bundle-size` | Gzip budgets (CSS hard fail, JS waiver, dataset asset present). |
+| 7 | Bundle | `npm run check:bundle-size` | Gzip budgets (CSS, initial JS and total JS hard fail; dataset asset present). |
 | 8 | E2E | `npm run test:e2e` | The built app, served by `vite preview`, behaves: Playwright against `dist/` with all external network mocked. |
 
 `validate:data` runs first on purpose: a malformed dataset makes every later
@@ -187,25 +187,19 @@ comparable across machines and PRs.
 
 | Gate | Budget | Behaviour |
 | --- | ---: | --- |
-| CSS gzip total | 15,360 B (15 KB) | **Hard fail.** Never waived. |
-| JS gzip total (lazy chunks included) | 102,400 B (100 KB) | **Waiver**, see below. |
+| CSS gzip total | 15,360 B (15 KB) | **Hard fail.** |
+| JS gzip total (lazy chunks included) | 102,400 B (100 KB) | **Hard fail** since PR-19. |
+| Initial `index` JS chunk | 102,400 B (100 KB) | **Hard fail.** |
 | `dist/assets/dataset.json` | none | Must exist and be non-empty, otherwise the build's dataset emit broke. Reported, never gated. |
 
-**The JS waiver.** The total counts the lazy Leaflet chunk, and the budget was
-set for the whole JS payload. PR-08 measured every rung of the reduction
-ladder and exhausted it: `react-leaflet` removed, `lucide-react` replaced by
-inline SVGs taken from its own icon data, and lazy-loading the modal and the
-dropdown declined on UX grounds (a compliance notice that waits on a chunk
-fetch, and a primary input that waits on one, are worse than the bytes). The
-initial `index` chunk is under 100 KB on its own; the lazy map chunk carries
-the total over.
-
-The decision is therefore a **documented waiver, not a silent pass**: the
-constant `JS_HARD_FAIL = false` and a comment citing DECISIONS.md live in
-`scripts/check-bundle-size.mjs`, the report prints the exact per-chunk
-numbers, and the PR that last touched the budget records the arithmetic. CSS
-stays a hard fail. See [DECISIONS.md](DECISIONS.md) for the measured rungs and
-their savings.
+**The PR-15 waiver is closed.** PR-15 recorded a §6 waiver for the JS total
+because the lazy Leaflet chunk made it impossible to fit while an interactive
+map shipped. PR-19 removed Leaflet and replaced the map with a static OSM tile
+mosaic + SVG overlay (plus a Wikimedia Commons photo strip), dropping total JS
+from 139,962 B to 99,017 B gzip (initial 92,090 B + RouteMap 6,927 B) and CSS
+from 13,287 B to 6,773 B. `JS_HARD_FAIL` is now `true` and there is no
+waiver branch: total JS, initial JS, CSS and the dataset asset are all hard
+fails. See [DECISIONS.md](DECISIONS.md) PR-19 for the measured numbers.
 
 ## Hooks
 
@@ -261,9 +255,11 @@ by production code.
 (`vite preview` over `dist/`, so run `npm run build` first, which `check:full`
 does). Every spec installs `e2e/support/network.js`, a catch-all route handler
 registered before navigation: same-origin requests continue, OSRM is fulfilled
-with fixed geometry, map tiles are fulfilled with a 1×1 PNG, and any other
-external host is recorded and aborted - specs assert that list stays empty, so
-nothing reaches a live API and a leaked request fails the test.
+with fixed geometry, map tiles and photo thumbnails are fulfilled with a 1×1
+PNG, Wikimedia Commons geosearch is fulfilled with a fixed free-licensed photo
+payload, and any other external host is recorded and aborted - specs assert
+that list stays empty, so nothing reaches a live API and a leaked request
+fails the test.
 
 Current state: **79 tests in 16 files**, all passing.
 
@@ -282,7 +278,7 @@ What the suite covers, by surface:
 | Collapsed badges / expanded guide | `collapsed-badges.spec.js` |
 | Recent searches | `recent-searches.spec.js` |
 | Saved trips, recents curation, copy, print, location, node search | `missed-features.spec.js` |
-| Map, tiles/OSRM failure notices, legend, disclaimer, dropdown | `map-interactions.spec.js` |
+| Static map, tiles/schematic + OSRM notices, photo strip + attribution, disclaimer, dropdown | `map-interactions.spec.js` |
 | Keyboard, focus, target sizes, reduced motion | `keyboard-journey.spec.js` |
 | Dataset load failure and recovery | `dataset-failure.spec.js` |
 | Offline PWA (shell, dataset, trace cache) | `offline.spec.js` |
@@ -293,7 +289,8 @@ worker: it asserts the manifest parses, the worker is active, the single
 versioned cache holds exactly the precache list the served worker declares,
 then goes offline (`context.setOffline`), reloads, checks the reload came from
 the worker and from that cache (via a stamp written into the cached shell),
-runs a cold search, and confirms the banner and the straight-line map notice
+runs a cold search, and confirms the banner, the schematic map fallback (tiles
+hidden, no broken images, photo strip absent) and the straight-line map notice
 before going back online. A second test warms the app's own trace cache online,
 reloads offline and proves road geometry is reused rather than refetched.
 

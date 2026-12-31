@@ -8,10 +8,10 @@ Rizal).
 
 It searches a weighted directed graph for the best routes under seven named
 routing profiles, prices every leg from a per-mode fare table, and renders the
-selected route on an interactive OpenStreetMap (Leaflet) map with OSRM
-street-tracing and a step-by-step fare card. Everything - dataset, routing
-engine, fares - runs in the browser, and the installed PWA keeps working
-offline.
+selected route on a static OpenStreetMap tile map with OSRM street-tracing,
+nearby Wikimedia Commons photos and a step-by-step fare card. Everything -
+dataset, routing engine, fares - runs in the browser, and the installed PWA
+keeps working offline.
 
 ---
 
@@ -48,8 +48,13 @@ offline.
 
 **Map and platform**
 
-- Leaflet map with OSRM road geometry, straight-line fallback when routing or
-  tiles are unavailable, and a notice that says which.
+- Static route map: a fixed 3x3 OpenStreetMap tile mosaic (dark-filtered to
+  match the theme, `© OpenStreetMap contributors` attribution), an SVG overlay
+  tracing OSRM road geometry with mode-colored legs and A/B/T markers, and a
+  clean schematic fallback when tiles or routing are unavailable.
+- Nearby location photos for the route's key stops from Wikimedia Commons
+  geosearch (free-licensed photographs only, with author + license attribution
+  and a link to each file page). Hidden when offline or when no photos exist.
 - "Use my location": one platform fix, snapped to the nearest stop within
   500 m; outside that radius it names the true nearest stop instead.
 - Offline PWA: app shell, dataset, saved trips and preferences cached; search
@@ -226,21 +231,17 @@ The gate enforces three things on every build
 
 | Gate | Budget | Current | Verdict |
 | --- | ---: | ---: | --- |
-| CSS gzip total | 15,360 B | 13,154 B | **PASS** (hard fail) |
-| Initial `index` JS chunk | 102,400 B | 89,883 B gzip | **PASS** (hard fail) |
-| JS gzip total (lazy chunks included) | 102,400 B (100 KB) | 137,594 B | **waiver** (report only) |
+| CSS gzip total | 15,360 B | 6,773 B | **PASS** (hard fail) |
+| Initial `index` JS chunk | 102,400 B | 92,090 B gzip | **PASS** (hard fail) |
+| JS gzip total (lazy chunks included) | 102,400 B (100 KB) | 99,017 B | **PASS** (hard fail) |
 | `dataset.json` (fetched separately) | must exist | 8,492 B gzip | **PASS**, reported |
 
-The CSS budget and the initial-chunk budget are hard fails and always have
-been. The JS *total* is met by the initial chunk alone: it is over only
-because it counts the lazy Leaflet chunk, and every rung of the size ladder
-was measured and exhausted in PR-08 (react-leaflet removed, lucide replaced by
-inline SVGs, lazy-loading the modal and the dropdown declined on UX grounds).
-That waiver is explicit, constant, cited in `scripts/check-bundle-size.mjs`,
-and conditional on the initial chunk staying under budget - which the gate
-enforces. The arithmetic and the refused rungs are recorded in
-[DECISIONS.md](DECISIONS.md). The build still fails if the CSS or initial-chunk
-budget is exceeded, or the dataset asset is missing.
+All three byte budgets are hard fails. PR-19 removed Leaflet (the lazy map
+chunk dropped from 47,711 B to 6,927 B gzip) and replaced the interactive map
+with a static tile + SVG map, closing the PR-15 §6 waiver that had covered the
+JS total. The build fails if any budget is exceeded or the dataset asset is
+missing; the measured numbers live in `scripts/check-bundle-size.mjs` and
+[DECISIONS.md](DECISIONS.md).
 
 ---
 
@@ -271,11 +272,12 @@ After one visit on a connection, Saan Punta installs as a PWA and keeps
 working offline:
 
 - **Works offline:** route search and fares (the route engine runs on your
-  device), saved trips, recent searches, preferences, and the map with stop
-  markers.
-- **Needs a connection:** map tiles and road-following route lines. When
-  either is unavailable the map says so and keeps the straight-line route
-  between stops.
+  device), saved trips, recent searches, preferences, and the map's stop
+  markers plus a schematic route drawn from coordinates.
+- **Needs a connection:** map tiles, road-following route lines and nearby
+  location photos. When tiles or routing are unavailable the map shows a
+  stylized schematic with a notice and keeps the straight-line route between
+  stops; the photo strip hides quietly.
 - **Updates:** a new version downloads in the background and applies on the
   first visit after every tab running the old version is closed. Nothing to
   click, and a half-loaded update is never applied mid-session.

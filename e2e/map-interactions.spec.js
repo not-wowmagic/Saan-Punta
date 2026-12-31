@@ -1,39 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { installNetworkLockdown } from './support/network.js';
 
-// PR-08 mechanism guards: direct-Leaflet popups/lock, disclaimer
-// derived-state lifecycle, dropdown keyboard paths, and the reducer's
-// selection reset. Same network lockdown as the other specs.
+// PR-19: the map is now a static, photo-rich route map. This spec covers
+// the map's own mechanisms (static tile mosaic + SVG overlay, fallbacks,
+// photo strip + attribution, a11y figure) and keeps the non-map guards
+// that lived in this file (disclaimer lifecycle, dropdown keyboard paths,
+// reducer selection reset) unchanged.
 
 async function pick(page, inputId, query) {
   await page.locator(`#${inputId}`).click();
   await page.locator(`#${inputId}`).fill(query);
   await page.locator('.dropdown-option-item', { hasText: query }).first().click();
-}
-
-/** Drags the map to force a fresh tile batch at the same zoom. */
-async function dragMap(page) {
-  const box = await page.locator('.leaflet-container').boundingBox();
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx + 180, cy + 120, { steps: 10 });
-  await page.mouse.up();
-}
-
-/** Waits for an OSRM response (settle evidence); swallows timeout when every leg was cached. */
-async function waitForOsrmSettle(page) {
-  await page
-    .waitForResponse((response) => {
-      try {
-        return new URL(response.url()).hostname === 'router.project-osrm.org';
-      } catch {
-        return false;
-      }
-    }, { timeout: 8000 })
-    .catch(() => {});
-  await page.waitForTimeout(800);
 }
 
 async function searchValenzuelaToSmNorth(page) {
@@ -43,74 +20,113 @@ async function searchValenzuelaToSmNorth(page) {
   await pick(page, 'dest-node-select', 'SM North');
   await expect(page.locator('.route-card').first()).toBeVisible();
   await expect
-    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
+    .poll(() => page.locator('.map-marker').count(), { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
 }
 
-test('marker popup shows node details and survives a lock toggle', async ({ page }) => {
+test('static map renders tiles, route polyline, markers and attribution for a real search', async ({ page }) => {
   const attemptedExternal = await installNetworkLockdown(page);
   await searchValenzuelaToSmNorth(page);
 
-  await page.locator('.leaflet-marker-icon').first().click();
-  const popup = page.locator('.leaflet-popup-content .map-popup');
-  await expect(popup).toBeVisible();
-  await expect(popup.locator('.node-popup-title')).toContainText('Pamantasan');
-  await expect(popup).toContainText('Starting Point (A)');
+  // Figure + accessible name/description (PR-20 checks a11y later; this
+  // pins the semantics now).
+  const figure = page.locator('figure.map-figure');
+  await expect(figure).toHaveAttribute('aria-labelledby', 'map-caption');
+  await expect(page.locator('#map-caption')).toContainText('Route map from Pamantasan ng Lungsod ng Valenzuela');
+  await expect(page.locator('#map-caption')).toContainText('SM North');
 
-  // Locking rerenders RouteMap; the open popup must not be discarded.
-  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
-  await page.locator('.map-lock-btn').click();
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
-  await expect(popup).toBeVisible();
-  await page.locator('.map-lock-btn').click();
-  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
-
-  expect(attemptedExternal).toEqual([]);
-});
-
-test('polyline popup shows leg distance and fare', async ({ page }) => {
-  const attemptedExternal = await installNetworkLockdown(page);
-  await searchValenzuelaToSmNorth(page);
-
-  // Dispatch on the SVG path: a center-point click can miss the stroke.
-  await page.locator('.leaflet-container svg path').first().dispatchEvent('click');
-  const popup = page.locator('.leaflet-popup-content .map-popup');
-  await expect(popup).toBeVisible();
-  await expect(popup).toContainText(/Leg/);
-  await expect(popup).toContainText(/Distance:/);
-  await expect(popup).toContainText(/Fare:/);
-
-  expect(attemptedExternal).toEqual([]);
-});
-
-test('legend renders all seven modes with the walk swatch dashed', async ({ page }) => {
-  const attemptedExternal = await installNetworkLockdown(page);
-  await searchValenzuelaToSmNorth(page);
-
-  await expect(page.locator('.legend-item')).toHaveCount(7);
-  for (const label of ['Jeepney', 'Bus', 'Tricycle', 'Taxi', 'MC Taxi', 'Train', 'Walk']) {
-    await expect(page.locator('.map-legend')).toContainText(label);
+  // Static tile mosaic: a handful of OSM tiles, each a decorative img with
+  // empty alt (the figure carries the description), sized in CSS pixels.
+  await expect(page.locator('.map-viewport')).toHaveAttribute('data-map-mode', 'tiles');
+  await expect.poll(() => page.locator('img.map-tile').count(), { timeout: 15000 }).toBeGreaterThan(0);
+  const tileCount = await page.locator('img.map-tile').count();
+  expect(tileCount).toBeLessThanOrEqual(16); // 3x3 mosaic (+1 partial edge per axis): no prefetch storm
+  for (let i = 0; i < tileCount; i += 1) {
+    await expect(page.locator('img.map-tile').nth(i)).toHaveAttribute('alt', '');
   }
-  await expect(page.locator('.legend-item').last()).toContainText('Walk');
-  const walkLine = page.locator('.legend-item').last().locator('.legend-line');
-  await expect(walkLine).toHaveClass(/legend-line--dashed/);
-  const borderStyle = await walkLine.evaluate((el) => getComputedStyle(el).borderBottomStyle);
-  expect(borderStyle).toBe('dashed');
-  const walkBg = await walkLine.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(walkBg).toBe('rgba(0, 0, 0, 0)');
+  const firstTile = page.locator('img.map-tile').first();
+  const tileBox = await firstTile.boundingBox();
+  expect(tileBox).not.toBeNull();
+  expect(tileBox.width).toBeGreaterThan(20);
 
-  // Swatch colors come from MODE_COLORS: jeepney #3b82f6, tricycle #f97316.
-  const jeepLine = page.locator('.legend-item').nth(0).locator('.legend-line');
-  await expect(jeepLine).toHaveClass(/legend-line$/);
-  expect(await jeepLine.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(59, 130, 246)');
-  expect(await jeepLine.evaluate((el) => getComputedStyle(el).borderBottomStyle)).toBe('none');
-  const triLine = page.locator('.legend-item').nth(2).locator('.legend-line');
-  expect(await triLine.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(249, 115, 22)');
+  // Route overlay: OSRM geometry traced as SVG path(s) with mode colors;
+  // start A, destination B and any transfer T markers present.
+  const routeLines = page.locator('.map-route-line');
+  await expect.poll(() => routeLines.count(), { timeout: 15000 }).toBeGreaterThan(0);
+  const d = await routeLines.first().getAttribute('d');
+  expect(d).toMatch(/^M[\d.]+ [\d.]+ L/);
+  // OSRM fixed geometry has 3 points => 2 L segments on the first leg.
+  expect((d.match(/L/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.map-marker[data-marker-type="start"]')).toHaveCount(1);
+  await expect(page.locator('.map-marker[data-marker-type="end"]')).toHaveCount(1);
+  await expect(page.locator('.map-marker[data-marker-type="start"] title')).toContainText('Pamantasan');
+  await expect(page.locator('.map-marker[data-marker-type="end"] title')).toContainText('SM North');
+
+  // Attribution is visible, linked and carries rel=noopener.
+  const attribution = page.locator('.map-attribution');
+  await expect(attribution).toBeVisible();
+  await expect(attribution).toContainText('© OpenStreetMap contributors');
+  const link = attribution.locator('a');
+  await expect(link).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+  // No focusable dead controls in the map (lock/zoom/popups are gone by
+  // the accepted static-map decision).
+  await expect(page.locator('.map-lock-btn')).toHaveCount(0);
+  await expect(page.locator('.map-legend')).toHaveCount(0);
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  const focusableInMap = await page.locator('#saan-punta-map-container').evaluate((root) =>
+    root.querySelectorAll('button, [tabindex]:not([tabindex="-1"]), a[href]').length
+  );
+  // Only the attribution link (and photo links, none in this offline-free
+  // search because the Commons fixture returns 2 photos -> check >=1).
+  expect(focusableInMap).toBeGreaterThanOrEqual(1);
+  const deadControls = await page.locator('.map-viewport button, .map-viewport [tabindex]').count();
+  expect(deadControls).toBe(0);
 
   expect(attemptedExternal).toEqual([]);
 });
 
-test('OSRM failure shows the straight-line notice and clears on the next success', async ({ page }) => {
+test('tile failure hides broken images, shows the schematic fallback and a notice', async ({ page }) => {
+  const flags = { tileFail: true };
+  const attemptedExternal = await installNetworkLockdown(page, flags);
+  await searchValenzuelaToSmNorth(page);
+
+  // Broken tiles are never left as broken-image icons: the viewport
+  // switches to the schematic mode with a styled background.
+  const viewport = page.locator('.map-viewport');
+  await expect(viewport).toHaveAttribute('data-map-mode', 'schematic');
+  await expect(page.locator('img.map-tile')).toHaveCount(0);
+  await expect(page.locator('.map-schematic-bg')).toBeVisible();
+  await expect(page.locator('.map-attribution')).toHaveCount(0);
+
+  // Route geometry is still drawn from coordinates in schematic mode.
+  await expect(page.locator('.map-route-line').first()).toBeVisible();
+  await expect(page.locator('.map-marker[data-marker-type="start"]')).toHaveCount(1);
+  await expect(page.locator('.map-marker[data-marker-type="end"]')).toHaveCount(1);
+
+  const notice = page.locator('.map-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Map tiles unavailable');
+  await expect(notice).toContainText('schematic');
+
+  // Selecting another route retries tiles (failure is keyed to the route
+  // selection), and returning to the previously failed route retries too.
+  flags.tileFail = false;
+  await page.locator('.route-card').nth(1).locator('.fare-value').dispatchEvent('click');
+  await expect.poll(() => page.locator('img.map-tile').count(), { timeout: 15000 }).toBeGreaterThan(0);
+  await expect(viewport).toHaveAttribute('data-map-mode', 'tiles');
+  await expect(page.locator('.map-notice')).toHaveCount(0);
+
+  await page.locator('.route-card').nth(0).locator('.fare-value').dispatchEvent('click');
+  await expect.poll(() => page.locator('img.map-tile').count(), { timeout: 15000 }).toBeGreaterThan(0);
+  await expect(viewport).toHaveAttribute('data-map-mode', 'tiles');
+  await expect(page.locator('.map-notice')).toHaveCount(0);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('OSRM failure shows the straight-line notice and draws straight fallback geometry', async ({ page }) => {
   const flags = { osrmFail: true };
   const attemptedExternal = await installNetworkLockdown(page, flags);
   await searchValenzuelaToSmNorth(page);
@@ -119,67 +135,17 @@ test('OSRM failure shows the straight-line notice and clears on the next success
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('Road routing unavailable');
   await expect(notice).toContainText('straight lines');
-  // Fallback geometry is drawn as a straight 2-point line (one L
-  // segment), not the 3-point OSRM mock geometry (two L segments).
-  const firstPath = page.locator('.leaflet-container svg path').first();
+  // Fallback geometry is a straight 2-point line: one M + one L per leg.
+  const firstPath = page.locator('.map-route-line').first();
   await expect(firstPath).toBeVisible();
   const d = await firstPath.getAttribute('d');
   expect((d.match(/L/g) ?? []).length).toBe(1);
 
-  // Next successful fetch (different route selected) clears it; wait
-  // for the settle so the assertion is not the transient identity
-  // hide, then switch back and assert it stays absent.
+  // Next successful fetch (different route selected) clears it.
   flags.osrmFail = false;
   await page.locator('.route-card').nth(1).locator('.fare-value').dispatchEvent('click');
-  await waitForOsrmSettle(page);
-  await expect(notice).toHaveCount(0);
-  await page.locator('.route-card').nth(0).locator('.fare-value').dispatchEvent('click');
-  await waitForOsrmSettle(page);
-  await expect(notice).toHaveCount(0);
-
-  // The notice also appears at mobile width. Both routes' legs are
-  // cached by now, so clear the persisted cache and reload at mobile
-  // width (persisted prefs restore the search) to force a refetch.
-  flags.osrmFail = true;
-  await page.evaluate(() => localStorage.removeItem('saan_punta_road_coords_cache'));
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 15000 });
-  await expect
-    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
-    .toBeGreaterThanOrEqual(2);
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('straight lines');
-
-  expect(attemptedExternal).toEqual([]);
-});
-
-test('tile failure shows the map notice, clears on a clean batch, then dismisses', async ({ page }) => {
-  const flags = { tileFail: true };
-  const attemptedExternal = await installNetworkLockdown(page, flags);
-  await searchValenzuelaToSmNorth(page);
-
-  const notice = page.locator('.map-notice');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('Some map tiles failed to load');
-  await expect(page.locator('.leaflet-container svg path').first()).toBeVisible();
-
-  // A clean tile batch (dragging with tiles succeeding) clears it.
-  // Two drags: the first clean batch may only consume the previous
-  // errored batch's flag; the second is unambiguously clean.
-  flags.tileFail = false;
-  await dragMap(page);
-  await dragMap(page);
-  await expect(notice).toHaveCount(0);
-
-  // Failing again brings it back; dismiss hides it and returns
-  // keyboard focus to the lock button.
-  flags.tileFail = true;
-  await dragMap(page);
-  await expect(notice).toBeVisible();
-  await page.locator('.map-notice-dismiss').click();
-  await expect(notice).toHaveCount(0);
-  await expect(page.locator('.map-lock-btn')).toBeFocused();
+  await page.waitForTimeout(900);
+  await expect(page.locator('.map-notice')).toHaveCount(0);
 
   expect(attemptedExternal).toEqual([]);
 });
@@ -191,37 +157,106 @@ test('tile and OSRM failures combine into one notice', async ({ page }) => {
 
   const notice = page.locator('.map-notice');
   await expect(notice).toBeVisible();
-  await expect(notice).toContainText('Some map tiles failed to load');
+  await expect(notice).toContainText('Map tiles unavailable');
   await expect(notice).toContainText('Road routing unavailable');
 
   expect(attemptedExternal).toEqual([]);
 });
 
-test('lock default follows viewport width until the user overrides it', async ({ page }) => {
+test('photo strip renders Commons photos with visible attribution when the API responds', async ({ page }) => {
   const attemptedExternal = await installNetworkLockdown(page);
   await searchValenzuelaToSmNorth(page);
 
-  // Desktop default: unlocked, with a 44px touch target.
-  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
-  const lockBox = await page.locator('.map-lock-btn').boundingBox();
-  expect(lockBox.height).toBeGreaterThanOrEqual(44);
+  const strip = page.locator('.map-photos');
+  await expect(strip).toBeVisible({ timeout: 15000 });
+  await expect(strip).toContainText('Nearby photos');
+  await expect(strip).toContainText('Wikimedia Commons');
 
-  // Narrow viewport: default becomes locked.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  // Two free photos from the fixture pass; the all-rights-reserved photo,
+  // the SVG diagram and the out-of-radius photo are filtered out.
+  const cards = page.locator('.map-photo-card');
+  await expect(cards).toHaveCount(2);
+  await expect(strip).not.toContainText('All rights reserved');
+  await expect(strip).not.toContainText('Valenzuela locator map');
+  await expect(strip).not.toContainText('Far away photo');
 
-  // Explicit user choice: lock on desktop, then cross breakpoints.
-  // The override must survive both moves (mobile default is also
-  // locked, so the proof is returning to desktop and staying locked
-  // where the viewport default would have unlocked).
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('.map-lock-btn')).toContainText('Lock Map');
-  await page.locator('.map-lock-btn').click();
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
+  // Each card links to its Commons file page with rel=noopener noreferrer,
+  // has a lazy thumbnail with real alt text, and shows author + license.
+  // Nearest-first order: the street scene (37 m) precedes City Hall (48 m).
+  const first = cards.first();
+  await expect(first).toHaveAttribute('href', /commons\.wikimedia\.org\/wiki\/File:/);
+  await expect(first).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(first).toHaveAttribute('target', '_blank');
+  const thumb = first.locator('img.map-photo-thumb');
+  await expect(thumb).toHaveAttribute('loading', 'lazy');
+  await expect(thumb).toHaveAttribute('alt', /Photo near .*Valenzuela street scene/);
+  await expect(first.locator('.map-photo-credit')).toContainText('Second Photographer');
+  await expect(first.locator('.map-photo-credit')).toContainText('CC0');
+
+  const cityHall = cards.filter({ hasText: 'Example Author' });
+  await expect(cityHall).toHaveCount(1);
+  await expect(cityHall.locator('img.map-photo-thumb')).toHaveAttribute(
+    'alt',
+    /Photo near .*Valenzuela City Hall facade/
+  );
+  await expect(cityHall.locator('.map-photo-credit')).toContainText('CC BY-SA 4.0');
+
+  // No third-party HTML injection: metadata rendered as text (the Artist
+  // value contains an <a> tag which must not become a DOM element).
+  await expect(strip.locator('a a')).toHaveCount(0);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('photo strip hides gracefully when the Commons API fails', async ({ page }) => {
+  const flags = { commonsFail: true };
+  const attemptedExternal = await installNetworkLockdown(page, flags);
+  await searchValenzuelaToSmNorth(page);
+
+  // The map itself still renders fully; the strip simply stays absent.
+  await expect(page.locator('.map-viewport')).toBeVisible();
+  await expect(page.locator('.map-route-line').first()).toBeVisible();
+  await expect.poll(() => attemptedExternal.commons, { timeout: 10000 }).toBeGreaterThan(0);
+  await expect(page.locator('.map-photos')).toHaveCount(0);
+  await expect(page.locator('.map-notice')).toHaveCount(0);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('failed photo thumbnails are hidden while card attribution stays visible', async ({ page }) => {
+  const flags = { photoImageFail: true };
+  const attemptedExternal = await installNetworkLockdown(page, flags);
+  await searchValenzuelaToSmNorth(page);
+
+  await expect(page.locator('.map-photo-card')).toHaveCount(2, { timeout: 15000 });
+  const thumbs = page.locator('img.map-photo-thumb');
+  await expect
+    .poll(() => thumbs.evaluateAll((imgs) => imgs.every((img) => /** @type {HTMLImageElement} */ (img).hidden)))
+    .toBe(true);
+  await expect(thumbs.first()).not.toBeVisible();
+  const firstCard = page.locator('.map-photo-card').first();
+  await expect(firstCard.locator('.map-photo-place')).toBeVisible();
+  await expect(firstCard.locator('.map-photo-credit')).toContainText('Second Photographer');
+  await expect(firstCard).toHaveAttribute('href', /commons\.wikimedia\.org\/wiki\/File:/);
+
+  expect(attemptedExternal).toEqual([]);
+});
+
+test('photo strip is not requested when offline and the map still renders', async ({ page, context }) => {
+  const attemptedExternal = await installNetworkLockdown(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /I Understand/ }).click();
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await pick(page, 'start-node-select', 'Pamantasan ng Lungsod ng Valenzuela');
+  await pick(page, 'dest-node-select', 'SM North');
+  await expect(page.locator('.route-card').first()).toBeVisible();
+  await expect.poll(() => page.locator('.map-marker').count(), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+  await page.waitForTimeout(900);
+  await expect(page.locator('.map-photos')).toHaveCount(0);
+  await expect(page.locator('.map-viewport')).toBeVisible();
+  await context.setOffline(false);
 
   expect(attemptedExternal).toEqual([]);
 });
