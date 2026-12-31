@@ -166,15 +166,15 @@ describe('processPath', () => {
     const path = [{ leg: motoLeg, nextNodeId: 'B', isReversed: false }];
     const r = processPath(path);
     expect(r.isRange).toBe(true);
-    expect(r.minTotalFare).toBe(80);
-    expect(r.maxTotalFare).toBe(125);
-    expect(r.fareText).toBe('₱80 - ₱125');
+    expect(r.minTotalFare).toBe(60);
+    expect(r.maxTotalFare).toBe(90);
+    expect(r.fareText).toBe('₱60 - ₱90');
   });
 
   it('applies discount flag to eligible legs through fare dispatch', () => {
     const path = [{ leg: leg('l1', 'A', 'B', 4), nextNodeId: 'B', isDiscountedPlaceholder: false, isReversed: false }];
     const r = processPath(path, true);
-    expect(r.minTotalFare).toBe(11.2); // discounted jeepney
+    expect(r.minTotalFare).toBe(11.25); // discounted jeepney
   });
 });
 
@@ -228,8 +228,8 @@ describe('getSortedRoutes', () => {
     ];
     const aircon = getSortedRoutes(busOnly, 'A', 'B', false, { busPreference: 'aircon' });
     const ordinary = getSortedRoutes(busOnly, 'A', 'B', false, { busPreference: 'ordinary' });
-    expect(aircon[0].minTotalFare).toBe(32.9);
-    expect(ordinary[0].minTotalFare).toBe(27.45);
+    expect(aircon[0].minTotalFare).toBe(33);
+    expect(ordinary[0].minTotalFare).toBe(27.5);
   });
 
   it('returns [] for same origin/destination', () => {

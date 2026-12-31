@@ -14,27 +14,35 @@ const REACHABILITY_ALLOWLIST = {};
 
 // Legs covered by neither the optimal sweep nor the k-shortest passes,
 // each with its dominator on the same segment (leg id + fare/speed metrics).
+// The coverage sweeps never enable the concession discount, so dominance
+// reasons are for regular (non-discounted) fares; conceded taxi fares are
+// lower but still slower than the faster moto_taxi alternative.
 // Anti-rot: equality with the computed uncovered set is asserted, so a new
 // uncovered leg, a vanished allowlisted leg, or an allowlisted leg becoming
 // covered all fail this suite.
 const LEG_COVERAGE_ALLOWLIST = {
-  'leg-28': 'Bus leg priced identically to leg-27: calculateLegFare bus pricing follows busPreference (default aircon ₱27.54), ignoring fare_type, and both share distance/speed/line signature (Malanday - Monumento Bus|bus) — deterministic tie-order loser to leg-27 in every profile, never returned.',
-  'leg-30': 'Bus leg priced identically to leg-29: calculateLegFare bus pricing follows busPreference (default aircon ₱28.43), ignoring fare_type, and both share distance/speed/line signature (VGC - Monumento Bus|bus) — deterministic tie-order loser to leg-29 in every profile, never returned.',
-  'leg-36': 'Modern jeepney ₱27.08 strictly dominated by traditional leg-35 on same segment (8.2km, 15km/h): ₱22.40, identical speed/service.',
-  'leg-66': 'Modern jeepney ₱32.36 strictly dominated by traditional leg-65 on same segment (10.4km, 15km/h): ₱26.80, identical speed/service.',
-  'leg-175': 'Taxi ₱119.25 strictly dominated by moto_taxi leg-162 on same segment (5.5km): ₱105.00 min fare and faster (25 > 22 km/h).',
-  'leg-235': 'Modern jeepney ₱49.40 strictly dominated by traditional leg-234 on same segment (17.5km, 15km/h): ₱41.00, identical speed/service.',
-  'leg-238': 'Modern jeepney ₱36.20 strictly dominated by traditional leg-237 on same segment (12km, 15km/h): ₱30.00, identical speed/service.',
-  'leg-254': 'Moto_taxi ₱160.00 min fare vs jeepney leg-241 ₱28.00 on same segment (11km): fare-dominated; under fastest profiles Recto rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
-  'leg-259': 'Taxi ₱281.25 strictly dominated by moto_taxi leg-250 on same segment (17.5km): ₱225.00 min fare and faster (25 > 22 km/h).',
-  'leg-262': 'Taxi ₱247.50 strictly dominated by moto_taxi leg-253 on same segment (15km): ₱200.00 min fare and faster (25 > 22 km/h).',
-  'leg-263': 'Taxi ₱193.50 strictly dominated by moto_taxi leg-254 on same segment (11km): ₱160.00 min fare and faster (25 > 22 km/h).',
-  'leg-274': 'Moto_taxi ₱335.00 min fare vs aircon bus leg-266 ₱88.03 on same segment (28.5km): fare-dominated; under fastest profiles Monumento rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
-  'leg-277': 'Moto_taxi ₱270.00 min fare vs aircon bus leg-269 ₱68.66 on same segment (22km): fare-dominated; under fastest profiles Monumento rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
-  'leg-279': 'Taxi ₱429.75 strictly dominated by moto_taxi leg-274 on same segment (28.5km): ₱335.00 min fare and faster (25 > 22 km/h).',
-  'leg-282': 'Taxi ₱342.00 strictly dominated by moto_taxi leg-277 on same segment (22km): ₱270.00 min fare and faster (25 > 22 km/h).',
-  'leg-290': 'Modern jeepney ₱35.00 strictly dominated by traditional leg-289 on same segment (11.5km, 15km/h): ₱29.00, identical speed/service.',
-  'leg-310': 'Taxi ₱128.70 strictly dominated by moto_taxi leg-302 on same segment (6.2km): ₱112.00 min fare and faster (25 > 22 km/h).'
+  'leg-28': 'Bus leg priced identically to leg-27: bus pricing follows busPreference (default aircon, ignores fare_type), and both share distance/speed/line signature (Malanday - Monumento Bus|bus) - deterministic tie-order loser to leg-27 in every profile, never returned.',
+  'leg-30': 'Bus leg priced identically to leg-29: bus pricing follows busPreference (default aircon, ignores fare_type), and both share distance/speed/line signature (VGC - Monumento Bus|bus) - deterministic tie-order loser to leg-29 in every profile, never returned.',
+  'leg-36': 'Modern jeepney strictly dominated by traditional leg-35 on the same segment (8.2km, 15km/h): higher fare, identical speed/service.',
+  'leg-43': 'Modern jeepney strictly dominated by traditional leg-42 on the same segment (5.7km, 15km/h): higher fare, identical speed/service.',
+  'leg-66': 'Modern jeepney strictly dominated by traditional leg-65 on the same segment (10.4km, 15km/h): higher fare, identical speed/service.',
+  'leg-70': 'Modern jeepney strictly dominated by traditional leg-69 on the same segment (malanday_term - karuhatan_junc, 4.2km, 15km/h): higher fare, identical speed/service.',
+  'leg-109': 'Modern jeepney strictly dominated by traditional leg-108 on the same segment (recto - cubao, 7.2km, 15km/h): higher fare, identical speed/service.',
+  'leg-175': 'Taxi strictly dominated by moto_taxi leg-162 on the same segment (up_diliman - cubao, 5.5km): higher minimum fare and slower (22 < 25 km/h); also beaten by jeepney leg-139.',
+  'leg-229': 'Modern jeepney strictly dominated by traditional leg-228 on the same segment (sm_fairview - sm_north, 14.5km, 15km/h): higher fare, identical speed/service.',
+  'leg-235': 'Modern jeepney strictly dominated by traditional leg-234 on the same segment (sm_fairview - cubao, 17.5km, 15km/h): higher fare, identical speed/service.',
+  'leg-238': 'Modern jeepney strictly dominated by traditional leg-237 on the same segment (novaliches_term - sm_north, 12km, 15km/h): higher fare, identical speed/service.',
+  'leg-254': 'Moto_taxi min fare is dominated by jeepney leg-241 on the same segment (ust - qc_circle, 11km): fare-dominated; under fastest profiles rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
+  'leg-259': 'Taxi strictly dominated by moto_taxi leg-250 on the same segment (sm_fairview - cubao, 17.5km): higher minimum fare and slower (22 < 25 km/h).',
+  'leg-262': 'Taxi strictly dominated by moto_taxi leg-253 on the same segment (novaliches_term - cubao, 15km): higher minimum fare and slower (22 < 25 km/h).',
+  'leg-263': 'Taxi strictly dominated by moto_taxi leg-254 on the same segment (ust - qc_circle, 11km): higher minimum fare and slower (22 < 25 km/h).',
+  'leg-274': 'Moto_taxi min fare is dominated by aircon bus leg-266 on the same segment (meycauayan - moa, 28.5km): fare-dominated; under fastest profiles Monumento rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
+  'leg-277': 'Moto_taxi min fare is dominated by aircon bus leg-269 on the same segment (meycauayan - gil_puyat, 22km): fare-dominated; under fastest profiles Monumento rail routings beat the direct moto leg end-to-end (sweep-verified never optimal or in staged alternatives).',
+  'leg-279': 'Taxi strictly dominated by moto_taxi leg-274 on the same segment (meycauayan - moa, 28.5km): higher minimum fare and slower (22 < 25 km/h).',
+  'leg-282': 'Taxi strictly dominated by moto_taxi leg-277 on the same segment (meycauayan - gil_puyat, 22km): higher minimum fare and slower (22 < 25 km/h).',
+  'leg-287': 'Modern jeepney strictly dominated by traditional leg-286 on the same segment (ust - dlsu, 6.2km, 15km/h): higher fare, identical speed/service.',
+  'leg-290': 'Modern jeepney strictly dominated by traditional leg-289 on the same segment (sm_fairview - up_diliman, 11.5km, 15km/h): higher fare, identical speed/service.',
+  'leg-310': 'Taxi strictly dominated by moto_taxi leg-302 on the same segment (ust - dlsu, 6.2km): higher minimum fare and slower (22 < 25 km/h).'
 };
 
 function optionsFor(profileId) {

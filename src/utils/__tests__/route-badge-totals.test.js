@@ -54,10 +54,10 @@ describe('processPath walk-total aggregation (shared layer)', () => {
 });
 
 describe('transferCount semantics (engine-consistent, profile-independent)', () => {
-  it('cubao → ayala recommended: two consecutive EDSA Carousel legs = same service, 0 transfers', () => {
+  it('cubao -> ayala recommended: two consecutive MRT-3 legs = same service, 0 transfers', () => {
     const r = getCheapestRoute(routesData.legs, 'cubao', 'ayala', { profileId: 'recommended' });
     expect(r.legCount).toBe(2);
-    expect(r.legs.map((s) => s.leg.id)).toEqual(['leg-104', 'leg-105']);
+    expect(r.legs.map((s) => s.leg.id)).toEqual(['leg-100', 'leg-101']);
     expect(r.transferCount).toBe(0);
   });
 

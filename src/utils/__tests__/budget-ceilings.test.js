@@ -91,7 +91,7 @@ describe('maxFare hard ceiling', () => {
     expect(getCheapestRoute(single, 'A', 'B', { maxFare: 12 })).toBeNull();
     const discounted = getCheapestRoute(single, 'A', 'B', { maxFare: 12, isDiscounted: true });
     expect(discounted).not.toBeNull();
-    expect(discounted.minTotalFare).toBe(11.2);
+    expect(discounted.minTotalFare).toBe(11.25);
   });
 });
 
@@ -170,8 +170,8 @@ describe('budget-crowding counterexample (nondominated labels required)', () => 
 
 describe('k-shortest root + spur cumulative budgeting', () => {
   // Root A→X jeep ₱14. Spur continuations X→D: jeep ₱14 (total ₱28) and aircon
-  // bus ₱32.90 (total ₱46.90). Ceiling ₱45 admits the first whole path but the
-  // bus continuation alone (₱32.90 ≤ 45) would pass a spur-local check — only
+  // bus ₱33.00 (total ₱47.00). Ceiling ₱45 admits the first whole path but the
+  // bus continuation alone (₱33.00 ≤ 45) would pass a spur-local check — only
   // root-charged budgeting excludes it. Direct A→D jeep 12 km = ₱30 also fits.
   const legs = [
     mkLeg('root', 'A', 'X', { distance_km: 4 }),

@@ -41,13 +41,13 @@ test('collapsed card shows ETA + walk + transfers; collapsed ETA equals expanded
 });
 
 test('same-line consecutive legs show Direct (no transfer counted)', async ({ page }) => {
-  // cubao→ayala under recommended: leg-104 + leg-105, both EDSA Carousel —
+  // cubao→ayala under recommended: leg-100 + leg-101, both MRT-3 —
   // two legs, one service, zero transfers.
   await page.goto('/?from=cubao&to=ayala');
   await dismissDisclaimer(page);
   const card = page.locator('.route-card').first();
   await expect(card).toBeVisible();
-  await expect(card.locator('.stat-badge')).toContainText(['Direct', '~28 min']);
+  await expect(card.locator('.stat-badge')).toContainText(['Direct', '~17 min']);
   await expect(card.locator('.stat-badge', { hasText: 'transfer' })).toHaveCount(0);
 });
 

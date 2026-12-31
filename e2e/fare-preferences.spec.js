@@ -72,12 +72,12 @@ test('bus class re-prices the winning route and is written to the URL', async ({
   await page.getByRole('button', { name: /I Understand/ }).click({ timeout: 3000 }).catch(() => {});
   await openPreferences(page);
 
-  // Aircon (the default) rides the EDSA Carousel: ₱36.49 door to door.
+  // Aircon (the default) rides the EDSA Carousel: ₱36.50 door to door.
   await expect(page.getByRole('button', { name: 'Aircon Bus', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
-  expect(await topFare(page)).toBe('₱36.49');
+  expect(await topFare(page)).toBe('₱36.50');
   await expect(page.locator('.route-card').first()).toContainText('Bus');
 
   await page.getByRole('button', { name: 'Ordinary Bus', exact: true }).click();
@@ -86,7 +86,7 @@ test('bus class re-prices the winning route and is written to the URL', async ({
   await expect.poll(() => topFare(page)).toBe('₱33.25');
 
   await page.getByRole('button', { name: 'Aircon Bus', exact: true }).click();
-  await expect.poll(() => topFare(page)).toBe('₱36.49');
+  await expect.poll(() => topFare(page)).toBe('₱36.50');
   await expect(page).not.toHaveURL(/bus=/);
 
   expect(pageErrors).toEqual([]);
@@ -103,7 +103,7 @@ test('the discount toggle re-prices the route, syncs the URL and survives a relo
   await openPreferences(page);
 
   await expect(page.locator('#discount-toggle')).not.toBeChecked();
-  expect(await topFare(page)).toBe('₱36.49');
+  expect(await topFare(page)).toBe('₱36.50');
   await expect(page).not.toHaveURL(/discount=/);
 
   // The checkbox itself is a 0x0 opacity-0 input inside the label (the
@@ -112,22 +112,22 @@ test('the discount toggle re-prices the route, syncs the URL and survives a relo
   await discountLabel.click();
   await expect(page.locator('#discount-toggle')).toBeChecked();
   await expect(page).toHaveURL(/discount=1/);
-  // 20% off every discountable leg: ₱36.49 -> ₱29.19.
-  await expect.poll(() => topFare(page)).toBe('₱29.19');
+  // 20% off every discountable leg with 25-centavo rounding: ₱36.50 -> ₱29.00.
+  await expect.poll(() => topFare(page)).toBe('₱29.00');
 
   // Unchecking removes the param rather than writing discount=0.
   await discountLabel.click();
   await expect(page.locator('#discount-toggle')).not.toBeChecked();
-  await expect.poll(() => topFare(page)).toBe('₱36.49');
+  await expect.poll(() => topFare(page)).toBe('₱36.50');
   await expect(page).not.toHaveURL(/discount=/);
 
   // Checked again, then a reload: the discount is the state the URL describes.
   await discountLabel.click();
-  await expect.poll(() => topFare(page)).toBe('₱29.19');
+  await expect.poll(() => topFare(page)).toBe('₱29.00');
   await page.reload();
   await page.getByRole('button', { name: /I Understand/ }).click({ timeout: 3000 }).catch(() => {});
   await expect(page.locator('#discount-toggle')).toBeChecked();
-  expect(await topFare(page)).toBe('₱29.19');
+  expect(await topFare(page)).toBe('₱29.00');
 
   expect(pageErrors).toEqual([]);
 });
@@ -136,9 +136,9 @@ test('train ticket type re-prices the winning route and is written to the URL', 
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  // A short MRT-3 hop, where the SVC and Single Journey Ticket rates diverge
-  // (SVC rounds to the nearest ₱1, SJT to the nearest ₱5).
-  await page.goto('/?from=shaw_blvd&to=buendia_mrt&profile=recommended');
+  // An LRT-2 direct trip, where the SVC and Single Journey Ticket rates
+  // diverge (LRTA 50% discounted matrix: Recto-Cubao ₱11.50 beep / ₱13 SJT).
+  await page.goto('/?from=recto&to=cubao&profile=recommended');
   await page.getByRole('button', { name: /I Understand/ }).click({ timeout: 3000 }).catch(() => {});
   await openPreferences(page);
 
@@ -146,14 +146,14 @@ test('train ticket type re-prices the winning route and is written to the URL', 
     'aria-pressed',
     'true'
   );
-  expect(await topFare(page)).toBe('₱38.00');
+  expect(await topFare(page)).toBe('₱11.50');
 
   await page.getByRole('button', { name: 'Single Ticket', exact: true }).click();
   await expect(page).toHaveURL(/train=sjt/);
-  await expect.poll(() => topFare(page)).toBe('₱28.00');
+  await expect.poll(() => topFare(page)).toBe('₱13.00');
 
   await page.getByRole('button', { name: 'SVC / Beep Card', exact: true }).click();
-  await expect.poll(() => topFare(page)).toBe('₱38.00');
+  await expect.poll(() => topFare(page)).toBe('₱11.50');
   await expect(page).not.toHaveURL(/train=/);
 
   expect(pageErrors).toEqual([]);

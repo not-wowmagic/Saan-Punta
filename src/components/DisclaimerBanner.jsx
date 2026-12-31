@@ -14,7 +14,7 @@ export default function DisclaimerBanner(props) {
   return (
     <footer className="disclaimer-footer" id="disclaimer-footer">
       <span className="disclaimer-text">
-        Fares are estimates based on March 2026 LTFRB rates. MoveIt/Angkas fares are rough estimates.
+        Fares are estimates. LTFRB road fares effective 28 September 2026; rail fares as of December 2026. MoveIt/Angkas fares are rough estimates.
       </span>
       <button 
         type="button"

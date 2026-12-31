@@ -186,10 +186,10 @@ describe('per-leg fare cache identity safety', () => {
       fare_type: 'aircon'
     };
     const edge = edgeFor(bus);
-    expect(calculateLegFareAmount(edge, { busPreference: 'aircon' })).toBe(32.9);
-    expect(calculateLegFareAmount(edge, { busPreference: 'ordinary' })).toBe(27.45);
-    expect(calculateLegFareAmount(edge, { busPreference: 'aircon', isDiscounted: true })).toBe(26.32);
-    expect(calculateLegFareAmount(edge, { busPreference: 'aircon' })).toBe(32.9);
+    expect(calculateLegFareAmount(edge, { busPreference: 'aircon' })).toBe(33);
+    expect(calculateLegFareAmount(edge, { busPreference: 'ordinary' })).toBe(27.5);
+    expect(calculateLegFareAmount(edge, { busPreference: 'aircon', isDiscounted: true })).toBe(26.25);
+    expect(calculateLegFareAmount(edge, { busPreference: 'aircon' })).toBe(33);
   });
 });
 

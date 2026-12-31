@@ -43,23 +43,23 @@ describe('calculateEdgeCost', () => {
   });
 
   it('uses the minimum fare for ranged moto-taxi edges (matches legacy sort basis)', () => {
-    expect(edgeFor({ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 3 })).toBe(80);
+    expect(edgeFor({ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 3 })).toBe(60);
   });
 
   it('lowers jeepney cost under the discount flag', () => {
-    expect(edgeFor({}, { isDiscounted: true })).toBe(11.2);
+    expect(edgeFor({}, { isDiscounted: true })).toBe(11.25);
   });
 
   it('responds to bus class preference', () => {
     const overrides = { mode: 'bus', fare_type: 'aircon', distance_km: 10 };
-    expect(edgeFor(overrides, { busPreference: 'aircon' })).toBe(32.9);
-    expect(edgeFor(overrides, { busPreference: 'ordinary' })).toBe(27.45);
+    expect(edgeFor(overrides, { busPreference: 'aircon' })).toBe(33);
+    expect(edgeFor(overrides, { busPreference: 'ordinary' })).toBe(27.5);
   });
 
   it('responds to train ticket preference', () => {
     const overrides = { mode: 'train', fare_type: 'estimate', distance_km: 10 };
     expect(edgeFor(overrides, { trainPreference: 'svc' })).toBe(31);
-    expect(edgeFor(overrides, { trainPreference: 'sjt' })).toBe(30);
+    expect(edgeFor(overrides, { trainPreference: 'sjt' })).toBe(35);
   });
 
   it('responds to tricycle mode preference', () => {
@@ -134,10 +134,10 @@ describe('fare/time composition carries ETA inputs per mode', () => {
     [{ mode: 'jeepney', fare_type: 'traditional', distance_km: 4 }, 14, 16],
     [{ mode: 'walk', fare_type: null, distance_km: 0.9 }, 0, 12],
     [{ mode: 'train', fare_type: 'estimate', distance_km: 10 }, 31, 20],
-    [{ mode: 'taxi', fare_type: 'taxi', distance_km: 11 }, 193.5, 30],
-    [{ mode: 'bus', fare_type: 'aircon', distance_km: 10 }, 32.9, 100 / 3],
+    [{ mode: 'taxi', fare_type: 'taxi', distance_km: 11 }, 213.5, 30],
+    [{ mode: 'bus', fare_type: 'aircon', distance_km: 10 }, 33, 100 / 3],
     [{ mode: 'tricycle', fare_type: 'tricycle', distance_km: 2 }, 12.5, 10],
-    [{ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 5 }, 100, 12]
+    [{ mode: 'moto_taxi', fare_type: 'estimate', distance_km: 5 }, 80, 12]
   ];
 
   for (const [overrides, expectedFare, expectedMinutes] of cases) {

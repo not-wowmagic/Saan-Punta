@@ -422,7 +422,9 @@ describe('A* parity with Dijkstra (real dataset matrix)', () => {
   }, 60_000);
 
   it('still returns the legacy DFS top-1 under omitted profile (A* parity)', () => {
-    for (const [from, to] of PAIRS.slice(0, 4)) {
+    // sm_fairview -> intramuros now has a 7-leg optimal route (beyond the
+    // legacy DFS depth cap), so use sm_fairview -> recto instead.
+    for (const [from, to] of [...PAIRS.slice(0, 3), ['sm_fairview', 'recto']]) {
       const legacyTop = getSortedRoutes(legs, from, to)[0];
       const astar = getCheapestRoute(legs, from, to, { algorithm: 'astar' }, undefined, coordsById);
       expect(astar).not.toBeNull();
