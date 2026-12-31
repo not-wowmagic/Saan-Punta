@@ -56,11 +56,13 @@ warnings.
 ### Fares
 
 `src/utils/__tests__/fares.test.js` freezes current fare behaviour for every
-mode: traditional and modern jeepney (base / excess / discounted), tricycle
-(shared rate, special/solo flat fare, estimate fallback), bus (ordinary,
-aircon, discounted), train (SVC/Beep rounding and clamps, Single Journey Ticket
-tiers, discounts), taxi (flagdown + distance, never discounted), motorcycle
-taxi (min/max range), walking (free) and unsupported modes (free).
+mode: traditional and modern jeepney (base / excess / discounted, 25-centavo
+rounding), tricycle (shared rate, special/solo flat fare, estimate fallback,
+LGU label), bus (ordinary, aircon, discounted, 25-centavo rounding), train
+(published station-pair matrices for LRT-1/LRT-2/MRT-3, SVC vs SJT, LRT-1
+station-less fallback, 50% concession rules), taxi (provisional ₱65 flagdown
++ distance, 25-centavo rounding, 20% road discount), motorcycle taxi (2020
+pilot matrix estimate range), walking (free) and unsupported modes (free).
 `fare-hot-path.test.js` pins the numeric-only `calcLegFareAmount` against
 `calculateLegFare` so the cost path and the display path cannot drift.
 

@@ -92,7 +92,7 @@ describe('explicit K via options.maxRoutes (enables fare-band dedupe)', () => {
   it('legacy positional maxRoutes is an explicit K (fare-band dedupe applies)', () => {
     const legs = [
       mkLeg('band-a', 'A', 'B', { route_name: 'Band A Line', distance_km: 4 }),
-      mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.2 })
+      mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.1 })
     ];
     // Positional form (pre-existing tests' style) now counts as explicit K.
     const routes = findRouteAlternatives(legs, 'A', 'B', false, {}, 5);
@@ -101,11 +101,11 @@ describe('explicit K via options.maxRoutes (enables fare-band dedupe)', () => {
 });
 
 describe('fare-band dedupe ONLY under explicit K (Math.round totalFare)', () => {
-  // Same-band pair: ₱14.00 (4.0 km) and ₱14.40 (4.2 km) → band 14; distinct
+  // Same-band pair: ₱14.00 (4.0 km) and ₱14.25 (4.1 km) → band 14; distinct
   // service sequences (different lines). Far path ₱18 → band 18.
   const legs = [
     mkLeg('band-a', 'A', 'B', { route_name: 'Band A Line', distance_km: 4 }),
-    mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.2 }),
+    mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.1 }),
     mkLeg('far', 'A', 'B', { route_name: 'Far Line', distance_km: 6 })
   ];
 
@@ -125,7 +125,7 @@ describe('fare-band dedupe ONLY under explicit K (Math.round totalFare)', () => 
     // representative must be band-a (cheaper jeep), not band-b.
     const legs2 = [
       mkLeg('band-a', 'A', 'B', { route_name: 'Band A Line', distance_km: 4 }),
-      mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.2 }),
+      mkLeg('band-b', 'A', 'B', { route_name: 'Band B Line', distance_km: 4.1 }),
       mkLeg('fast-taxi', 'A', 'B', { mode: 'taxi', route_name: null, fare_type: 'taxi', distance_km: 0.5 })
     ];
     const routes = findRouteAlternatives(legs2, 'A', 'B', false, {

@@ -179,7 +179,8 @@ describe('findRouteAlternatives', () => {
     const legs = [mkLeg('l1', 'A', 'B')];
     const full = findRouteAlternatives(legs, 'A', 'B');
     const discounted = findRouteAlternatives(legs, 'A', 'B', true);
-    expect(discounted[0].minTotalFare).toBeCloseTo(full[0].minTotalFare * 0.8, 2);
+    expect(full[0].minTotalFare).toBe(14);
+    expect(discounted[0].minTotalFare).toBe(11.25); // 11.20 rounded to 25c
   });
 
   it('never mutates input legs', () => {

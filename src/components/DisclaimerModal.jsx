@@ -113,19 +113,19 @@ export default function DisclaimerModal(props) {
 
           <ul className="disclaimer-list">
             <li>
-              <strong>Estimates Only:</strong> All fares shown are estimates based on published rates as of <strong>March 2026</strong>.
+              <strong>Estimates Only:</strong> All fares shown are estimates. LTFRB road fares are effective <strong>28 September 2026</strong> (regular taxi rates are provisional); rail fares are as of <strong>December 2026</strong> (LRT-2 and MRT-3 have been on the 50% discount since 23 March 2026; LRT-1 rates took effect 2 April 2025).
             </li>
             <li>
               <strong>Variability:</strong> Fares may not reflect actual daily conditions, driver rounding, local negotiations, or future rate adjustments.
             </li>
             <li>
-              <strong>Tricycle Modes:</strong> Tricycle fares can be computed using shared regular rates or special solo rates. Check your commute preferences to select the desired option.
+              <strong>Tricycle Modes:</strong> Tricycle fares are LGU-regulated and vary by city/zone; the shared and special/solo rates shown are estimates. Check your commute preferences to select the desired option.
             </li>
             <li>
-              <strong>Buses and Trains:</strong> Ordinary vs. air-conditioned bus fares, and Single Journey vs. Stored Value train fares are calculated according to your selections.
+              <strong>Buses and Trains:</strong> Ordinary vs. air-conditioned bus fares, and Single Journey vs. Stored Value train fares follow your selections. Students, seniors and PWDs get 20% off road fares and 50% off rail fares; the LRT-2/MRT-3 50% concession does not stack with their across-the-board 50% fare.
             </li>
             <li>
-              <strong>Motorcycle Taxis (MoveIt / Angkas):</strong> Displayed prices are <strong>rough estimates only</strong> and are not sourced from any official rate tables. Dynamic surge pricing will affect real-world costs.
+              <strong>Motorcycle Taxis (MoveIt / Angkas):</strong> Displayed prices are <strong>rough estimates only</strong>, not an official 2026 rate. The actual fare is the in-app quote.
             </li>
             <li>
               <strong>Manual Curation:</strong> Transit routes and locations are manually curated specifically for the <strong>Valenzuela</strong> and <strong>Caloocan</strong> areas. It does not represent a complete map of all Metro Manila transportation lines.

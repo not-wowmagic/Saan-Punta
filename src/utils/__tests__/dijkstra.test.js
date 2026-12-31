@@ -110,12 +110,15 @@ describe('getCheapestRoute', () => {
     ];
     const full = getCheapestRoute(jeepPair, 'A', 'B');
     const discounted = getCheapestRoute(jeepPair, 'A', 'B', { isDiscounted: true });
-    expect(discounted.minTotalFare).toBeCloseTo(full.minTotalFare * 0.8, 2);
+    // Each jeepney leg rounds its 20% discount to 25 centavos: 11.25 * 2.
+    expect(full.minTotalFare).toBe(28);
+    expect(discounted.minTotalFare).toBe(22.5);
 
     const taxiOnly = [mkLeg('t', 'A', 'B', { mode: 'taxi', fare_type: 'taxi', distance_km: 3 })];
     const taxiFull = getCheapestRoute(taxiOnly, 'A', 'B');
     const taxiDiscounted = getCheapestRoute(taxiOnly, 'A', 'B', { isDiscounted: true });
-    expect(taxiDiscounted.minTotalFare).toBe(taxiFull.minTotalFare);
+    expect(taxiFull.minTotalFare).toBe(105.5);
+    expect(taxiDiscounted.minTotalFare).toBe(84.5);
   });
 
   it('changes the winning route when transport preferences change', () => {
@@ -124,7 +127,7 @@ describe('getCheapestRoute', () => {
       mkLeg('hop-1', 'A', 'X', { distance_km: 4 }),
       mkLeg('hop-2', 'X', 'B', { distance_km: 4 })
     ];
-    // Aircon bus ₱32.90 loses to jeeps ₱28; ordinary bus ₱27.45 wins.
+    // Aircon bus ₱33.00 loses to jeeps ₱28; ordinary bus ₱27.50 wins.
     const aircon = getCheapestRoute(legs, 'A', 'B', { busPreference: 'aircon' });
     const ordinary = getCheapestRoute(legs, 'A', 'B', { busPreference: 'ordinary' });
     expect(aircon.legs.map((s) => s.leg.id)).toEqual(['hop-1', 'hop-2']);
@@ -289,7 +292,7 @@ describe('parity with the legacy bounded-DFS engine (regression)', () => {
     ['plv', 'monumento'],
     ['plv', 'sm_north'],
     ['malanday_term', 'recto'],
-    ['sm_fairview', 'intramuros']
+    ['sm_fairview', 'recto']
   ];
 
   for (const [from, to] of REPRESENTATIVE_PAIRS) {

@@ -182,7 +182,7 @@ describe('Pinakamadali fewest-steps ordering', () => {
     const best = getCheapestRoute(legs, 'A', 'D', { profileId: 'pinakamadali' });
     expect(best).not.toBeNull();
     expect(best.legs.map((s) => s.leg.id)).toEqual(['direct-taxi']);
-    expect(best.minTotalFare).toBe(58.5);
+    expect(best.minTotalFare).toBe(78.5);
 
     const legacyBest = getCheapestRoute(legs, 'A', 'D');
     expect(legacyBest.legs.map((s) => s.leg.id)).toEqual(['hop1', 'walk2', 'hop3']);

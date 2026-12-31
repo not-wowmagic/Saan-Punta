@@ -50,7 +50,7 @@ export function formatItinerary(options) {
     lines.push(`Walk: ${route.totalWalkDistance.toFixed(1)} km`);
   }
   if (isDiscounted) {
-    lines.push('Discount: 20% concessionary discount applied.');
+    lines.push('Discount: concessionary discount applied (20% road, 50% rail).');
   }
   if (profileLabel) {
     lines.push(`Profile: ${profileLabel}`);

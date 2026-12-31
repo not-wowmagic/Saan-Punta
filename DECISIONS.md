@@ -2933,3 +2933,125 @@ full run below, so it was harness contention, not the change.
 1.1 s, unit 25.5 s, parity 49.1 s, build 1.9 s, bundle 0.9 s, e2e 191.5 s
 (74 passed). Lint zero. Run through the temporary port mirror; CI re-runs it
 on the repo config.
+
+## PR-17: December 2026 fares and date labels
+
+**Sources checked 31 December 2026.** Road: LTFRB fare guides effective
+28 September 2026 (rates reported by PTV News, Inquirer, Philstar, Rappler;
+25-centavo rounding rule from the guides, verified cell-by-cell against the
+printed 4/5/6/7/10 km rows for all four urban road modes). Rail: LRMC fare
+matrix page (official SVC and SJT matrix images, effective 2 April 2025);
+LRTA Tickets and Fares page (official 2026 discounted 50% SVC and SJT matrix
+images, effective 23 March 2026, plus the standard 2023 matrices); DOTr-MRT3
+official `discounted-fare-matrix.pdf`; LRMC Single Journey Ticket 50%
+Discount Fare Matrix for Students (effective 20 June 2025, official LRMC
+image mirrored by Philippine Beaches/Topgear/Spot — P25→P13, P35→P18,
+P55→P28, whole-peso half-up); LRMC/LRTA/DOTr/PCO announcements for
+the 50% student/senior/PWD rail concession (20 Jun / 16 Jul 2025) and the
+23 Mar 2026 across-the-board LRT-2/MRT-3 discount. Motorcycle taxi: 2020
+Metro Manila pilot matrix (P50 first 2 km, P10/km to 7 km, P15/km beyond,
+1.5x surge cap; Manila Bulletin/GMA/Rappler/DOTr pilot guidelines). Tricycle:
+LGU-regulated (RA 7160); Valenzuela Ord. 1334 s. 2026 and Caloocan 2026
+ordinance rows remain unverified.
+
+### What changed
+
+- **Road rounding:** `roundToNearest25` (half-up, nearest 25 centavos) now
+  applies to PUJ, city bus and taxi after any 20% discount, matching the
+  printed guides (e.g. 4 km traditional jeep ₱14.00 / ₱11.25; modern ₱17.00 /
+  ₱13.50; ordinary bus 6 km ₱17.50, 7 km ₱20.00, 10 km ₱27.50 / ₱22.00;
+  aircon bus 10 km ₱33.00 / ₱26.25). The four constants already matched the
+  28 Sep 2026 rates and were unchanged.
+- **Regular taxi:** flag-down ₱45 → **₱65** (provisional), ₱13.50/km kept;
+  ₱2.00/min travel time is not modelled because legs carry no time component.
+  The 20% road concession now applies to taxi too (was frozen as
+  never-discounted). Network length is rounded to 25 centavos.
+- **Rail station-pair matrices:** added symmetric route+pair lookup tables
+  keyed by route_name and unordered dataset node pair, sourced from the
+  published matrices. Every one of the 43 train legs resolves via the table
+  (test pins all 43 × SVC/SJT × regular/discounted; reversed pair symmetric).
+  LRT-1 distance formula did **not** reproduce the matrix for the dataset
+  pairs (e.g. Recto–Central dataset 1.8 km → formula 19 vs matrix 18; Vito
+  Cruz–Gil Puyat 0.6 km → formula 17 vs matrix 18), so the matrix is used and
+  the formula remains only a station-less fallback with corrected clamps
+  [17,52] SVC and round-up-to-₱5 [20,55] SJT. LRT-2 and MRT-3 tables hold
+  the current 50%-for-all fares (no end date announced, continuing Dec 2026).
+- **Rail concessions:** LRT-1 students/seniors/PWD get a separate 50% off
+  (was 20% on the distance formula). LRT-1 Single Journey Ticket concessions
+  follow the official LRMC discounted matrix: whole-peso half-up rounding
+  (P20→P10, P25→P13, P35→P18, P55→P28); the SVC/beep concession stays an exact
+  50% (P19→P9.50) because no official LRMC SVC concession matrix could be
+  located and beep's FAQ states the 50% is deducted automatically (the
+  TrainsPh JSON carries only a −50% modifier, no rounding rule — reviewer
+  claim of whole-peso SVC rounding was not reproducible from a primary
+  source). LRT-2 and MRT-3 concessions do not stack
+  with the across-the-board 50% fare — concession = same half fare. MRT-3
+  SVC and SJT are identical (P6/P8/P10/P12/P14 bands); LRT-2 differs
+  (e.g. Recto–Cubao ₱11.50 beep / ₱13 SJT; Recto–Antipolo ₱16.50 / ₱18).
+  LRT-1 dataset pairs include Monumento–Recto ₱24/₱25 (concession ₱12/₱13),
+  Recto–Central ₱18/₱20 (concession ₱9/₱10), Vito Cruz–Gil Puyat ₱18/₱20
+  (concession ₱9/₱10). Anchor pairs added for
+  tests: LRT-2 Recto–Antipolo; MRT-3 North–Taft ₱14, Cubao–Ayala ₱10,
+  Taft–Ayala ₱6. Dataset alias `intramuros` → Central for LRT-1 per leg-81
+  note ("Central Terminal (Intramuros)"); `recto` maps to D. Jose on LRT-1
+  and Recto on LRT-2; `taft_edsa` maps to EDSA on LRT-1 and Taft Avenue on
+  MRT-3; `cubao` maps to Araneta-Cubao/Cubao per line.
+- **Motorcycle taxi:** existing range (₱50+₱10/km to ₱80+₱15/km) differed
+  from the pilot matrix, so switched to the benchmark: base ₱50 first 2 km +
+  ₱10/km to 7 km + ₱15/km beyond, range to 1.5x surge cap, whole pesos
+  (3 km: ₱60–₱90; 10 km: ₱145–₱218). Note now says estimate only, not an
+  official 2026 rate, actual fare is the in-app quote. Not discounted.
+- **Tricycle:** shared/special math unchanged; both notes now
+  "LGU-regulated; varies by city/zone — estimate". No official 2026 LGU row
+  was verified for Valenzuela or Caloocan.
+- **Copy/date labels:** every "March 2026" label replaced. Road "Effective
+  28 September 2026" (taxi provisional); rail "as of December 2026"
+  (LRT-2/MRT-3 50% since 23 Mar 2026; LRT-1 effective 2 Apr 2025); footer
+  "LTFRB road fares effective 28 September 2026; rail fares as of December
+  2026". Updated DisclaimerBanner, DisclaimerModal (also tricycle LGU and MC
+  taxi wording), index.html noscript, README disclaimer/fare table, TESTING,
+  RouteList taxi/MC warnings, RouteSearch discount subtitle/terms
+  ("20% off road / 50% off rail", applies to taxis too), and the itinerary
+  discount line ("20% road, 50% rail"). RouteSearch subtitle reads
+  "Students, Seniors & PWDs: 20% off road, 50% off LRT-1" with terms noting
+  LRT-2/MRT-3 are already 50% off for everyone and do not stack.
+  `.toggle-switch` got `flex-shrink: 0`
+  so the longer discount subtitle cannot squeeze the 44px target at 390px
+  (caught by the keyboard-journey target-size e2e).
+- **Out of scope/unverified:** routes.json untouched. No TNVS car mode exists
+  in the app, so TNVS tiers were not added. Taxi travel-time charge not
+  modelled. LRT-1 tables cover the dataset pairs plus alias (not the full
+  25-station grid); LRT-2/MRT-3 cover every dataset pair plus anchors.
+  Valenzuela/Caloocan tricycle 2026 active rows unverified and left as
+  local estimates.
+
+### Tests, e2e and goldens
+
+- `fares.test.js` rewritten for December 2026 (48 tests): printed rounding
+  table for PUJ/modern/bus, taxi, rail matrices, all 43 dataset train legs
+  (SVC/SJT/regular/discounted/reversed), anchor pairs, concession stacking,
+  MC taxi pilot range, tricycle/MC labels.
+- Updated expected fares in engine/graph/edge-cost/budget/k-shortest tests
+  and e2e (36.49→36.50, discount 29.19→29.00, pinakamadali 34.60→34.50,
+  train e2e moved to LRT-2 Recto→Cubao 11.50→13.00 because MRT-3 SVC/SJT are
+  now identical, cubao→ayala now MRT-3 leg-100/101). k-shortest explicit-K
+  same-band fixture uses 4.1 km (₱14.25 → band 14) to preserve its intent
+  under 25c rounding. Legacy-DFS representative parity pair
+  sm_fairview→intramuros replaced by sm_fairview→recto because the new cheapest
+  route is 7 legs (beyond the legacy depth-5 cap): old leg-67,7,77,78 ₱62.50
+  → new leg-289,285,189,96,89,75,78 ₱59.75. `dataset-leg-coverage`
+  allowlist updated from 16 to 21 legs (newly uncovered modern jeepneys
+  dominated by same-segment traditional legs: 43, 70, 109, 229, 287).
+- **Parity goldens regenerated deliberately** (`UPDATE_PARITY=1`) for all 36
+  fixtures: 110,880 pair entries total, 98,031 changed. Route identity
+  (`legIds`) changed on 54,572 entries (expected from lower rail fares and
+  25c rounding; where legIds are unchanged, distance/ETA/walk/transfer fields
+  have 0 diffs); fare fields changed on 97,968. Default config: 2,632 / 3,080
+  entries changed, 1,716 ranking changes. Fixed-ceiling configs gained
+  reachable pairs as fares fell (caps-both +674, caps-fare +750 null →
+  reachable); the other 34 fixtures had no reachability changes. Examples:
+  anonas→ayala old leg-352^,110,105 → new leg-352^,100,101 (MRT-3);
+  cubao→ayala old EDSA Carousel leg-104,105 → MRT-3 leg-100,101 ₱16.
+- Unit tests: 47 files, 614 tests (was 606); e2e 74 tests; screenshots
+  `pr17-{before,after}-{modal,footer,prefs}-{1440x900,390x844}.png` in
+  `.github/pr-assets/`.

@@ -27,19 +27,19 @@ test('full journey: search → profile switch → route select → map renders t
     await pick(page, 'start-node-select', 'Pamantasan ng Lungsod ng Valenzuela');
     await pick(page, 'dest-node-select', 'SM North');
     await expect(page.locator('.route-card').first()).toBeVisible();
-    await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.49');
+    await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.50');
     // Heading count must truthfully match the rendered cards (PR-08 slice 12).
     const cardCount = await page.locator('.route-card').count();
     await expect(page.locator('.section-title-sm')).toHaveText(`Available Route Options (${cardCount})`);
   });
 
   // 2. Switch routing profile; active state reflects it and results change
-  //    (recommended bus route ₱36.49 → Pinakamadali jeepney route ₱34.60).
+  //    (recommended bus route ₱36.50 → Pinakamadali jeepney route ₱34.50).
   await test.step('profile switch: Pinakamadali active, top fare changes', async () => {
     await page.getByRole('button', { name: /Fares & Transport Preferences/ }).click();
     await page.getByRole('button', { name: 'Pinakamadali', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Pinakamadali', exact: true })).toHaveClass(/active/);
-    await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱34.60');
+    await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱34.50');
   });
 
   // 3. Select a specific (second) route card; selected state + expanded guide.

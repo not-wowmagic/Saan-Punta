@@ -753,7 +753,7 @@ function RouteSearch(props) {
             <GraduationCap size={20} className="discount-icon" />
             <div className="discount-text-wrapper">
               <span className="discount-title">Concessionary Discount</span>
-              <span className="discount-subtitle">20% off for Students, Seniors & PWDs</span>
+              <span className="discount-subtitle">Students, Seniors & PWDs: 20% off road, 50% off LRT-1</span>
               {/* State is carried by the native checkbox checked state
                   itself; an sr-only on/off span was tried in slice 8 and
                   removed in review (sol-loop R1 S2): it renamed the
@@ -771,7 +771,7 @@ function RouteSearch(props) {
           </div>
         </label>
         <p className="discount-terms">
-          *Applies to traditional jeepneys, modern jeepneys, buses, and trains.
+          *Applies to traditional jeepneys, modern jeepneys, buses, taxis, and LRT-1 (LRT-2/MRT-3 are already 50% off for everyone; concession does not stack).
         </p>
       </div>
 

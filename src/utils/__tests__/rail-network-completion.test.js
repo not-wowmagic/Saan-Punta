@@ -146,7 +146,7 @@ describe('parity through completed rail (2 ODs depending on new stations)', () =
       ['plv', 'monumento'],
       ['plv', 'sm_north'],
       ['malanday_term', 'recto'],
-      ['sm_fairview', 'intramuros']
+      ['sm_fairview', 'recto']
     ]) {
       const legacyTop = getSortedRoutes(legs, from, to)[0];
       const engine = getCheapestRoute(legs, from, to);

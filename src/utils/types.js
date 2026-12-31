@@ -70,7 +70,7 @@
  * @property {'shared'|'special'} [tricycleMode] Tricycle pricing variant.
  * @property {'aircon'|'ordinary'} [busPreference] Bus class preference.
  * @property {'svc'|'sjt'} [trainPreference] Train ticket type.
- * @property {boolean} [isDiscounted] 20% concessionary discount eligibility.
+ * @property {boolean} [isDiscounted] Concessionary discount eligibility (20% road, 50% rail).
  * @property {RoutingProfileId} [profileId] Routing profile id (see utils/profiles.js); omitted = pure-fare legacy ranking.
  * @property {number|null} [maxFare] Hard ceiling (pesos) on the TOTAL post-discount fare of the complete path; undefined/null = unconstrained.
  * @property {number|null} [maxWalkDistanceKm] Hard ceiling (km) on the TOTAL walking distance of the complete path; undefined/null = unconstrained.

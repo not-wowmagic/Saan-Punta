@@ -83,7 +83,7 @@ describe('formatItinerary (plain-text clipboard payload)', () => {
       destinationNode: 'c',
       isDiscounted: true
     });
-    expect(discounted).toContain('Discount: 20% concessionary discount applied.');
+    expect(discounted).toContain('Discount: concessionary discount applied (20% road, 50% rail).');
     expect(discounted).not.toContain('Profile:');
     expect(
       formatItinerary({ route, nodesById, startNode: 'a', destinationNode: 'c', isDiscounted: false })

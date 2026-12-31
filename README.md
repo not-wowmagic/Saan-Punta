@@ -60,14 +60,19 @@ offline.
 ## Important Disclaimer
 
 - **Estimates Only:** All fares displayed are estimates based on published
-  LTFRB rate matrices as of **March 2026** and may not reflect actual fares,
-  driver rounding, locally negotiated rates, or future tariff hikes.
-- **Taxis:** Fares are computed via distance formula (₱45 base + ₱13.50/km)
+  LTFRB rate matrices and may not reflect actual fares, driver rounding,
+  locally negotiated rates, or future tariff hikes. Road fares are
+  **effective 28 September 2026**, rounded to the nearest 25 centavos; rail
+  fares are **as of December 2026** (LRT-1 effective 2 April 2025; LRT-2 and
+  MRT-3 on the 50% across-the-board discount since 23 March 2026).
+- **Taxis:** Fares are computed via distance formula (₱65 provisional
+  flagdown + ₱13.50/km; the ₱2/min travel-time charge is not in the dataset)
   and are flagged as *regulated but variable by traffic conditions*.
+- **Tricycles:** LGU-regulated; varies by city/zone - estimate.
 - **Motorcycle Taxis (MoveIt / Angkas):** Prices are represented solely as
-  **wide estimate ranges** (min-max). They are *rough estimates, not sourced
-  from any official rate table*, and surge pricing will apply in real-world
-  scenarios.
+  **estimate ranges** (min-max) from the Metro Manila 2020 pilot matrix
+  (₱50 first 2 km, ₱10/km to 7 km, ₱15/km beyond, up to 1.5x surge). There is
+  no official 2026 rate; the actual fare is the in-app quote.
 - **Curated Dataset:** Routes and locations are manually curated. Only legs
   defined in `routes.json` are processed.
 
@@ -75,26 +80,29 @@ offline.
 
 ## Fares
 
-| Mode | Base fare / formula | Excess | 20% discount |
+| Mode | Base fare / formula | Excess | Concession |
 | :--- | :--- | :--- | :---: |
-| Traditional jeepney | ₱14.00 (first 4.0 km) | +₱2.00 / km | Yes |
-| Modern jeepney | ₱17.00 (first 4.0 km) | +₱2.40 / km | Yes |
-| Aircon bus | ₱18.00 (first 5.0 km) | +₱2.98 / km | Yes |
-| Ordinary bus | ₱15.00 (first 5.0 km) | +₱2.49 / km | Yes |
+| Traditional jeepney | ₱14.00 (first 4.0 km) | +₱2.00 / km | 20% |
+| Modern jeepney | ₱17.00 (first 4.0 km) | +₱2.40 / km | 20% |
+| Aircon bus | ₱18.00 (first 5.0 km) | +₱2.98 / km | 20% |
+| Ordinary bus | ₱15.00 (first 5.0 km) | +₱2.49 / km | 20% |
 | Tricycle (shared) | ₱10.00 (first 1.0 km) | +₱2.50 / km | No |
 | Tricycle (special/solo) | negotiated flat fare from the leg, else ₱50 + ₱15/km over 2 km | - | No |
-| Taxi | ₱45.00 flagdown | +₱13.50 / km | No |
-| LRT/MRT train (SVC/Beep) | ₱16.25 + ₱1.47/km, rounded to ₱1, clamped to ₱19-₱52 | - | Yes |
-| LRT/MRT train (Single Journey Ticket) | same base, rounded to ₱5, clamped to ₱20-₱55 | - | Yes |
-| MoveIt / Angkas | range: ₱50 + ₱10/km to ₱80 + ₱15/km, whole pesos | - | No |
+| Taxi | ₱65.00 provisional flagdown | +₱13.50 / km | 20% |
+| LRT-1 (SVC/Beep or Single Journey Ticket) | LRMC station-pair matrix (effective 2 Apr 2025) | - | 50% (separate) |
+| LRT-2 (SVC/Beep or Single Journey Ticket) | LRTA 50% discounted station-pair matrix (since 23 Mar 2026) | - | same half fare (no stack) |
+| MRT-3 (SVC/Beep or Single Journey Ticket) | DOTr-MRT3 50% discounted station-pair matrix (same both tickets) | - | same half fare (no stack) |
+| MoveIt / Angkas | estimate range from 2020 pilot matrix up to 1.5x surge, whole pesos | - | No |
 | Walking | free | - | - |
 
-The single source of truth is the per-mode rule table in
-`src/utils/fares.js`; the figures above (including the ₱19-₱52 and ₱20-₱55
-train clamps) are read from it. Known quirks are intentional and asserted
-as-is: a leg with `fare_type: null` is free, an unrecognized jeepney fare
-type falls back to modern pricing, and a special tricycle leg with
-`flat_fare: 0` falls back to the distance estimate.
+All road fares above (PUJ, bus, taxi) are rounded to the nearest 25 centavos
+as the LTFRB guides print them. The single source of truth is the per-mode
+rule table and rail station-pair tables in `src/utils/fares.js`; every train
+leg in the dataset resolves through the published station-pair matrix (the
+LRT-1 distance formula is only a fallback for station-less legs). Known quirks
+are intentional and asserted as-is: a leg with `fare_type: null` is free, an
+unrecognized jeepney fare type falls back to modern pricing, and a special
+tricycle leg with `flat_fare: 0` falls back to the distance estimate.
 
 ---
 

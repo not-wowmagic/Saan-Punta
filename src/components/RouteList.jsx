@@ -351,7 +351,7 @@ function RouteList(props) {
                             {isTaxi && (
                               <div className="mode-warning-text warning-taxi">
                                 <AlertTriangle size={12} className="warning-inline-icon" />
-                                Taxi: flagdown & distance formula; taxi rates are regulated but variable by traffic conditions.
+                                Taxi: ₱65 flagdown + ₱13.50/km formula (provisional, excludes ₱2/min travel time); taxi rates are regulated but variable by traffic conditions.
                               </div>
                             )}
 
@@ -359,7 +359,7 @@ function RouteList(props) {
                             {isMotoTaxi && (
                               <div className="mode-warning-text warning-mototaxi" id={`warning-mototaxi-${sIdx}`}>
                                 <AlertTriangle size={12} className="warning-inline-icon" />
-                                Motorcycle Taxi: rough estimate, not sourced from any official rate. Surge pricing applies.
+                                Motorcycle Taxi: rough estimate only, not an official 2026 rate (2020 pilot matrix + up to 1.5x surge). Actual fare is the in-app quote.
                               </div>
                             )}
 

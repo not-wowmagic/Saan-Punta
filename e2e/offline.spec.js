@@ -152,7 +152,7 @@ test('offline reload: worker serves shell + dataset, search and straight-line ma
   await pick(page, 'start-node-select', 'Pamantasan ng Lungsod ng Valenzuela');
   await pick(page, 'dest-node-select', 'SM North');
   await expect(page.locator('.route-card').first()).toBeVisible();
-  await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.49');
+  await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.50');
 
   // 6. Cross-origin road routing and tiles cannot resolve offline: the map
   //    says so and keeps the straight-line fallback.
