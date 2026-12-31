@@ -2796,3 +2796,140 @@ green, and the one deliberately open item is the budget itself:
 - No test is skipped, no assertion weakened, no `test.skip`/`describe.skip`
   exists in the suite.
 - No runtime dependency was added in this PR. npm only.
+
+
+## PR-16 - Automatic dataset retry (2026-12-31)
+
+The bug came from the live site, not from the suite: on a production cold
+load the compact dataset fetch failed (once in five fresh loads for the
+lead), the app went straight to "Couldn't load route data", and the only
+recovery on offer was `window.location.reload()` - a full page reload that
+throws away the URL, the selections and the scroll position. One attempt, one
+terminal state, no way back without losing state.
+
+### Retry schedule: 3 retries at 400 ms / 1.2 s / 3 s
+
+Chosen, then justified by what the failure is:
+
+- 400 ms covers the realistic transient: a dropped keep-alive connection, a
+  CDN edge that answered one request with a 5xx, a momentary tunnel.
+- Total added wait is 4.6 s. Under the ~5 s point where a visitor starts
+  assuming the page is broken, and well inside the e2e suite's 60 s test
+  timeout (a spec that has to watch the full budget stay has headroom).
+- Three retries is the standard transparent-recovery budget for an idempotent
+  GET of a small immutable asset. Past ~4 attempts the success rate for a
+  single-host blip stops improving and the spinner just lasts longer.
+- The asset is ~47 KB JSON, so retrying is cheap on both ends. That is what
+  makes a 3-retry budget defensible here at all.
+
+**Retried:** network errors (fetch rejection), and 408/429/5xx.
+**Not retried:** other 4xx (a 404/403 is a deployment or permissions fault;
+repeating it only delays the honest error), aborts, and a body that will not
+parse or expand (a proxy's HTML error page can arrive as 200 - that is a
+failed attempt, but the app must never hydrate it).
+
+**Stop conditions:** the component unmounts (AbortController aborts the
+attempt in flight, the backoff sleep is abandoned, and an aborted result
+never paints an error state); the input that drives the effect changes (the
+effect re-runs, aborting the old attempt - today the only input is the mount
+itself plus the manual retry id); a non-retryable status arrives; the budget
+is spent.
+
+### Offline: spend no retry, but still make the first attempt
+
+The first version of this PR skipped the fetch entirely when
+`navigator.onLine` was false. The existing offline e2e caught it immediately
+(`offline.spec.js`, both tests): the service worker answers the dataset from
+its precache while offline (PR-14), so `onLine === false` does **not** mean
+the request must fail, and skipping it broke the offline startup that already
+worked. Corrected rule:
+
+- attempt 1 always runs, cache or not;
+- every **retry** at a dead interface waits for the `online` event instead of
+  a timer, inside the same bounded budget, cleaned up on unmount;
+- if the connection drops during a backoff, the policy re-notifies with a
+  null delay and the card switches to "Offline - waiting to reconnect" rather
+  than claiming a timer retry it is not doing.
+
+The service worker was not touched. No second copy of the dataset is fetched.
+
+### Honest UI: two distinct states, no invented progress
+
+- **Retrying:** "Connection trouble - retrying..." + "The transit network did
+  not respond. Trying again automatically." Offline: "Offline - waiting to
+  reconnect".
+- **Gave up:** the existing wording, unchanged, plus "Try again" (in place)
+  beside the kept "Reload page" (hard fallback).
+- No retry count is ever shown. The app cannot know it: a retry is skipped
+  while offline and abandoned on unmount, so "attempt 2 of 4" would be a fib.
+  The e2e spec asserts the copy contains no `attempt N of M`.
+- State changes go to a second polite live region (`#dataset-status-live`);
+  the give-up card keeps its `role="alert"` and announces itself, so the live
+  region deliberately stays empty there (two announcements is noise).
+- A border spinner carries the busy states. It is killed by the global
+  `prefers-reduced-motion` rule in `index.css` like every other animation,
+  and the copy alone still distinguishes the states without it.
+
+### Recovery in place
+
+"Try again" bumps a `loadAttemptId` state that is a dependency of the load
+effect. The effect is otherwise unchanged, so recovery re-runs the **exact**
+first-load path: URL deep-link precedence, persisted preferences, recents,
+favorites, a pending route signature - applied once. Hydration is claimed by
+a ref exactly once, so StrictMode's double effect still cannot apply it twice
+and a stale attempt cannot win after a newer one. Nothing navigates, so the
+URL, history and scroll position survive; the e2e asserts this with a stamp
+on `window` that a real navigation would destroy.
+
+### TDD evidence
+
+The retry e2e spec was written and run against the unfixed build (`main`,
+`cd1a87c`) before the app was touched: all four tests failed. The first one -
+one intercepted 503, then recovery - failed at
+`expect(page.locator('#start-node-select')).toBeVisible()` with the element
+never appearing: the app sat in the terminal error card forever, and the
+request count showed exactly one dataset request. That is the live bug
+reproduced locally, and it is what the new spec turns green.
+
+`dataset-failure.spec.js` had to be re-based, and this is recorded rather than
+quietly edited: its setup failed the dataset **once** and expected the alert.
+After this PR a single failure is a recovered load, so the spec now fails
+every request until the reload is requested and asserts the alert is reached
+by *spending the budget* (exactly 4 requests) - a stronger claim than before.
+Nothing it asserted was dropped.
+
+### Measured numbers
+
+| Metric | main (cd1a87c) | this PR | Gate |
+| --- | ---: | ---: | --- |
+| Initial JS chunk gzip | 89,883 B | 90,970 B | 102,400 B hard (PASS, -11,430) |
+| CSS gzip total | 13,154 B | 13,255 B | 15,360 B hard (PASS, -2,105) |
+| JS gzip total | 137,594 B | 138,680 B | 102,400 B, documented waiver |
+| Unit tests | 569 | 606 (+37) |  |
+| e2e tests | 68 | 74 (+6) |  |
+
+The retry costs +1,087 B in the initial chunk (policy, state machine, copy,
+the panels moved into a component, the two extra buttons). It stays 11,430 B
+under the hard gate, and the +101 B of CSS stays 2,105 B under.
+
+Frozen surfaces: `src/data/routes.json`, the parity goldens, the parity
+harness and the engine are untouched - `git diff main` on all of them is
+empty. No test deleted, none weakened. No runtime dependency added.
+
+### Local e2e port
+
+`127.0.0.1:4173` is again held by a foreign process (PID 6512, not this
+repo's) and was not killed. Per the PR-04/PR-11/PR-12 precedent, local e2e ran
+through a temporary mirror config on an alternate port; it is deleted before
+the commit and appears in no commit. CI runs the repo config on the standard
+port and is authoritative. One full local run also collided with a second run
+on the same alternate port (a fare-preferences reload test failed with a
+browser-context ENOENT); it passed on re-run in isolation and in the clean
+full run below, so it was harness contention, not the change.
+
+### Gate
+
+`npm run check:full`, all 8 steps PASS: validate 1.4 s, lint 1.2 s, typecheck
+1.1 s, unit 25.5 s, parity 49.1 s, build 1.9 s, bundle 0.9 s, e2e 191.5 s
+(74 passed). Lint zero. Run through the temporary port mirror; CI re-runs it
+on the repo config.
