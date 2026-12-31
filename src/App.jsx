@@ -578,32 +578,165 @@ export default function App() {
   }, [hydrated, startNode, destinationNode, profileId, isDiscounted, maxFare, maxWalkDistanceKm, tricycleMode, busPreference, trainPreference, excludedModes, activeSignature]);
 
 
-  // Polite results announcement (PR-11 slices 4+9 review): owned here,
-  // always mounted, so the zero-results and same-location branches
-  // announce too (the region must not live only in the success branch).
-  // Debounced so rapid arrow-key selection changes announce only the
-  // settled state; endpoint names keep same-count re-searches
-  // re-announcing.
+  // Polite results announcement (PR-11 slices 4+9 review; split by PR-20
+  // into results vs selection). The result-set sentence announces once,
+  // after the list updates; a route selection announces only "Route N
+  // selected." and only when the selection actually changed while the
+  // result set stayed the same. Unrelated renders (opening preferences,
+  // focusing a field) change neither text, so the region stays quiet.
   const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    /** @type {string} */
-    let text = '';
+  const resultsAnnouncement = useMemo(() => {
     if (!startNode || !destinationNode) {
-      text = '';
-    } else if (startNode === destinationNode) {
-      text = 'Starting point and destination are the same location.';
-    } else if (allModesExcluded) {
-      text = ALL_MODES_EXCLUDED_MESSAGE;
-    } else if (allRoutes.length === 0) {
-      text =
-        (capsAreCause ? capLimitMessage({ maxFare, maxWalkDistanceKm }) : null) ??
-        `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`;
-    } else {
-      text = `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}. Route ${selectedRouteIndex + 1} selected.`;
+      return '';
     }
-    const timer = setTimeout(() => setAnnouncement(text), 300);
+    if (startNode === destinationNode) {
+      return 'Starting point and destination are the same location.';
+    }
+    if (allModesExcluded) {
+      return ALL_MODES_EXCLUDED_MESSAGE;
+    }
+    if (allRoutes.length === 0) {
+      return (
+        (capsAreCause ? capLimitMessage({ maxFare, maxWalkDistanceKm }) : null) ??
+        `No routes found from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.`
+      );
+    }
+    const topOption = allRoutes[0]?.fareText ? ` Top option ${allRoutes[0].fareText}.` : '';
+    return `${allRoutes.length} route option${allRoutes.length === 1 ? '' : 's'} available from ${nodesById[startNode]?.name ?? startNode} to ${nodesById[destinationNode]?.name ?? destinationNode}.${topOption}`;
+  }, [startNode, destinationNode, allRoutes, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, capsAreCause]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnouncement(resultsAnnouncement), 300);
     return () => clearTimeout(timer);
-  }, [allRoutes.length, selectedRouteIndex, startNode, destinationNode, nodesById, maxFare, maxWalkDistanceKm, allModesExcluded, capsAreCause]);
+  }, [resultsAnnouncement, allRoutes]);
+
+  const lastSelectionRef = useRef({
+    results: resultsAnnouncement,
+    index: selectedRouteIndex,
+    routes: allRoutes
+  });
+  useEffect(() => {
+    const previous = lastSelectionRef.current;
+    lastSelectionRef.current = { results: resultsAnnouncement, index: selectedRouteIndex, routes: allRoutes };
+    // A changed result set is not a user selection (profile/prefs reset the
+    // index to 0): only a selection on the SAME route list announces.
+    if (
+      previous.results !== resultsAnnouncement ||
+      previous.routes !== allRoutes ||
+      previous.index === selectedRouteIndex
+    ) {
+      return;
+    }
+    if (!startNode || !destinationNode || startNode === destinationNode || allRoutes.length === 0) {
+      return;
+    }
+    const timer = setTimeout(() => setAnnouncement(`Route ${selectedRouteIndex + 1} selected.`), 300);
+    return () => clearTimeout(timer);
+  }, [resultsAnnouncement, selectedRouteIndex, startNode, destinationNode, allRoutes]);
+
+  // PR-20 (1.3.2 / 2.4.3): on mobile the map panel is visually above the
+  // search column (CSS order:1). Render the DOM in the same order there so
+  // keyboard focus and screen-reader reading order match the screen; on
+  // desktop the sidebar is the left column and stays first in the DOM.
+  const [compactLayout, setCompactLayout] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 768px)').matches
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const query = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setCompactLayout(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  const sidebarSection = (
+    <section className="sidebar-panel">
+      <RouteSearch
+        nodes={nodes}
+        startNode={startNode}
+        setStartNode={setStartNode}
+        destinationNode={destinationNode}
+        setDestinationNode={setDestinationNode}
+        isDiscounted={isDiscounted}
+        setIsDiscounted={setIsDiscounted}
+        tricycleMode={tricycleMode}
+        setTricycleMode={setTricycleMode}
+        busPreference={busPreference}
+        setBusPreference={setBusPreference}
+        trainPreference={trainPreference}
+        setTrainPreference={setTrainPreference}
+        profileId={profileId}
+        setProfileId={setProfileId}
+        maxFare={maxFare}
+        setMaxFare={setMaxFare}
+        maxWalkDistanceKm={maxWalkDistanceKm}
+        setMaxWalkDistanceKm={setMaxWalkDistanceKm}
+        excludedModes={excludedModes}
+        setExcludedModes={setExcludedModes}
+        routeSignature={activeSignature}
+        recentSearches={recentSearches}
+        onSelectRecent={(entry) => {
+          setPrefs({ startNode: entry.from, destinationNode: entry.to });
+        }}
+        onRemoveRecent={removeRecentSearch}
+        onClearRecents={clearRecentSearches}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
+        onRemoveFavorite={removeFavoritePair}
+        onSelectFavorite={(entry) => {
+          setPrefs({ startNode: entry.from, destinationNode: entry.to });
+        }}
+      />
+
+      <RouteList
+        routes={allRoutes}
+        selectedRouteIndex={selectedRouteIndex}
+        setSelectedRouteIndex={setSelectedRouteIndex}
+        nodesById={nodesById}
+        startNode={startNode}
+        destinationNode={destinationNode}
+        maxFare={maxFare}
+        maxWalkDistanceKm={maxWalkDistanceKm}
+        onClearCaps={clearCaps}
+        allModesExcluded={allModesExcluded}
+        capsAreCause={capsAreCause}
+        onClearExcludedModes={clearExcludedModes}
+        isDiscounted={isDiscounted}
+        profileLabel={activeProfileConfig.label}
+      />
+    </section>
+  );
+
+  const mapSection = (
+    <section className="map-panel">
+      <Suspense fallback={
+        <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
+          <h3>Loading Map...</h3>
+        </div>
+      }>
+        <RouteMap
+          activeRoute={activeRoute}
+          nodesById={nodesById}
+          allNodes={nodes}
+        />
+      </Suspense>
+    </section>
+  );
+
+  const panels = compactLayout
+    ? [
+        <React.Fragment key="map">{mapSection}</React.Fragment>,
+        <React.Fragment key="sidebar">{sidebarSection}</React.Fragment>
+      ]
+    : [
+        <React.Fragment key="sidebar">{sidebarSection}</React.Fragment>,
+        <React.Fragment key="map">{mapSection}</React.Fragment>
+      ];
 
   return (
     <div className="app-container">
@@ -648,77 +781,11 @@ export default function App() {
           />
         ) : (
           <>
-            {/* Sidebar Controls and Cards */}
-            <section className="sidebar-panel">
-              <RouteSearch
-                nodes={nodes}
-                startNode={startNode}
-                setStartNode={setStartNode}
-                destinationNode={destinationNode}
-                setDestinationNode={setDestinationNode}
-                isDiscounted={isDiscounted}
-                setIsDiscounted={setIsDiscounted}
-                tricycleMode={tricycleMode}
-                setTricycleMode={setTricycleMode}
-                busPreference={busPreference}
-                setBusPreference={setBusPreference}
-                trainPreference={trainPreference}
-                setTrainPreference={setTrainPreference}
-                profileId={profileId}
-                setProfileId={setProfileId}
-                maxFare={maxFare}
-                setMaxFare={setMaxFare}
-                maxWalkDistanceKm={maxWalkDistanceKm}
-                setMaxWalkDistanceKm={setMaxWalkDistanceKm}
-                excludedModes={excludedModes}
-                setExcludedModes={setExcludedModes}
-                routeSignature={activeSignature}
-                recentSearches={recentSearches}
-                onSelectRecent={(entry) => {
-                  setPrefs({ startNode: entry.from, destinationNode: entry.to });
-                }}
-                onRemoveRecent={removeRecentSearch}
-                onClearRecents={clearRecentSearches}
-                favorites={favorites}
-                onToggleFavorite={toggleFavorite}
-                onRemoveFavorite={removeFavoritePair}
-                onSelectFavorite={(entry) => {
-                  setPrefs({ startNode: entry.from, destinationNode: entry.to });
-                }}
-              />
-
-              <RouteList
-                routes={allRoutes}
-                selectedRouteIndex={selectedRouteIndex}
-                setSelectedRouteIndex={setSelectedRouteIndex}
-                nodesById={nodesById}
-                startNode={startNode}
-                destinationNode={destinationNode}
-                maxFare={maxFare}
-                maxWalkDistanceKm={maxWalkDistanceKm}
-                onClearCaps={clearCaps}
-                allModesExcluded={allModesExcluded}
-                capsAreCause={capsAreCause}
-                onClearExcludedModes={clearExcludedModes}
-                isDiscounted={isDiscounted}
-                profileLabel={activeProfileConfig.label}
-              />
-            </section>
-
-            {/* Map Visualization */}
-            <section className="map-panel">
-              <Suspense fallback={
-                <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
-                  <h3>Loading Map...</h3>
-                </div>
-              }>
-                <RouteMap
-                  activeRoute={activeRoute}
-                  nodesById={nodesById}
-                  allNodes={nodes}
-                />
-              </Suspense>
-            </section>
+            {/* Sidebar Controls and Cards; on mobile (<=768px) the map is
+                visually above this column, so the DOM order matches. Keyed
+                fragments keep both panels mounted when the breakpoint is
+                crossed (React moves them; local state survives). */}
+            {panels}
           </>
         )}
       </main>

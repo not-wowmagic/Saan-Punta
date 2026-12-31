@@ -114,7 +114,7 @@ test('zero-route caps state explains the exact limit and offers a working clear 
   await page.getByRole('button', { name: 'Clear limits' }).click();
   await expect(page.locator('.route-card').first()).toBeVisible();
   // The action unmounts itself; focus moves to the restored first route.
-  await expect(page.locator('.route-card').first()).toBeFocused();
+  await expect(page.locator('.route-card-radio').first()).toBeFocused();
   await expect(page).not.toHaveURL(/budget=/);
   await expect(page.locator('#routes-live')).toContainText('route option');
 });
@@ -169,10 +169,15 @@ test('cap controls meet the 44px target at 390px and stay keyboard usable', asyn
   await dismissDisclaimer(page);
   await openPreferences(page);
 
+  // Subpixel layout reports 43.99994 for a 44px box on CI; round to 2 dp
+  // (same convention as keyboard-journey's target probe) so the assertion
+  // measures the CSS size, not floating-point rendering noise.
+  const round2 = (/** @type {number} */ n) => Math.round(n * 100) / 100;
+
   for (const id of ['#max-fare-input', '#max-walk-input']) {
     const box = await page.locator(id).boundingBox();
     expect(box).not.toBeNull();
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(round2(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
   }
 
   const fareInput = page.locator('#max-fare-input');
@@ -186,8 +191,8 @@ test('cap controls meet the 44px target at 390px and stay keyboard usable', asyn
   for (let i = 0; i < count; i += 1) {
     const box = await clearButtons.nth(i).boundingBox();
     expect(box).not.toBeNull();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(round2(box?.width ?? 0)).toBeGreaterThanOrEqual(44);
+    expect(round2(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
   }
 
   await page.getByRole('button', { name: 'Clear maximum fare limit' }).click();

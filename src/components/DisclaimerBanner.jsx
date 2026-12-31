@@ -64,7 +64,7 @@ export default function DisclaimerBanner(props) {
         className="disclaimer-link"
         onClick={onOpenModal}
         id="btn-reopen-disclaimer"
-        aria-label={dismissed ? 'Fare info and disclaimer details' : 'View full disclaimer details'}
+        aria-label={dismissed ? 'Fare info and disclaimer details' : 'View Details about fares and disclaimer'}
       >
         {dismissed ? 'Fare info' : 'View Details'}
       </button>

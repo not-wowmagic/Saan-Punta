@@ -13,6 +13,8 @@ import { rankNodeOptions } from '../utils/node-search';
  * @property {string} value
  * @property {(value: string) => void} onChange
  * @property {string} [placeholder]
+ * @property {string} [clearLabel] Distinct accessible name for the clear
+ *   control (PR-20: two "Clear selection" buttons gave no field context).
  */
 
 /**
@@ -20,7 +22,7 @@ import { rankNodeOptions } from '../utils/node-search';
  * @returns {import('react').JSX.Element}
  */
 export default function SearchableDropdown(props) {
-  const { id, options = [], value, onChange, placeholder = '-- Select location --' } = props;
+  const { id, options = [], value, onChange, placeholder = '-- Select location --', clearLabel = 'Clear selection' } = props;
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -196,7 +198,7 @@ export default function SearchableDropdown(props) {
               e.stopPropagation();
               onChange('');
             }}
-            aria-label="Clear selection"
+            aria-label={clearLabel}
           >
             <X size={14} />
           </button>

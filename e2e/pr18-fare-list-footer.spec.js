@@ -125,7 +125,7 @@ for (const [name, viewport] of /** @type {const} */ ([
     await page.setViewportSize(viewport);
     await page.goto(SEARCH);
     await acceptDisclaimer(page);
-    const cards = page.locator('.route-card');
+    const cards = page.locator('.route-card-radio');
     await expect(cards.first()).toBeVisible();
     expect(await cards.count()).toBeGreaterThan(5);
     await waitForAnimations(page);
@@ -174,7 +174,7 @@ for (const [name, viewport] of /** @type {const} */ ([
 
     // Last card is genuinely clickable (real hit target, no dispatchEvent).
     await cards.last().click();
-    await expect(cards.last()).toHaveClass(/active-route-card/);
+    await expect(page.locator('.route-card').last()).toHaveClass(/active-route-card/);
     await expect(cards.last()).toHaveAttribute('aria-checked', 'true');
 
     // Keyboard selection (Home/End) works on the expanded card with the
@@ -200,7 +200,8 @@ for (const [name, viewport] of /** @type {const} */ ([
     await expect(dismiss).toBeVisible();
     await expect(dismiss).toHaveAttribute('aria-label', 'Dismiss fare disclaimer');
     await expect(reopen).toHaveText('View Details');
-    await expect(reopen).toHaveAttribute('aria-label', 'View full disclaimer details');
+    // PR-20 2.5.3: the name must contain the visible "View Details".
+    await expect(reopen).toHaveAttribute('aria-label', 'View Details about fares and disclaimer');
     const dismissBox = await dismiss.boundingBox();
     expect(dismissBox).not.toBeNull();
     expect(dismissBox?.width ?? 0).toBeGreaterThanOrEqual(44);

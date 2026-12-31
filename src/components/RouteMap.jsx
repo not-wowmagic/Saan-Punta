@@ -26,7 +26,9 @@ import {
 function markerStyle(type) {
   if (type === 'start') return { label: 'A', color: '#334155' };
   if (type === 'end') return { label: 'B', color: '#4f46e5' };
-  if (type === 'transfer') return { label: 'T', color: '#3b82f6' };
+  // PR-20 1.4.11: T pin was #3b82f6 (3.68:1 vs the white circle/label);
+  // #2563eb measures 5.17:1 on white and stays distinct from A/B.
+  if (type === 'transfer') return { label: 'T', color: '#2563eb' };
   return { label: '', color: '#6b7280' };
 }
 
@@ -323,6 +325,9 @@ function RouteMap(props) {
             />
           ))}
           {schematic && <div className="map-schematic-bg" aria-hidden="true" />}
+          {/* PR-20 1.4.11: dark scrim over the tile mosaic so the overlay
+              minimum is guaranteed against arbitrary imagery (see map.css). */}
+          {!schematic && layout && <div className="map-scrim" aria-hidden="true" />}
 
           {layout && (
             <svg
@@ -340,7 +345,7 @@ function RouteMap(props) {
                       className="map-route-casing"
                       d={segment.d}
                       fill="none"
-                      stroke="rgba(2, 6, 23, 0.55)"
+                      stroke="#020617"
                       strokeWidth="9"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -371,8 +376,8 @@ function RouteMap(props) {
                         cx={marker.x}
                         cy={marker.y}
                         r="3.5"
-                        fill="rgba(248, 250, 252, 0.85)"
-                        stroke="rgba(2, 6, 23, 0.8)"
+                        fill="#f8fafc"
+                        stroke="#020617"
                         strokeWidth="1.5"
                       >
                         <title>{marker.name}</title>
@@ -428,7 +433,10 @@ function RouteMap(props) {
             {noticeText}
           </div>
         </div>
-        <figcaption id="map-caption" className="sr-only">
+        {/* PR-20: the caption is the figure's accessible name via
+            aria-labelledby; aria-hidden keeps it from being read a second
+            time as figure content. */}
+        <figcaption id="map-caption" className="sr-only" aria-hidden="true">
           {mapLabel}
         </figcaption>
       </figure>

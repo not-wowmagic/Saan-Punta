@@ -24,7 +24,7 @@ const SEARCH = '/?from=plv&to=monumento&profile=pinakamadali';
 test('selecting a route writes route= and reload restores the same route', async ({ page }) => {
   await page.goto(SEARCH);
   await dismissDisclaimer(page);
-  const cards = page.locator('.route-card');
+  const cards = page.locator('.route-card-radio');
   await expect(cards.first()).toBeVisible();
   await expect(cards.nth(0)).toHaveAttribute('aria-checked', 'true');
 
@@ -35,17 +35,17 @@ test('selecting a route writes route= and reload restores the same route', async
   const selectedUrl = page.url();
   await page.reload();
   await dismissDisclaimer(page);
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.route-card-radio').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.route-card-radio').nth(0)).toHaveAttribute('aria-checked', 'false');
   expect(page.url()).toBe(selectedUrl);
 });
 
 test('an unknown route signature leaves the default first route selected', async ({ page }) => {
   await page.goto(`${SEARCH}&route=ghost-leg,other-leg`);
   await dismissDisclaimer(page);
-  await expect(page.locator('.route-card').first()).toBeVisible();
-  await expect(page.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.route-card-radio').first()).toBeVisible();
+  await expect(page.locator('.route-card-radio').nth(0)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.route-card-radio').nth(1)).toHaveAttribute('aria-checked', 'false');
   // A signature that matches nothing is dropped from the address bar.
   await expect(page).not.toHaveURL(/route=/);
 });
@@ -53,7 +53,7 @@ test('an unknown route signature leaves the default first route selected', async
 test('changing an input resets selection and the URL route param with it', async ({ page }) => {
   await page.goto(SEARCH);
   await dismissDisclaimer(page);
-  const cards = page.locator('.route-card');
+  const cards = page.locator('.route-card-radio');
   await expect(cards.first()).toBeVisible();
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute('aria-checked', 'true');
@@ -62,7 +62,7 @@ test('changing an input resets selection and the URL route param with it', async
 
   await page.getByRole('button', { name: /Fares & Transport Preferences/ }).click();
   await page.getByRole('button', { name: 'Pinakamura', exact: true }).click();
-  await expect(page.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.route-card-radio').nth(0)).toHaveAttribute('aria-checked', 'true');
   const afterSignature = new URL(page.url()).searchParams.get('route');
   // The stale third-route signature must not survive, and the param must
   // still describe the newly selected (first) route rather than disappear.

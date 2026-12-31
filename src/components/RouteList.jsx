@@ -235,67 +235,83 @@ function RouteList(props) {
       </div>
       
       <div className="routes-cards-stack" role="radiogroup" aria-label="Route options">
+        {/* PR-20: each radio is named from the collapsed summary + mode
+            strip (aria-labelledby) rather than all its content, which made
+            the selected card's name include the expanded guide and button. */}
         {routes.map((route, rIdx) => {
           const isSelected = selectedRouteIndex === rIdx;
           
           return (
             <div
               key={rIdx}
-              ref={(el) => { cardRefs.current[rIdx] = el; }}
               className={`route-card glass-card ${isSelected ? 'active-route-card' : ''} animate-fade-in`}
-              role="radio"
-              aria-checked={isSelected}
-              aria-posinset={rIdx + 1}
-              aria-setsize={routes.length}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={(e) => { setSelectedRouteIndex(rIdx); e.currentTarget.focus(); }}
-              onKeyDown={(e) => handleCardKeyDown(e, rIdx)}
+              onClick={() => {
+                setSelectedRouteIndex(rIdx);
+                cardRefs.current[rIdx]?.focus();
+              }}
               style={{ animationDelay: `${rIdx * 0.05}s` }}
             >
-              {/* Card Summary Header */}
-              <div className="route-card-header">
-                <div className="route-fare-cost">
-                  <span className="fare-label">Estimated Fare</span>
-                  <span className="fare-value">{route.fareText}</span>
-                </div>
-                
-                <div className="route-stats">
-                  <span className="stat-badge">
-                    {route.totalDistance.toFixed(1)} km
-                  </span>
-                  <span className="stat-badge">
-                    {route.transferCount === 0 ? 'Direct' : `${route.transferCount} transfer${route.transferCount > 1 ? 's' : ''}`}
-                  </span>
-                  {route.totalWalkDistance >= 0.05 && (
+              {/* PR-20: the radio wraps only the selectable option (summary
+                  + mode strip) and is named from those two blocks via
+                  aria-labelledby, so its name stays concise and the expanded
+                  guide and Copy itinerary button are siblings - no focusable
+                  control is nested inside role=radio. */}
+              <div
+                ref={(el) => { cardRefs.current[rIdx] = el; }}
+                className="route-card-radio"
+                role="radio"
+                aria-checked={isSelected}
+                aria-posinset={rIdx + 1}
+                aria-setsize={routes.length}
+                aria-labelledby={`route-summary-${rIdx} route-modes-${rIdx}`}
+                tabIndex={isSelected ? 0 : -1}
+                onKeyDown={(e) => handleCardKeyDown(e, rIdx)}
+              >
+                {/* Card Summary Header */}
+                <div className="route-card-header" id={`route-summary-${rIdx}`}>
+                  <div className="route-fare-cost">
+                    <span className="fare-label">Estimated Fare</span>
+                    <span className="fare-value">{route.fareText}</span>
+                  </div>
+                  
+                  <div className="route-stats">
                     <span className="stat-badge">
-                      Walk {route.totalWalkDistance.toFixed(1)} km
+                      {route.totalDistance.toFixed(1)} km
                     </span>
-                  )}
-                  {/* Collapsed ETA sums the displayed (ceiled) per-leg ETAs so both views always agree; totalEtaMinutes stays the raw data-layer value. */}
-                  <span className="stat-badge">
-                    ~{route.legs.reduce((sum, step) => sum + Math.ceil(step.etaMinutes), 0)} min
-                  </span>
-                </div>
-              </div>
-
-              {/* Mode Badges Strip */}
-              <div className="mode-strip">
-                {route.legs.map((step, sIdx) => {
-                  const Icon = MODE_ICONS[step.leg.mode] || Bus;
-                  return (
-                    <React.Fragment key={sIdx}>
-                      {sIdx > 0 && <ArrowRight size={14} className="strip-arrow" />}
-                      <span className={`mode-badge mode-${step.leg.mode}`}>
-                        <Icon size={12} />
-                        <span className="badge-text">
-                          {step.leg.mode === 'jeepney' 
-                            ? (step.leg.fare_type === 'modern' ? 'E-Jeep' : 'Jeep') 
-                            : step.leg.mode === 'moto_taxi' ? 'MC Taxi' : MODE_LABELS[step.leg.mode]}
-                        </span>
+                    <span className="stat-badge">
+                      {route.transferCount === 0 ? 'Direct' : `${route.transferCount} transfer${route.transferCount > 1 ? 's' : ''}`}
+                    </span>
+                    {route.totalWalkDistance >= 0.05 && (
+                      <span className="stat-badge">
+                        Walk {route.totalWalkDistance.toFixed(1)} km
                       </span>
-                    </React.Fragment>
-                  );
-                })}
+                    )}
+                    {/* Collapsed ETA sums the displayed (ceiled) per-leg ETAs so both views always agree; totalEtaMinutes stays the raw data-layer value. */}
+                    <span className="stat-badge">
+                      ~{route.legs.reduce((sum, step) => sum + Math.ceil(step.etaMinutes), 0)} min
+                    </span>
+                  </div>
+                </div>
+
+                {/* Mode Badges Strip */}
+                <div className="mode-strip" id={`route-modes-${rIdx}`}>
+                  {route.legs.map((step, sIdx) => {
+                    const Icon = MODE_ICONS[step.leg.mode] || Bus;
+                    return (
+                      <React.Fragment key={sIdx}>
+                        {sIdx > 0 && <ArrowRight size={14} className="strip-arrow" />}
+                        <span className={`mode-badge mode-${step.leg.mode}`}>
+                          <Icon size={12} />
+                          <span className="badge-text">
+                            {step.leg.mode === 'jeepney' 
+                              ? (step.leg.fare_type === 'modern' ? 'E-Jeep' : 'Jeep') 
+                              : step.leg.mode === 'moto_taxi' ? 'MC Taxi' : MODE_LABELS[step.leg.mode]}
+                          </span>
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Expanded Card Details */}
