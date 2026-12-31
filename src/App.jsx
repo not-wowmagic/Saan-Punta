@@ -1,5 +1,5 @@
 import React, { useState, useReducer, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
-import { Route, AlertTriangle } from './components/icons';
+import { Route } from './components/icons';
 import { findRouteAlternatives } from './utils/k-shortest';
 import { getCheapestRoute } from './utils/dijkstra';
 import { loadPreferences, savePreferences, loadRecentSearches, recordRecentSearch, saveRecentSearches, loadFavorites, saveFavorites, addFavorite, removeFavorite, isFavorite, DEFAULT_PREFERENCES } from './utils/persistence';
@@ -10,8 +10,11 @@ import { ROUTING_PROFILES, sanitizeModeList, areAllModesExcluded } from './utils
 import DisclaimerBanner from './components/DisclaimerBanner';
 import DisclaimerModal from './components/DisclaimerModal';
 import OfflineBanner from './components/OfflineBanner';
+import DatasetStatus from './components/DatasetStatus';
+import { INITIAL_LOAD_STATE, loadStateReducer } from './utils/dataset-load-state';
 import RouteSearch from './components/RouteSearch';
 import RouteList from './components/RouteList';
+import { fetchDatasetWithRetry } from './utils/dataset-retry';
 
 const RouteMap = lazy(() => import('./components/RouteMap'));
 
@@ -160,7 +163,10 @@ export default function App() {
   const [dataset, setDataset] = useState(
     /** @type {{nodes: import('./utils/types.js').TransitNode[], legs: import('./utils/types.js').TransitLeg[]} | null} */ (null)
   );
-  const [datasetError, setDatasetError] = useState(false);
+  // Load state for the two placeholder panels plus the live region (PR-16).
+  // Mutually exclusive by construction: loading -> (retrying)* -> ready
+  // (recovered) or gave-up, and a manual retry re-runs the load effect.
+  const [loadState, dispatchLoadState] = useReducer(loadStateReducer, INITIAL_LOAD_STATE);
   const [hydrated, setHydrated] = useState(false);
 
   const nodes = dataset?.nodes ?? EMPTY_NODES;
@@ -219,46 +225,92 @@ export default function App() {
   // Route selection requested by a share link, applied once results settle
   // (the route list needs the dataset and the active inputs first).
   const pendingRouteSignature = useRef(/** @type {string | null} */ (null));
+  // Bumped by "Try again" to re-run the load effect in place (PR-16). The
+  // effect itself is unchanged, so a manual retry hydrates through exactly
+  // the same path a first successful load does - once.
+  const [loadAttemptId, setLoadAttemptId] = useState(0);
+  // Guards the one-shot hydration against a stale attempt finishing after a
+  // newer one already won (or after an unmount), and against StrictMode's
+  // double effect applying the same load twice.
+  const hydrationClaimed = useRef(false);
 
-  // Load once, then hydrate inputs once. Precedence: valid URL deep-link
-  // params WIN over persisted preferences, which win over defaults.
-  // Invalid URL values are omitted by the decoder and fall through. The
-  // URL itself is never rewritten here. Abort on unmount keeps
-  // StrictMode's double effect from applying twice.
+  /**
+   * Hydrate inputs once, from a successfully expanded dataset. Precedence:
+   * valid URL deep-link params WIN over persisted preferences, which win over
+   * defaults. Invalid URL values are omitted by the decoder and fall through.
+   * The URL itself is never rewritten here.
+   *
+   * @param {{nodes: import('./utils/types.js').TransitNode[], legs: import('./utils/types.js').TransitLeg[]}} expanded
+   */
+  const hydrateFromDataset = useCallback(
+    /** @param {{nodes: import('./utils/types.js').TransitNode[], legs: import('./utils/types.js').TransitLeg[]}} expanded */
+    (expanded) => {
+      const ids = new Set(expanded.nodes.map((n) => n.id));
+      const persisted = loadPreferences(undefined, ids);
+      const fromUrl = decodeRouteParams(
+        typeof window !== 'undefined' ? window.location.search : '',
+        { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
+      );
+      const { routeSignature: requestedRoute, ...fromUrlPrefs } = fromUrl;
+      dropRejectedUrlParams(new Set(Object.keys(fromUrl)));
+      const merged = { ...persisted, ...fromUrlPrefs };
+      lastSavedPrefs.current = { ...merged };
+      pendingRouteSignature.current = requestedRoute ?? null;
+      setDataset(expanded);
+      dispatchPrefs({ type: 'HYDRATE', prefs: merged });
+      setRecentSearches(loadRecentSearches(undefined, ids));
+      setFavorites(loadFavorites(undefined, ids));
+      setHydrated(true);
+    },
+    []
+  );
+
+  // Fetch the compact dataset with a bounded automatic retry (PR-16), then
+  // hydrate once. Abort on unmount keeps StrictMode's double effect from
+  // applying twice; a "Try again" press re-runs this whole effect, which is
+  // what makes recovery in place identical to a first successful load.
   useEffect(() => {
     const controller = new AbortController();
-    fetch(DATASET_URL, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`Dataset fetch failed: ${res.status}`);
+    dispatchLoadState({ type: 'FIRST_ATTEMPT' });
+    fetchDatasetWithRetry(DATASET_URL, {
+      fetchImpl: fetch,
+      signal: controller.signal,
+      onRetry: ({ delayMs }) => {
+        // null delay = the next attempt waits for the connection, not a timer.
+        dispatchLoadState({ type: 'RETRYING', offline: delayMs === null });
+      }
+    })
+      .then((result) => {
+        if (result.ok) {
+          // Expand BEFORE claiming the hydrate: a body that parses as JSON
+          // but not as a dataset must not burn the one-shot claim, or a later
+          // "Try again" could never hydrate.
+          const expanded = expandDataset(result.data);
+          if (!hydrationClaimed.current) {
+            hydrationClaimed.current = true;
+            hydrateFromDataset(expanded);
+          }
+          return;
         }
-        return expandDataset(await res.json());
-      })
-      .then((expanded) => {
-        const ids = new Set(expanded.nodes.map((n) => n.id));
-        const persisted = loadPreferences(undefined, ids);
-        const fromUrl = decodeRouteParams(
-          typeof window !== 'undefined' ? window.location.search : '',
-          { validNodeIds: ids, validProfileIds: Object.keys(ROUTING_PROFILES) }
-        );
-        const { routeSignature: requestedRoute, ...fromUrlPrefs } = fromUrl;
-        dropRejectedUrlParams(new Set(Object.keys(fromUrl)));
-        const merged = { ...persisted, ...fromUrlPrefs };
-        lastSavedPrefs.current = { ...merged };
-        pendingRouteSignature.current = requestedRoute ?? null;
-        setDataset(expanded);
-        dispatchPrefs({ type: 'HYDRATE', prefs: merged });
-        setRecentSearches(loadRecentSearches(undefined, ids));
-        setFavorites(loadFavorites(undefined, ids));
-        setHydrated(true);
+        if (!result.aborted) {
+          dispatchLoadState({ type: 'GAVE_UP' });
+        }
       })
       .catch(() => {
+        // A body that fails to expand lands here, not in the policy. Retrying
+        // the same malformed asset from the same deployment on a timer changes
+        // nothing, so this gives up honestly - but the hydrate claim above is
+        // deliberately not burned, so "Try again" is a real second fetch (useful
+        // mid-rollout, when the next request can get a good copy).
         if (!controller.signal.aborted) {
-          setDatasetError(true);
+          dispatchLoadState({ type: 'GAVE_UP' });
         }
       });
+    // Only the abort belongs here. A state reset for a superseded attempt is
+    // the next effect run's job (it dispatches FIRST_ATTEMPT synchronously),
+    // and dispatching on unmount would be a state update nobody can see.
     return () => controller.abort();
-  }, []);
+  }, [loadAttemptId, hydrateFromDataset]);
 
   // Persist input changes (never derived results); failures are silent.
   // Runs only after hydration: the mount-time run compares against the
@@ -558,6 +610,9 @@ export default function App() {
       <div className="sr-only" role="status" aria-live="polite" id="routes-live">
         {announcement}
       </div>
+      {/* Polite load-state announcements (PR-16) live inside DatasetStatus,
+          beside the card they describe. The give-up card is a role="alert"
+          and announces itself, so that region stays empty there. */}
       {/* Main Branding Header */}
       <header className="app-header">
         <div className="header-content">
@@ -581,44 +636,16 @@ export default function App() {
 
       {/* Grid Dashboard */}
       <main className="main-content">
-        {datasetError ? (
-          <>
-            <section className="sidebar-panel">
-              <div className="status-placeholder glass-card animate-fade-in" role="alert">
-                <AlertTriangle size={32} className="placeholder-icon text-error" />
-                <h3>Couldn't load route data</h3>
-                <p>The transit network failed to load, so search is unavailable. Check your connection and try again.</p>
-                <button
-                  type="button"
-                  className="primary-btn mt-2"
-                  onClick={() => window.location.reload()}
-                >
-                  Reload page
-                </button>
-              </div>
-            </section>
-
-            <section className="map-panel">
-              <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
-                <h3>Map unavailable</h3>
-              </div>
-            </section>
-          </>
-        ) : !dataset ? (
-          <>
-            <section className="sidebar-panel">
-              <div className="status-placeholder glass-card animate-fade-in">
-                <h3>Loading route data...</h3>
-                <p>Fetching the transit network.</p>
-              </div>
-            </section>
-
-            <section className="map-panel">
-              <div className="status-placeholder status-placeholder--fill glass-card animate-fade-in">
-                <h3>Loading Map...</h3>
-              </div>
-            </section>
-          </>
+        {!dataset ? (
+          <DatasetStatus
+            state={loadState}
+            onRetry={() => {
+              // Bumps the load effect in place: no navigation, so the URL,
+              // the deep link and the scroll position all survive.
+              setLoadAttemptId((id) => id + 1);
+            }}
+            onReload={() => window.location.reload()}
+          />
         ) : (
           <>
             {/* Sidebar Controls and Cards */}
