@@ -53,10 +53,16 @@ test('static map renders tiles, route polyline, markers and attribution for a re
   // start A, destination B and any transfer T markers present.
   const routeLines = page.locator('.map-route-line');
   await expect.poll(() => routeLines.count(), { timeout: 15000 }).toBeGreaterThan(0);
+  // The first render is the straight-line fallback (1 L); OSRM geometry
+  // arrives after the debounced fetch (3 points => 2 L on the first leg),
+  // so wait for it rather than racing the fallback frame.
+  await expect
+    .poll(async () => ((await routeLines.first().getAttribute('d'))?.match(/L/g) ?? []).length, {
+      timeout: 15000
+    })
+    .toBeGreaterThanOrEqual(2);
   const d = await routeLines.first().getAttribute('d');
   expect(d).toMatch(/^M[\d.]+ [\d.]+ L/);
-  // OSRM fixed geometry has 3 points => 2 L segments on the first leg.
-  expect((d.match(/L/g) ?? []).length).toBeGreaterThanOrEqual(2);
   await expect(page.locator('.map-marker[data-marker-type="start"]')).toHaveCount(1);
   await expect(page.locator('.map-marker[data-marker-type="end"]')).toHaveCount(1);
   await expect(page.locator('.map-marker[data-marker-type="start"] title')).toContainText('Pamantasan');
