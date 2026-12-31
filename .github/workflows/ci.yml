@@ -67,10 +67,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Bundle gate. CSS and the initial entry chunk hard-fail; the JS TOTAL
-      # ships under the documented PR-15 §6 waiver (DECISIONS.md), because the
-      # lazy Leaflet chunk cannot fit while the map is a shipped feature.
-      # shell: bash gives pipefail so the gate's exit code survives tee.
+      # Bundle gate. CSS, the initial entry chunk and the JS total are hard
+      # fails; PR-19 removed Leaflet for the static map and closed the PR-15
+      # §6 waiver (DECISIONS.md). shell: bash gives pipefail so the gate's
+      # exit code survives tee.
       - name: Bundle-size gate
         shell: bash
         run: node scripts/check-bundle-size.mjs | tee bundle-report.txt

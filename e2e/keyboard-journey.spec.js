@@ -281,9 +281,6 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
     (d) => d.id === 'discount-toggle',
     (d) => d.text.startsWith('Copy share link'),
     (d) => d.role === 'radio' && d.checked === 'true',
-    (d) => /Unlock Map|Lock Map/.test(d.text),
-    (d) => d.cls.includes('leaflet-control-zoom-in'),
-    (d) => d.cls.includes('leaflet-control-zoom-out'),
     (d) => d.tag === 'A' && d.text.includes('OpenStreetMap'),
     (d) => d.id === 'btn-reopen-disclaimer'
   ];
@@ -364,17 +361,13 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
 
   // Map reflects the keyboard selection (markers for the active route).
   await expect
-    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
+    .poll(() => page.locator('.map-marker').count(), { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
 
-  // --- Map lock by keyboard: aria-pressed mirrors the locked state.
-  const lockHit = await tabUntil(page, (d) => /^(Lock|Unlock) Map$/.test(d.text));
-  expect(lockHit.pressed).toBe('false');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.map-lock-btn')).toContainText('Unlock Map');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.map-lock-btn')).toHaveAttribute('aria-pressed', 'false');
+  // The static map has no focusable lock/zoom controls (accepted PR-19
+  // trade-off); its only tab stop is the attribution link checked above.
+  await expect(page.locator('.map-lock-btn')).toHaveCount(0);
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
 
   // --- Share copy by keyboard.
   await tabUntil(page, (d) => d.text.startsWith('Copy share link'));
@@ -399,130 +392,29 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   expect(overflow.scrollW).toBeLessThanOrEqual(390);
 });
 
-/**
- * Number of recorded fitBounds calls (spy installed by the fit tests).
- * @param {import('@playwright/test').Page} page
- */
-function fitCallCount(page) {
-  return page.evaluate(() => {
-    const w = /** @type {{__fitCalls?: Array<{animate?: boolean, duration?: number}>}} */ (
-      /** @type {unknown} */ (window)
-    );
-    return w.__fitCalls?.length ?? 0;
-  });
-}
-
-/**
- * Last recorded fitBounds options.
- * @param {import('@playwright/test').Page} page
- */
-function lastFitCall(page) {
-  return page.evaluate(() => {
-    const w = /** @type {{__fitCalls?: Array<{animate?: boolean, duration?: number}>}} */ (
-      /** @type {unknown} */ (window)
-    );
-    const calls = w.__fitCalls ?? [];
-    return calls[calls.length - 1];
-  });
-}
-
-test('reduced motion: CSS motion collapses and the JS preference is seen', async ({ page }) => {
+test('reduced motion: CSS motion collapses', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // Spy on Leaflet's fitBounds options (sol-loop R2 nit: a marker
-  // transform is a weak proxy because a bounds change can move it
-  // little or not at all). The wrapper records the options each fit
-  // receives; under reduced motion animate must be false.
-  await page.addInitScript(() => {
-    (/** @type {any} */ (window)).__fitCalls = [];
-    const patch = () => {
-      const leaflet = (/** @type {any} */ (window)).L;
-      const proto = leaflet?.Map?.prototype;
-      if (!proto || proto.__fitPatched) return;
-      const original = proto.fitBounds;
-      proto.fitBounds = function patchedFitBounds(/** @type {any} */ bounds, /** @type {any} */ options) {
-        (/** @type {any} */ (window)).__fitCalls.push({ animate: options?.animate, duration: options?.duration });
-        return original.call(this, bounds, options);
-      };
-      proto.__fitPatched = true;
-    };
-    // L is attached lazily inside the RouteMap chunk, not at document
-    // start: poll briefly until the module provides it.
-    const timer = setInterval(() => {
-      if ((/** @type {any} */ (window)).L) { patch(); clearInterval(timer); }
-    }, 10);
-  });
   await page.goto('/?from=plv&to=monumento');
   await page.getByRole('button', { name: /I Understand/ }).click();
   await expect(page.locator('.route-card').first()).toBeVisible();
+  await expect(page.locator('.map-photo-card').first()).toBeVisible({ timeout: 10000 });
 
   const probe = await page.evaluate(() => {
     const swap = document.querySelector('.swap-btn');
     const card = document.querySelector('.route-card');
+    const photo = document.querySelector('.map-photo-card');
     return {
       media: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       swapTransition: swap ? parseFloat(getComputedStyle(swap).transitionDuration) : -1,
-      cardAnimation: card ? parseFloat(getComputedStyle(card).animationDuration) : -1
+      cardAnimation: card ? parseFloat(getComputedStyle(card).animationDuration) : -1,
+      photoTransition: photo ? parseFloat(getComputedStyle(photo).transitionDuration) : -1
     };
   });
   expect(probe.media).toBe(true);
   expect(probe.swapTransition).toBeLessThanOrEqual(0.001);
   expect(probe.cardAnimation).toBeLessThanOrEqual(0.001);
-
-  // JS side (sol-loop R1 S3 + R2 nit + test review): a bounds-changing
-  // interaction must call fitBounds with animate:false and duration 0,
-  // and the view must be settled right after (no 1.2s flight). A
-  // regression to animate:true fails on the recorded options.
-  await expect
-    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
-    .toBeGreaterThanOrEqual(2);
-  await expect.poll(() => fitCallCount(page), { timeout: 15000 }).toBeGreaterThan(0);
-  const fitsBefore = await fitCallCount(page);
-  await page.locator('#dest-node-select').click();
-  await page.locator('#dest-node-select').fill('SM North');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 10000 });
-  await expect.poll(() => fitCallCount(page), { timeout: 10000 }).toBeGreaterThan(fitsBefore);
-  const lastFit = await lastFitCall(page);
-  expect(lastFit.animate).toBe(false);
-  expect(lastFit.duration).toBe(0);
-});
-
-test('motion control: without the preference the same fit animates (spy positive control)', async ({ page }) => {
-  // Control for the spy above: same instrumentation, no reduced-motion
-  // emulation. Proves the recorded options actually distinguish the two
-  // branches, so the reduced-motion assertion is not vacuous.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.addInitScript(() => {
-    (/** @type {any} */ (window)).__fitCalls = [];
-    const timer = setInterval(() => {
-      const leaflet = (/** @type {any} */ (window)).L;
-      const proto = leaflet?.Map?.prototype;
-      if (!proto) return;
-      clearInterval(timer);
-      if (proto.__fitPatched) return;
-      const original = proto.fitBounds;
-      proto.fitBounds = function patchedFitBounds(/** @type {any} */ bounds, /** @type {any} */ options) {
-        (/** @type {any} */ (window)).__fitCalls.push({ animate: options?.animate, duration: options?.duration });
-        return original.call(this, bounds, options);
-      };
-      proto.__fitPatched = true;
-    }, 10);
-  });
-  await page.goto('/?from=plv&to=monumento');
-  await page.getByRole('button', { name: /I Understand/ }).click();
-  await expect
-    .poll(() => page.locator('.leaflet-container .leaflet-marker-icon').count(), { timeout: 15000 })
-    .toBeGreaterThanOrEqual(2);
-  await page.locator('#dest-node-select').click();
-  await page.locator('#dest-node-select').fill('SM North');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 10000 });
-  await expect.poll(() => fitCallCount(page), { timeout: 15000 }).toBeGreaterThan(0);
-  const lastFit = await lastFitCall(page);
-  expect(lastFit.animate).toBe(true);
-  // Tunable on purpose: the shipped flight is 1.2s, but retuning it is
-  // not a regression; the test only needs it to be animated at all.
-  expect(lastFit.duration).toBeGreaterThan(0);
+  expect(probe.photoTransition).toBeGreaterThanOrEqual(0);
+  expect(probe.photoTransition).toBeLessThanOrEqual(0.001);
 });
 
 test('target sizes at 390px: every control is at least 44px effective', async ({ page }) => {
@@ -536,6 +428,7 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
   await page.goto('/?from=plv&to=monumento&profile=pinakamadali&discount=1');
   await page.getByRole('button', { name: /I Understand/ }).click();
   await expect(page.locator('.route-card').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.map-photo-card').first()).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Fares & Transport Preferences/ }).click();
   await page.locator('#start-node-select').click();
   await expect(page.locator('.dropdown-option-item').first()).toBeVisible();
@@ -562,9 +455,7 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
       toggleVisual: rect('.toggle-switch'),
       share: rect('.share-link-btn'),
       viewDetails: rect('#btn-reopen-disclaimer'),
-      lock: rect('.map-lock-btn'),
-      zoomIn: rect('.leaflet-control-zoom-in'),
-      zoomOut: rect('.leaflet-control-zoom-out'),
+      photoCard: rect('.map-photo-card'),
       option: rect('.dropdown-option-item'),
       recentChip: rect('.search-chip-main'),
       recentChipRemove: rect('.chip-remove-btn'),
@@ -582,14 +473,13 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
   expect(round2(rects.share.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.viewDetails.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.viewDetails.width)).toBeGreaterThanOrEqual(44);
-  expect(round2(rects.lock.height)).toBeGreaterThanOrEqual(44);
-  expect(round2(rects.lock.width)).toBeGreaterThanOrEqual(44);
+  expect(round2(rects.photoCard.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.option.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.recentChip.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.recentChipRemove.height)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.recentChipRemove.width)).toBeGreaterThanOrEqual(44);
   expect(round2(rects.searchControl.height)).toBeGreaterThanOrEqual(44);
-  for (const icon of [rects.swap, rects.clear, rects.zoomIn, rects.zoomOut]) {
+  for (const icon of [rects.swap, rects.clear]) {
     expect(round2(icon.width)).toBeGreaterThanOrEqual(44);
     expect(round2(icon.height)).toBeGreaterThanOrEqual(44);
   }
@@ -599,15 +489,6 @@ test('target sizes at 390px: every control is at least 44px effective', async ({
   expect(round2(rects.toggleVisual.height)).toBeGreaterThanOrEqual(24);
   expect(round2(rects.toggleVisual.width)).toBeGreaterThanOrEqual(44);
 
-  // Popup close is a 44px target once a popup is open.
-  await page.keyboard.press('Escape');
-  await page.locator('.leaflet-marker-icon').first().click();
-  await expect(page.locator('.leaflet-popup-close-button')).toBeVisible();
-  const closeBox = await page.locator('.leaflet-popup-close-button').boundingBox();
-  expect(closeBox).not.toBeNull();
-  expect(round2(closeBox?.width ?? 0)).toBeGreaterThanOrEqual(44);
-  expect(round2(closeBox?.height ?? 0)).toBeGreaterThanOrEqual(44);
-  await expect(page.locator('.leaflet-popup-close-button')).toHaveAttribute('aria-label', 'Close popup');
-  await expect(page.locator('.leaflet-control-zoom-in')).toHaveAttribute('aria-label', 'Zoom in');
-  await expect(page.locator('.leaflet-control-zoom-out')).toHaveAttribute('aria-label', 'Zoom out');
+  // The static map exposes no interactive lock/zoom/popup controls.
+  await expect(page.locator('.map-viewport button, .map-viewport [tabindex]')).toHaveCount(0);
 });

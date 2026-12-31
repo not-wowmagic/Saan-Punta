@@ -15,9 +15,9 @@
    specificity here wins by source order without !important. */
 @media (prefers-reduced-transparency: reduce) {
   .glass-card,
-  .map-lock-btn,
-  .map-legend,
-  .map-notice {
+  .map-notice,
+  .map-attribution,
+  .map-photo-card {
     background: var(--bg-card-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

@@ -3123,3 +3123,236 @@ Base `a62072c` (PR-17 merged). Branch `fix/pr18-fare-list-footer`.
   `pr18-after-{1440x900,390x844}-dismissed.png` (single scroller, last card
   fully visible, compact footer with X; dismissed state keeps Fare info).
 
+
+## PR-19 — Static, photo-rich route map (2027-01-01)
+
+Base `5a6f6a3` (PR-18 merged). Branch `feat/pr19-static-photo-map`.
+Closes the PR-15 §6 JS-total waiver and the last rung of the bundle-budget
+ladder: Leaflet is gone, replaced by a static route map with nearby
+Wikimedia Commons photos. User request: "map glow-up with location photos";
+accepted trade-off: "no pan/zoom, no map lock, no legend, no interactive leg
+tracing" (the only rung left that brings total JS under 100 KiB gzip).
+
+### Decisions
+
+- **Tile provider: OSM standard tiles, not CARTO.** Checked
+  `https://carto.com/basemaps` on 2027-01-01: CARTO Basemaps now require an
+  API key (`?key=YOUR_KEY`, key requested by e-mail) even for the free tier,
+  which violates the no-API-keys constraint. OSM standard tiles
+  (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) are keyless, free and
+  allow a handful of tiles per view with visible attribution; chosen, with
+  the required "© OpenStreetMap contributors" link
+  (`https://www.openstreetmap.org/copyright`, target `_blank`,
+  `rel="noopener noreferrer"`). The light OSM tiles are dark-filtered in CSS
+  (`invert(1) hue-rotate(180deg) brightness(0.85) contrast(1.05)
+  saturate(0.75)`) to sit in the dark-glass palette.
+- **Tile usage terms respected.** Fixed 3x3 tile grid (`GRID_COLS=3`,
+  `GRID_ROWS=3`, 256px tiles; at most 16 images when mosaic edges cut edge
+  tiles) around the route bbox; one request batch per route view, no prefetch,
+  no pan/zoom tile churn, URL-keyed React `<img>` elements (browser cache
+  friendly). On tile error the whole mosaic unmounts immediately (no further
+  requests for that route) and selecting another route retries once.
+- **Static map geometry (pure JS).** `src/utils/static-map.js` holds the
+  Web Mercator math (`mercatorX/Y`, `computeBounds`), layout
+  (`computeStaticMapLayout`: integer zoom fit to the cover-cropped visible
+  mosaic area with 8% padding, centered tile-aligned-free origin so the route
+  center is always the container center), `buildTileUrl`, `projectPoint`,
+  `buildPolylinePath`, `resolveTileMode`, `buildMapNotice`,
+  `describeMapLabel`. `RouteMap.jsx` measures its viewport with
+  `ResizeObserver` and renders plain `<img>` tiles positioned in CSS pixels
+  plus an inline SVG overlay (`viewBox 0 0 width height`) drawing the route
+  with mode colors (`MODE_COLORS`), dashed walk legs, a dark casing for
+  contrast, and A/B/T SVG pin markers. SVG overlay is vector-crisp at any
+  DPR; OSM standard tiles have no @2x variant, and tile-doubling on retina
+  was declined deliberately to keep the per-view tile count small.
+- **OSRM road geometry kept.** The debounced OSRM fetch, `AbortController`,
+  trace cache, straight-line fallback and 350ms debounce are ported unchanged;
+  the map traces the actual OSRM path and falls back to straight lines with
+  the same honest notice (`Road routing unavailable. Showing straight lines
+  between stops.`).
+- **Tile/schematic fallback.** First tile `onError` switches the map to
+  schematic mode: broken `<img>` elements are removed, a stylized dark SVG/CSS
+  grid background renders, and the route overlay still draws from
+  coordinates. Short notice: `Map tiles unavailable. Showing a route
+  schematic.` Failure is keyed to route identity, so changing route retries
+  tiles. Attribution chip is hidden when tiles are hidden (no OSM data shown).
+- **Removed by the accepted trade-off (dead code too):** `leaflet` and
+  `@types/leaflet` uninstalled (`package.json` + `package-lock.json`, 27 lines
+  removed); `src/components/LeafletMap.jsx` deleted; `leaflet/dist/leaflet.css`
+  import gone; Leaflet/popup/legend/lock/notice-dismiss CSS deleted from
+  `src/styles/map.css` (347 → 246 lines); `Lock`/`Unlock` icon exports removed;
+  lock/matchMedia state, popup HTML builders, legend data, lock button,
+  dismiss control removed. No pan/zoom, no map lock, no legend, no
+  interactive leg tracing.
+- **Location photos: Wikimedia Commons geosearch.** `src/utils/commons-photos.js`
+  builds `https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=lat|lng&ggsradius=400&ggslimit=8&ggsnamespace=6&prop=coordinates|imageinfo&iiprop=url|extmetadata|mime&iiextmetadatafilter=Artist|LicenseShortName|ObjectName|Credit&iiurlwidth=320&format=json&formatversion=2&origin=*`
+  (no key, CORS `origin=*`). Key stops are start, destination and up to two
+  transfers (max 4 stops = max 4 API calls); per stop max 2 photos; total max
+  6. Filters: actual photographs only (`image/jpeg|png|webp`, not SVG);
+  free-license allowlist (CC0/Public domain/PD/CC BY/CC BY-SA/GFDL, rejecting
+  NC/ND/non-free/fair use); haversine distance <= 400 m, nearest first;
+  requires https thumb + description URLs. Metadata is rendered as text:
+  HTML tags stripped/entities decoded from Artist/Credit; no third-party HTML
+  injection (`stripHtml`). Every card shows thumbnail (`loading="lazy"`,
+  real alt text naming the stop + title), place name, author + license
+  attribution, and is a link to the Commons file page (`target="_blank"`
+  `rel="noopener noreferrer"`). In-memory cache keyed by stop lat/lng (max 32
+  entries) + 450ms debounce + `AbortController` on route change/unmount;
+  offline skips fetching; empty/error/offline silently hides the strip (no
+  error toast).
+- **Map a11y semantics.** `<figure class="map-figure" aria-labelledby="map-caption">`
+  with `<figcaption id="map-caption" class="sr-only">` naming start → destination
+  (or network overview) and A/B/T marker meaning; SVG is aria-hidden
+  (decorative beside the named figure); tiles `alt=""`; photo strip is an
+  `<aside aria-labelledby>`; attribution link is a real link (only focusable
+  element in the map) — no focusable dead controls, no keyboard traps.
+  Contrast (token hex on chip/card base): attribution link #f8fafc on
+  #020617 19.3:1, attribution text #94a3b8 7.9:1, photo credit 7.0:1 on
+  #0f172a, muted source 5.8:1.
+- **Layout/design kept.** Same map panel place (desktop right column, mobile
+  top 40%), dark glass card/padding; photo strip added inside the map card
+  below the map (desktop equal-width cards capped at 190px, max 6; mobile
+  compact horizontal 210px filmstrip with 48px thumbs). No redesign.
+
+### Bundle numbers (Node zlib gzipSync default level)
+
+| Asset | main 5a6f6a3 | this PR |
+| --- | ---: | ---: |
+| `index-*.js` (initial) | 298,864 raw / **92,251 B** gzip | 298,470 raw / **92,090 B** gzip |
+| `RouteMap-*.js` (lazy) | 160,429 raw / **47,711 B** gzip | 16,826 raw / **6,927 B** gzip |
+| **JS total** | **139,962 B** (over 37,562 B) | **99,017 B (PASS, 3,383 B under)** |
+| `index-*.css` | 35,764 raw / 6,916 B gzip + RouteMap CSS 15,095 raw / 6,371 B gzip | 34,011 raw / **6,773 B** gzip (single file) |
+| **CSS total** | **13,287 B** | **6,773 B (PASS)** |
+| `dataset.json` (reported) | 46,817 raw / 8,492 B gzip | 46,817 raw / 8,492 B gzip |
+
+`scripts/check-bundle-size.mjs`: `JS_HARD_FAIL = true`, stale waiver
+arithmetic/rung table removed from header, final measured numbers recorded;
+total JS, initial JS, CSS and dataset-asset check are all hard fails. PR-15
+§6 waiver is closed (README/TESTING/CI comments updated). No new runtime or
+dev dependencies (net removal: 25 lockfile lines).
+
+### Test changes (each changed/removed and why)
+
+- **New unit tests** (44): `static-map.test.js` (23: Mercator, bounds, tile
+  URLs/wrap, layout fit both landscape + portrait, tile grid cap, single/empty
+  points, polyline path mapping + straight fallback, tile/schematic state,
+  notice text, label/attribution text); `commons-photos.test.js` (21:
+  haversine, URL params incl. no key, HTML strip, free-license allowlist,
+  radius/neighbor filtering, mime filtering, per-stop cap, malformed payloads,
+  attribution format, key-stop selection, fetch cache/abort/failure/empty
+  cache, parallel merge + dedupe + total cap). Unit suite 47 files/614 tests
+  → 49 files/658 tests.
+- **`e2e/map-interactions.spec.js`** (rewritten for static map):
+  - Removed: "marker popup shows node details and survives a lock toggle"
+    (popups + lock button removed), "polyline popup shows leg distance and
+    fare" (popups removed), "legend renders all seven modes" (legend removed
+    by accepted trade-off), "lock default follows viewport width" (lock
+    removed), old drag-based "tile failure shows the map notice, clears on a
+    clean batch, then dismisses" (no pan/zoom tile batches, no dismiss
+    control).
+  - Added: static map renders tiles (<=16) + OSRM SVG path + A/B markers +
+    figure caption + attribution link + no dead controls; tile failure hides
+    broken images, shows schematic + notice, geometry stays, route change
+    retries tiles (including returning to a previously failed route); photo
+    strip renders Commons photos with visible author + license attribution,
+    links (`rel=noopener noreferrer`, `target=_blank`), lazy alt text and
+    filters non-free/SVG/out-of-radius entries; photo strip hides gracefully
+    when Commons fails; failed photo thumbnails are hidden (no broken-image
+    icon) while card attribution remains; photo strip not requested offline.
+  - Updated: OSRM failure test now asserts static map selectors and straight
+    2-point path (1 `L`); tile + OSRM combined notice wording. Kept unchanged:
+    disclaimer lifecycle, dropdown keyboard, route-selection reset.
+  - e2e becomes 79 tests in 16 files (unchanged count vs main: 5 obsolete
+    Leaflet tests removed — 4 here + the keyboard fitBounds control test —
+    5 static-map/photo tests added, 1 old tile test rewritten).
+- **`e2e/keyboard-journey.spec.js`**: removed lock/zoom matchers from tab
+  order and the map-lock keyboard block (controls removed); removed the two
+  Leaflet `fitBounds` reduced-motion tests (`reduced motion: ... JS
+  preference is seen` + `motion control` positive control) because there is
+  no JS map animation any more — CSS reduced-motion assertions kept and
+  extended to photo card transitions; target-size probe drops lock/zoom/popup
+  close rects and asserts a photo card >= 44px plus zero map controls;
+  marker selector updated to `.map-marker`. Nothing unrelated weakened.
+- **`e2e/journey.spec.js`**: Leaflet container/path/marker selectors →
+  `.map-viewport`, `.map-route-line`, `.map-marker` (same assertions).
+- **`e2e/offline.spec.js`**: notice wording (`Map tiles unavailable` /
+  `schematic`), schematic mode + zero broken tile `<img>` + visible route
+  line + photo strip absent offline; `.leaflet-overlay-pane path` →
+  `.map-route-line`; trace-cache test still asserts no OSRM refetch and tile
+  attempts > online baseline.
+- **`e2e/support/network.js`**: added Wikimedia Commons API mock (fixed
+  formatversion=2 payload with 2 free photos + 1 non-free + 1 SVG + 1
+  out-of-radius), `upload.wikimedia.org`/`thumb.wikimedia.org` thumbnail
+  mocks, `commonsFail`/`photoImageFail` flags and `commons`/`photos` counters;
+  tile host stays `tile.openstreetmap.org`.
+
+### Screenshots (`.github/pr-assets/`)
+
+- `pr19-before-1440x900.png`, `pr19-before-390x844.png` — Leaflet map on main
+  `5a6f6a3` (captured after build with shared network lockdown).
+- `pr19-after-1440x900.png`, `pr19-after-390x844.png` — production build
+  against live OSM tiles and live Commons API (real photos: PLV
+  `Judgefloro · CC0`, SM North & Monumento `Ralff Nestor Nacor · CC BY-SA
+  4.0`); shows static dark-filtered route map, A/T/B markers, visible
+  "© OpenStreetMap contributors" attribution, photo strip with visible
+  author + license text and links.
+- `pr19-after-schematic-1440x900.png` — mocked tile + OSRM + Commons failure:
+  schematic grid, straight-line route, A/T/B markers, combined notice, no
+  broken images, photo strip hidden.
+
+### Verification
+
+- `npm run check:full`: **PASS 8/8** after the review-wave fixes (validate
+  1.0s, lint 0.8s, typecheck 1.0s, unit 49 files/658 tests 22.3s, parity
+  4 files/41 tests 38.5s, build 1.5s, bundle 0.8s, e2e 79/79 192.2s).
+  Bundle gate with JS hard fail ON: JS total 99,017 B (PASS), initial index
+  92,090 B (PASS), CSS 6,773 B (PASS), dataset 8,492 B.
+- Live-site check: production build preview loaded live OSM standard tiles
+  and live MediaWiki Commons geosearch (no lockdown), returning real
+  attributed photos; screenshots above.
+- Frozen surfaces untouched: `src/data/routes.json`, `src/utils/fares.js`,
+  parity goldens/harness, engine — `git diff 5a6f6a3` empty on all of them.
+
+### Review wave
+
+- **sol-loop R1 (session default model) — CHANGES**, 5 findings, all fixed:
+  S1 should — `.map-photo-thumb` author `display:block` overrode the UA
+  `[hidden]` rule so failed thumbnails stayed visible; added
+  `.map-photo-thumb[hidden] { display: none; }` and an e2e with
+  `photoImageFail` asserting thumbs hidden while card attribution remains.
+  S2 should — `tileFailureKey` was never cleared, so returning to a
+  previously failed route stayed schematic without retry; added a
+  route-selection token so every selection retries once, e2e covers A fail →
+  B success → A retry. S3 nit — reconnect did not refetch photos for the same
+  route; added online/offline listeners and `isOnline` effect dependency.
+  S4 nit — reduced-motion probe could read a non-rendered photo card and pass
+  vacuously; it now waits for the card and asserts `>= 0`.
+  S5 nit — parsed `licenseUrl` was never rendered; removed the unused field
+  and its metadata filter/test entry rather than growing the card markup
+  (the card links to the Commons file page and shows the license text).
+
+### CI verification and follow-up fixes
+
+- **CI run 1 (head 5610703):** quality, build, e2e, bench and Vercel all
+  passed; CodeQL failed on `js/double-escaping` in `stripHtml` (chained
+  `.replace` calls could double-unescape `&amp;#39;`). Fixed in `6cf55e7`:
+  single-pass entity decode with a dedicated test (`&amp;#39; &amp;lt;...`
+  stays literal); CodeQL green afterwards.
+- **CI run 2 (head 6cf55e7):** e2e failed once on the new static-map test:
+  the first assertion read the straight-line fallback `d` (1 `L`) before
+  the debounced OSRM fetch replaced it (2 `L`). Fixed in `8030150` by
+  polling the path's `L` count until OSRM geometry settles; not a product
+  bug, the map always drew both states correctly.
+- **CI run 3 (head 8030150):** all 9 checks pass (quality, build, e2e, bench,
+  CodeQL, Vercel), 0 unresolved threads, merge state CLEAN, 0 behind main.
+
+### Unverified / notes
+
+- OSM standard tile availability/usage is subject to OpenStreetMap's volunteer
+  tile usage policy; this app stays within a handful of tiles per route view
+  (<=16, usually 9-16) with attribution and browser caching. No SLA.
+- High-DPI tile raster sharpness is limited by OSM's 256px standard tiles
+  (no @2x); the SVG route/marker overlay is vector-crisp at any DPR and
+  tile-doubling was declined to keep tile requests low.
+- Live Commons photo content varies by stop/date; e2e uses the deterministic
+  fixture and a live spot-check with real PLV/SM North/Monumento photos.

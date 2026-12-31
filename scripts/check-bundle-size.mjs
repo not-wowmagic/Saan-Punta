@@ -6,53 +6,16 @@
  * against the same constant): sum of ALL dist/assets/*.js gzip < 100KB
  * (lazy chunks included), CSS total < 15KB gzip.
  *
- * Lead budget decision (PR-01, recorded verbatim in DECISIONS.md): Wave-0
- * measured JS gzip-9 total 145,808B (index 93,120B + RouteMap 52,688B), CSS
- * 11,020B (pass). The ladder estimate (~20-28KB saving) cannot reach 100KB
- * parity-locked (floor ~128KB before app growth), so JS ships in REPORT
- * mode (prints overage vs 100KB, exits 0) until the PR-08 budget checkpoint
- * re-evaluates the ladder; PR-15 flips JS_HARD_FAIL to true or records a
- * waiver with per-chunk numbers. CSS is a hard fail from day one.
- *
- * PR-08 budget checkpoint (DECISIONS.md, PR-08 section): ladder rungs
- * re-evaluated and exhausted. react-leaflet deleted (-1,354B), lucide-react
- * replaced by inline SVGs from its own icon data (-1,945B in-bundle),
- * lazy DisclaimerModal/SearchableDropdown DECLINED (auto-open compliance
- * modal; primary input control). Final: JS 128,911B (index 82,841B +
- * RouteMap 46,070B), still OVER the 100KB budget by 26,511B. Per the §6
- * waiver recorded in DECISIONS.md, JS stays in explicit REPORT mode
- * (JS_HARD_FAIL=false) until PR-15 makes the final hard-fail-or-waiver
- * call. The index chunk alone (82,841B) is under 100KB; the lazy
- * Leaflet chunk carries the total over. CSS hard-fail unchanged.
- *
- * ── FINAL DECISION (PR-15 slice 5): CSS hard-fails, JS ships under a
- *    documented §6 waiver. See DECISIONS.md "PR-15 ... slice 5".
- *
- * The waiver is arithmetic, re-measured by this script on every gate run
- * (Node zlib gzipSync, default level):
- *
- *   JS total        137,594 B   (index 89,883 B + lazy RouteMap 47,711 B)
- *   Budget          102,400 B   -> over by 35,194 B
- *   Initial chunk   89,883 B    -> under by 12,517 B (hard-failed below)
- *   Leaflet alone   42,706 B    -> 89.5% of the lazy chunk
- *
- * Ladder rungs, in the order attempted:
- *   rung 1  react-leaflet -> direct Leaflet wrapper  -1,354 B  DONE (PR-08)
- *   rung 2  lucide-react -> inline SVG icon data     -1,945 B  DONE (PR-08)
- *   rung 3  lazy DisclaimerModal        <= -4,828 B  DECLINED (auto-opens)
- *   rung 4  lazy SearchableDropdown     <= -4,332 B  DECLINED (primary input)
- *   rung 5  remove Leaflet entirely    -42,706 B     OUT OF SCOPE (is the map)
- *
- * Rungs 3-4 are UPPER bounds (probed with React external; shared deps stay in
- * the index chunk), so even applying both leaves 128,434 B - 26,034 B over.
- * Rung 5 is the only rung whose arithmetic closes the budget, and it does so
- * by deleting a shipped feature. No unexplored rung remains: the floor is
- * structural, not laziness.
- *
- * What the waiver never covers: CSS (hard fail, unchanged), the dataset
- * asset (must exist and be non-empty), and the initial chunk. The claim that
- * carries the waiver - "the index chunk alone is under budget" - is itself
- * enforced as a hard fail.
+ * History: PR-01..PR-15 ran JS in REPORT mode/waiver while the Leaflet
+ * map shipped (lazy RouteMap chunk ~42.7KB gzip of Leaflet alone; every
+ * other ladder rung was measured and exhausted in PR-08). PR-19 removed
+ * Leaflet and replaced the map with a static raster-tile + SVG overlay
+ * (see DECISIONS.md "PR-19"): the lazy RouteMap chunk shrank from
+ * 47,711 B to 6,927 B gzip and the JS total fell from 139,962 B to
+ * 99,017 B gzip (initial 92,090 B + RouteMap 6,927 B; CSS 6,773 B),
+ * closing the PR-15 §6 waiver. JS_HARD_FAIL is now true:
+ * total JS, the initial index chunk, CSS and the dataset asset are all
+ * hard fails.
  *
  * Gzip method is pinned: Node zlib gzipSync at its DEFAULT level, so the
  * baseline (docs/BASELINE.md) numbers are reproducible with this exact tool
@@ -72,16 +35,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-// Assignment §4 budget constants.
-//
-// JS_HARD_FAIL is the PR-15 slice 5 decision, not an oversight: total JS
-// cannot reach 100KB while the Leaflet map ships (see the header arithmetic
-// and DECISIONS.md). The waiver covers the TOTAL only. CSS and the initial
-// entry chunk are hard fails, so the waiver can never quietly become "no
-// budget at all".
+// Assignment §4 budget constants. All three are hard fails since PR-19
+// removed Leaflet and closed the PR-15 §6 waiver (see header + DECISIONS.md).
 const JS_BUDGET_BYTES = 100 * 1024;
 const CSS_BUDGET_BYTES = 15 * 1024;
-const JS_HARD_FAIL = false;
+const JS_HARD_FAIL = true;
 const INITIAL_CHUNK_HARD_FAIL = true;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -177,8 +135,7 @@ function main() {
   if (INITIAL_CHUNK_HARD_FAIL && initialChunk.gzip >= JS_BUDGET_BYTES) {
     console.error(
       `\n✗ FAIL: initial JS chunk ${initialChunk.name} gzip ${initialChunk.gzip}B meets/exceeds ` +
-        `${JS_BUDGET_BYTES}B budget (hard fail). The JS-total waiver is conditional on the first ` +
-        'load staying under budget; see the header.'
+        `${JS_BUDGET_BYTES}B budget (hard fail). The first load must stay under budget; see the header.`
     );
     failed = true;
   }
@@ -188,15 +145,8 @@ function main() {
       failed = true;
     } else {
       console.log(
-        `\nREPORT (not a failure — PR-15 §6 waiver, DECISIONS.md): JS total over the 100KB budget by ` +
+        `\nREPORT (not a failure — JS_HARD_FAIL is false): JS total over the 100KB budget by ` +
           `${jsTotal - JS_BUDGET_BYTES}B across ${jsFiles.length} chunks (${jsFiles.map((f) => `${f.name} ${f.gzip}B`).join(', ')}).`
-      );
-      console.log(
-        `  The initial chunk alone is ${initialChunk.gzip}B (` +
-          (initialChunk.gzip < JS_BUDGET_BYTES
-            ? `under the budget by ${JS_BUDGET_BYTES - initialChunk.gzip}B`
-            : `OVER the budget by ${initialChunk.gzip - JS_BUDGET_BYTES}B`) +
-          '), and that check is a hard fail. CSS remains a hard fail.'
       );
     }
   } else {

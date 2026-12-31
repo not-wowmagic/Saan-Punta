@@ -155,12 +155,18 @@ test('offline reload: worker serves shell + dataset, search and straight-line ma
   await expect(page.locator('.route-card').first().locator('.fare-value')).toHaveText('₱36.50');
 
   // 6. Cross-origin road routing and tiles cannot resolve offline: the map
-  //    says so and keeps the straight-line fallback.
+  //    says so, drops broken tiles and keeps the coordinate schematic with
+  //    the straight-line fallback.
   const notice = page.locator('.map-notice');
   await expect(notice).toBeVisible();
-  await expect(notice).toContainText('Some map tiles failed to load');
+  await expect(notice).toContainText('Map tiles unavailable');
+  await expect(notice).toContainText('schematic');
   await expect(notice).toContainText('Road routing unavailable');
   await expect(notice).toContainText('straight lines');
+  await expect(page.locator('.map-viewport')).toHaveAttribute('data-map-mode', 'schematic');
+  await expect(page.locator('img.map-tile')).toHaveCount(0);
+  await expect(page.locator('.map-route-line').first()).toBeVisible();
+  await expect(page.locator('.map-photos')).toHaveCount(0);
 
   // 7. Back online, the banner clears and the (now hidden) live region
   //    announces the reconnect for screen-reader users.
@@ -292,13 +298,13 @@ test('offline reload reuses the persisted road geometry (existing trace-cache ca
   // Tiles still fail, but routing was served from the trace cache, so the
   // map must not claim the straight-line fallback, and no geometry was lost.
   const notice = page.locator('.map-notice');
-  await expect(notice).toContainText('Some map tiles failed to load');
+  await expect(notice).toContainText('Map tiles unavailable');
   // The notice can gain the OSRM clause after the tile clause appears, so an
   // instant `not.toContainText` could pass before the failing state arrived.
   // Wait for the drawing itself to settle, then assert the whole notice is
   // still tile-only.
-  await expect(page.locator('.leaflet-overlay-pane path').first()).toBeVisible();
-  await expect(notice).toHaveText(/^(?!.*Road routing unavailable).*tiles failed to load.*$/s);
+  await expect(page.locator('.map-route-line').first()).toBeVisible();
+  await expect(notice).toHaveText(/^(?!.*Road routing unavailable).*tiles unavailable.*$/is);
   await expect(notice).not.toContainText('Road routing unavailable');
 
   // The trace cache is written through a debounce, so an immediate read could
