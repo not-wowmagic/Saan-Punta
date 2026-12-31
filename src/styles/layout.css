@@ -208,6 +208,10 @@
 .map-panel {
   height: 100%;
   position: relative;
+  /* PR-20: the map wrapper scrolls inside its own panel when 200% text /
+     400% zoom makes the photo strip taller than the panel, so the map
+     viewport (min-height 80px) and the photos both stay reachable. */
+  overflow-y: auto;
 }
 
 /* Responsive layout rules (tablet/mobile, formerly the combined
@@ -287,5 +291,41 @@
   .disclaimer-footer {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
+  }
+}
+
+/* PR-20 reflow (1.4.10): at 400% zoom the CSS viewport can be only ~225-256px
+   tall, and the fixed 100vh shell leaves the map and sidebar as ~20-40px
+   scroll slivers. Short viewports switch to one document scroll with natural
+   panel heights instead, so every control and the map/photo strip stay
+   reachable in a single vertical scroll. */
+@media (max-height: 480px) {
+  html, body {
+    height: auto;
+    overflow: auto;
+  }
+
+  .app-container {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .main-content {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+
+  .map-panel {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .sidebar-panel {
+    height: auto;
+    overflow: visible;
   }
 }

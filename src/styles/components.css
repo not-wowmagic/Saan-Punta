@@ -206,6 +206,15 @@ input:checked + .toggle-slider:before {
   gap: var(--space-3);
 }
 
+/* The radio option shares the card's column rhythm; the card wrapper stays
+   the visual surface and the click target. */
+.route-card-radio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-radius: var(--radius-sm);
+}
+
 /* Card rows stack on one gap (PR-10 slice 8) so fare, badges, and the
    mode strip share identical vertical rhythm on every card. */
 .route-card {

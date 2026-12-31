@@ -447,6 +447,7 @@ function RouteSearch(props) {
             value={startNode}
             onChange={setStartNode}
             placeholder="Search starting location..."
+            clearLabel="Clear starting point"
           />
         </div>
 
@@ -472,6 +473,7 @@ function RouteSearch(props) {
             value={destinationNode}
             onChange={setDestinationNode}
             placeholder="Search destination..."
+            clearLabel="Clear destination"
           />
         </div>
       </div>
@@ -507,7 +509,7 @@ function RouteSearch(props) {
                   type="button"
                   className="pref-btn search-chip-main"
                   onClick={() => onSelectFavorite?.(entry)}
-                  aria-label={`Run saved trip from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  aria-label={`Run saved trip: ${recentName(entry.from)} → ${recentName(entry.to)}`}
                   title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
                 >
                   <Star size={12} className="chip-star" />
@@ -530,7 +532,11 @@ function RouteSearch(props) {
         </div>
       )}
 
-      {actionMessage !== '' && <p className="search-hint">{actionMessage}</p>}
+      {/* PR-20: #search-actions-status below mirrors this text as the polite
+          live region; aria-hidden keeps a screen reader from reading the
+          same message twice (once as a live announcement, once as static
+          text when navigating past it). */}
+      {actionMessage !== '' && <p className="search-hint" aria-hidden="true">{actionMessage}</p>}
       <span className="sr-only" role="status" aria-live="polite" id="search-actions-status">
         {actionMessage}
       </span>
@@ -539,7 +545,12 @@ function RouteSearch(props) {
         <div id="recent-searches" className="recent-searches" role="group" aria-labelledby="recent-searches-label">
           <div className="chips-header">
             <span className="input-label" id="recent-searches-label">Recent searches</span>
-            <button type="button" className="chips-clear-btn" onClick={handleClearRecents}>
+            <button
+              type="button"
+              className="chips-clear-btn"
+              onClick={handleClearRecents}
+              aria-label="Clear all recent searches"
+            >
               Clear all
             </button>
           </div>
@@ -550,7 +561,7 @@ function RouteSearch(props) {
                   type="button"
                   className="pref-btn search-chip-main"
                   onClick={() => onSelectRecent?.(entry)}
-                  aria-label={`Re-run search from ${recentName(entry.from)} to ${recentName(entry.to)}`}
+                  aria-label={`Re-run search: ${recentName(entry.from)} → ${recentName(entry.to)}`}
                   title={`${recentName(entry.from)} to ${recentName(entry.to)}`}
                 >
                   <span className="recent-search-chip-text">

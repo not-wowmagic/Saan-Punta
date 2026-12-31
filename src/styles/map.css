@@ -4,14 +4,19 @@
    Import order in index.css (tokens, base, layout, components, map, modal)
    preserves the pre-split cascade. */
 .map-wrapper {
-  height: 100%;
+  /* PR-20: min-height instead of height so a short map panel (200% text /
+     400% zoom) lets the wrapper grow to its real content height and scroll
+     inside .map-panel, instead of squeezing the figure to zero and letting
+     the photo strip overlap the viewport. */
+  height: auto;
+  min-height: 100%;
   width: 100%;
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2);
-  min-height: 0;
+  min-width: 0;
 }
 
 .map-figure {
@@ -25,12 +30,28 @@
 .map-viewport {
   position: relative;
   flex: 1 1 auto;
-  min-height: 0;
+  /* PR-20: floor so the map never collapses to a sliver at 200% text or
+     400% zoom; .map-panel scrolls instead when the strip needs more room. */
+  min-height: 80px;
   width: 100%;
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--bg-deep);
   border: 1px solid var(--border-light);
+}
+
+/* PR-20 1.4.11: a 0.45 dark scrim over the tile mosaic guarantees the
+   overlay minimum against arbitrary OSM imagery. Exact worst post-filter
+   tile pixel is rgb(221,221,221) (pure black input through the filter
+   chain, linear L 0.7246; brute-forced over all sRGB inputs); under the
+   scrim it composites to rgb(123,124,132), L 0.2035. White pin outline vs
+   that = 4.14:1, opaque casing #020617 vs that = 4.87:1. Without the
+   scrim, white outline vs a bright tile was 1.35:1. */
+.map-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.45);
+  pointer-events: none;
 }
 
 /* OSM standard tiles are light; this filter keeps the basemap in the
@@ -84,6 +105,14 @@
 .map-attribution a {
   color: var(--text-primary);
   text-decoration: underline;
+}
+
+/* The attribution link is the only focusable element over map imagery.
+   With the default 2px offset the blue ring spilled onto the tile (1.13:1
+   against a worst-case scrimmed tile). Offset 0 keeps the ring on the
+   chip's dark padding: #3b82f6 vs the chip over the worst tile = 4.64:1. */
+.map-attribution a:focus-visible {
+  outline-offset: 0;
 }
 
 /* Tile/OSRM failure notice: short, non-interactive status chip in the
@@ -256,5 +285,14 @@
 
   .map-photo-meta {
     flex: 1 1 auto;
+  }
+}
+
+/* PR-20 reflow: when the short-viewport document scroll takes over, give
+   the map a readable floor again (it is no longer squeezed into 40% of a
+   tiny viewport). */
+@media (max-height: 480px) {
+  .map-viewport {
+    min-height: 160px;
   }
 }

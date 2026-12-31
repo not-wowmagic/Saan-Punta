@@ -274,7 +274,7 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   /** @type {Array<(d: Awaited<ReturnType<typeof focused>>) => boolean>} */
   const orderMatchers = [
     (d) => d.id === 'start-node-select',
-    (d) => d.label === 'Clear selection',
+    (d) => d.label === 'Clear starting point',
     (d) => d.label.includes('Swap starting point'),
     (d) => d.id === 'dest-node-select',
     (d) => d.text.startsWith('Fares & Transport Preferences'),
@@ -324,40 +324,44 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   await shot(page, 'keyboard-1440-radio-focus.png');
   const cardCount = await page.locator('.route-card').count();
   expect(cardCount).toBeGreaterThanOrEqual(2);
-  await expect(page.locator('.route-card').first()).toHaveAttribute('tabindex', '0');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('tabindex', '-1');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-posinset', '2');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-setsize', String(cardCount));
+  // PR-20: the radio role lives on the inner .route-card-radio so the
+  // expanded guide and Copy itinerary button are siblings, not descendants
+  // (role=radio makes all children presentational).
+  const radios = page.locator('.route-card-radio');
+  await expect(radios.first()).toHaveAttribute('tabindex', '0');
+  await expect(radios.nth(1)).toHaveAttribute('tabindex', '-1');
+  await expect(radios.nth(1)).toHaveAttribute('aria-posinset', '2');
+  await expect(radios.nth(1)).toHaveAttribute('aria-setsize', String(cardCount));
 
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('.route-card').first()).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
 
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').nth(1)).toBeFocused();
+  await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.nth(1)).toBeFocused();
   await expect(page.locator('.route-card').nth(1)).toContainText('Step-by-step Commute Guide');
   await expect(page.locator('#routes-live')).toContainText('Route 2 selected');
 
   await page.keyboard.press('End');
-  await expect(page.locator('.route-card').nth(cardCount - 1)).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').nth(cardCount - 1)).toBeFocused();
+  await expect(radios.nth(cardCount - 1)).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.nth(cardCount - 1)).toBeFocused();
 
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.route-card').first()).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').first()).toBeFocused();
+  await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.first()).toBeFocused();
 
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('.route-card').nth(cardCount - 1)).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.nth(cardCount - 1)).toHaveAttribute('aria-checked', 'true');
 
   await page.keyboard.press('Home');
-  await expect(page.locator('.route-card').first()).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.route-card').first()).toBeFocused();
+  await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.first()).toBeFocused();
 
   // Space on the focused radio keeps the selection (no scroll jump).
   await page.keyboard.press(' ');
-  await expect(page.locator('.route-card').first()).toHaveAttribute('aria-checked', 'true');
+  await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
 
   // Map reflects the keyboard selection (markers for the active route).
   await expect
@@ -382,7 +386,7 @@ test('keyboard journey: combobox, tab order, prefs, radios, map controls, share'
   await page.locator('#start-node-select').focus();
   await shot(page, 'keyboard-390-combobox.png');
   await page.keyboard.press('Escape');
-  await page.locator('.route-card').first().focus();
+  await page.locator('.route-card-radio').first().focus();
   await shot(page, 'keyboard-390-radio.png');
   const overflow = await page.evaluate(() => {
     const card = document.querySelector('.route-card')?.getBoundingClientRect();

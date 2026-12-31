@@ -120,12 +120,17 @@
   --radius-md: 12px;
   --radius-sm: 8px;
   
-  /* Focus ring + scrollbar (PR-10 slices 14-15). The ring is the accent
-     blue at 2px with a 2px offset: measured >=3:1 against both the dark
-     glass surfaces and light map tiles (DECISIONS.md). */
+  /* Focus ring + scrollbar (PR-10 slices 14-15; PR-20 1.4.11 re-measure).
+     The ring is the accent blue at 2px with a 2px offset: >=3:1 on the
+     dark glass surfaces. The map attribution link sits on tiles, so its
+     ring is offset 0 inside the dark chip (map.css) instead of relying on
+     the ring vs arbitrary imagery. The scrollbar thumb was #1e293b
+     (1.33-1.38:1 vs its track); #64748b measures 4.24 on --bg-primary,
+     4.08 on --bg-deep, 3.87 on the card/list composites and 3.75 on
+     --surface-input, all >=3:1 for the 1.4.11 non-text control. */
   --focus-ring: 2px solid var(--accent-primary);
-  --scrollbar-thumb: var(--surface-raised);
-  --scrollbar-thumb-hover: var(--border-strong);
+  --scrollbar-thumb: #64748b;
+  --scrollbar-thumb-hover: var(--text-secondary);
   --scrollbar-track: var(--bg-primary);
 
   --shadow-lg: 0 10px 30px -10px rgba(0, 0, 0, 0.5);

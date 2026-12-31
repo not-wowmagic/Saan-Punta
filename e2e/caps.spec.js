@@ -114,7 +114,7 @@ test('zero-route caps state explains the exact limit and offers a working clear 
   await page.getByRole('button', { name: 'Clear limits' }).click();
   await expect(page.locator('.route-card').first()).toBeVisible();
   // The action unmounts itself; focus moves to the restored first route.
-  await expect(page.locator('.route-card').first()).toBeFocused();
+  await expect(page.locator('.route-card-radio').first()).toBeFocused();
   await expect(page).not.toHaveURL(/budget=/);
   await expect(page.locator('#routes-live')).toContainText('route option');
 });

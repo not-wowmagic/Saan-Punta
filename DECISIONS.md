@@ -3356,3 +3356,292 @@ dev dependencies (net removal: 25 lockfile lines).
   tile-doubling was declined to keep tile requests low.
 - Live Commons photo content varies by stop/date; e2e uses the deterministic
   fixture and a live spot-check with real PLV/SM North/Monumento photos.
+
+## PR-20 - Real accessibility / screen-reader pass on PR-21's undetermined WCAG 2.2 AA items (2027-01-01)
+
+Branch `feat/pr20-a11y-at-pass` from `origin/main` (`9f7b95e`, PR-19 merged).
+PR-21 (internal PR-11, GitHub #21) left five groups undetermined: 1.4.11
+scrollbar thumb; 1.4.11 map polyline/pin graphics over tiles; the grouped
+2.4.5 / 2.4.11 / 3.2.3-3.2.6 / 3.3.7 / 3.3.8 criteria; screen-reader
+announcement quality; and speech ordering of live regions plus 400% zoom.
+This PR resolves each with machine evidence (Chromium accessibility tree,
+live-region mutation observation, keyboard focus geometry, zoom/reflow
+geometry, computed contrast math) and fixes every defect the pass found.
+
+**No human screen-reader pass was performed or is claimed.** No runtime or
+dev dependency was added (the axe-core scan quoted below used an existing
+local install from another workspace as a one-off check; it is not in
+`package.json`). Frozen surfaces untouched: `src/data/routes.json`,
+`src/utils/fares.js`, parity goldens/harness - `git diff 9f7b95e` empty.
+
+### What the pass found and fixed
+
+1. **1.4.11 scrollbar thumb.** `--scrollbar-thumb` was `--surface-raised`
+   `#1e293b` against the `#020617` track: 1.33-1.38:1. Changed to
+   `#64748b` (4.24:1 vs `#020617`; 4.08 on `--bg-deep`, 3.87 on card/list
+   composites, 3.75 on `--surface-input`); hover `--text-secondary`
+   `#94a3b8` = 7.87:1. Chrome computes `scrollbar-color: rgb(100, 116,
+   139) rgb(2, 6, 23)` on `.sidebar-panel`; WebKit pseudo-elements and
+   Firefox `scrollbar-color` share the tokens.
+2. **1.4.11 map overlay over arbitrary tiles.** A brute-force over the
+   full sRGB cube through the tile filter chain
+   `invert(1) hue-rotate(180deg) brightness(0.85) contrast(1.05) saturate(0.75)`
+   puts the brightest possible post-filter tile at rgb(221,221,221)
+   (L 0.7246; pure-black input), which made the white pin outline 1.35:1.
+   Added a `rgba(2, 6, 23, 0.45)` `.map-scrim` over the tile mosaic in tiles
+   mode (not schematic): worst surface composites to rgb(123,124,132),
+   L 0.2035. Also made the route casing opaque `#020617` (was 0.55 alpha)
+   and the generic marker fill/stroke opaque, and moved the transfer pin
+   `#3b82f6` -> `#2563eb` (5.17:1 on white vs 3.68:1). Measured:
+   - white pin outline vs scrimmed worst tile: **4.14:1** (was 1.35:1)
+   - casing `#020617` vs scrimmed worst tile: **4.87:1**
+   - mode lines vs opaque casing: jeepney 5.48, bus 4.39, train 4.76,
+     taxi 4.18, moto 8.31, walk 7.95, tricycle 7.20 (all >= 3:1; line sits
+     inside the 9px casing, so the casing is the line's adjacent colour)
+   - pins vs white circle/label: start `#334155` 10.35, end `#4f46e5` 6.29,
+     transfer `#2563eb` 5.17; white pin outline 4.14 vs scrimmed tile
+   - generic overview marker: fill vs stroke 19.28; fill vs scrimmed worst
+     3.96; stroke vs scrimmed 4.87
+   - attribution chip (`rgba(2,6,23,0.82)` over scrimmed worst):
+     link `#f8fafc` 16.29, secondary `#94a3b8` 6.65; focus ring `#3b82f6`
+     4.63 with `outline-offset: 0` (ring stays on the dark chip, not tiles)
+   - notice chip (`rgba(15,23,42,0.9)` over scrimmed worst): primary 15.32;
+     over schematic worst background 17.23
+   - schematic mode lines vs worst schematic background (base `#090d16` +
+     0.16 blue wash): 3.38-6.71 (all pass without the scrim)
+   - photo card over the darkest page background: primary 17.78,
+     secondary 7.25
+   - `prefers-reduced-transparency: reduce` uses solid `#0f172a` chip/card
+     backgrounds (equal or better than the translucent composites).
+3. **Reflow/zoom defect at 200% text and 400% zoom (1.4.4 / 1.4.10).** The
+   map panel is a flex column with a fixed percentage height; at 390x844
+   with 200% text (and 360x225 = 1440x900 at 400% zoom) the map viewport
+   collapsed to ~2px and `.map-photos` painted over the sidebar.
+   - `.map-viewport` gets `min-height: 80px`; `.map-wrapper` uses
+     `height: auto; min-height: 100%`; `.map-panel` is `overflow-y: auto`
+     so the map + photo strip scroll inside their own panel rather than
+     colliding with the sidebar.
+   - `@media (max-height: 480px)` switches the shell to a single document
+     scroll (app-container height auto, main-content flex column natural
+     height, map panel min-height 0 + `.map-viewport` 160px, sidebar
+     natural height). This is the short viewport 400% zoom needs.
+   - Measured after: 390x844 @200% text -> scrollWidth 390 (no horizontal
+     scroll), map viewport 80px (was 2), map panel 184px with scrollHeight
+     292 (photo strip reachable by scrolling), map panel bottom 336 <
+     sidebar top 348, footer bottom 844; 360x225 (1440x900 @400%) ->
+     document scrollHeight 3710, map viewport 160, map bottom 345 <
+     sidebar top 357, scrollWidth 360; 320x256 (1280x1024 @400%) -> map
+     viewport 160, map bottom 361 < sidebar top 373, scrollWidth 320; 320x640
+     -> scrollWidth 320, map viewport 80, photo strip inside the map panel.
+4. **Route cards: long/volatile radio name + nested interactive control.**
+   The radio's content-derived name included the whole expanded
+   step-by-step guide and the Copy itinerary button (~400 chars, changing
+   on selection), and the button sat inside `role=radio` (ARIA makes
+   children of radio presentational). Fixed by:
+   - moving `role=radio`/`aria-checked`/roving `tabindex`/`aria-posinset`/
+     `aria-setsize` to an inner `.route-card-radio` that wraps only the
+     summary header + mode strip, named with `aria-labelledby` to those two
+     blocks (e.g. "Estimated Fare ₱34.50 11.3 km 1 transfer ~46 min Jeep
+     Jeep", ~75 chars; stable across selection);
+   - making the expanded guide (h4 + steps) and the Copy itinerary button
+     siblings of the radio inside the visual card, so no focusable control
+     is nested in a radio and the guide/button stay in the accessibility
+     tree; Tab from the radio reaches Copy itinerary immediately.
+   `.route-card` remains the visual glass card, active class and click
+   target (clicking it focuses the radio). Existing e2e assertions that
+   targeted `.route-card` for `role=radio`/`aria-checked`/focus were
+   updated to `.route-card-radio`; the wrapper-class assertions remain.
+5. **2.5.3 Label in Name.**
+   - Footer: `aria-label="View full disclaimer details"` on visible "View
+     Details" -> "View Details about fares and disclaimer" (contains the
+     visible label); dismissed state "Fare info and disclaimer details"
+     already contains "Fare info".
+   - Recent/favorite chips: `aria-label` "Re-run search from A to B" /
+     "Run saved trip from A to B" did not contain the visible "A → B"
+     text; now "Re-run search: A → B" / "Run saved trip: A → B". This was
+     also an axe `label-content-name-mismatch` violation (now 0).
+   - "Clear all" -> aria-label "Clear all recent searches" (visible text
+     contained); field clears changed from two identical "Clear selection"
+     buttons to "Clear starting point" / "Clear destination".
+6. **Live-region logic.**
+   - `#routes-live` now splits results vs selection: the result sentence
+     announces once after the list updates ("N route options available from
+     A to B. Top option ₱xx." - the top-option fare makes profile/discount
+     changes re-announce with new information); a route selection announces
+     only "Route N selected." and only when the same route array changed
+     index (a preference change that resets the index does not claim a
+     selection). Rapid arrow presses are debounced to the settled route.
+   - A result-set recompute (`allRoutes` identity change) always re-writes
+     the results sentence after 300ms even when count and top fare are
+     unchanged, so a preference change that resets the index cannot leave a
+     stale "Route N selected." in the region (sol-loop R1 S1).
+   - Unrelated renders (preferences open/close, focusing the combobox,
+     hover, scrolling) produce zero mutations (observed via MutationObserver
+     in e2e).
+   - Visible `.search-hint` is `aria-hidden` because `#search-actions-status`
+     mirrors it as the single polite announcement (avoids double reading).
+   - Copy outcomes remain in RouteList's polite status region (separate
+     from `#routes-live`); map failures use the always-mounted polite notice
+     region; photos are supplementary and are not announced (decision: the
+     strip is a named complementary landmark that appears asynchronously
+     after the route result was already announced; announcing it would talk
+     over the route result for non-essential content).
+   - The map figure caption is sr-only + `aria-hidden` because it is the
+     figure's accessible name via `aria-labelledby` (no duplicate reading).
+7. **Mobile reading/tab order (1.3.2 / 2.4.3).** On <=768px the map is
+   visually above the sidebar (CSS order), so App now renders map before
+   sidebar in DOM order on compact layout (desktop unchanged, sidebar
+   first); keyed fragments keep both panels mounted when crossing the
+   breakpoint. 390px DOM order is [map, sidebar], matching the visual order.
+
+### Per-item status for PR-21's undetermined groups
+
+| PR-21 undetermined group | PR-20 verdict | Machine evidence / measured numbers |
+| --- | --- | --- |
+| 1.4.11 scrollbar thumb | **Pass** (machine) | `#64748b` thumb vs `#020617` track 4.24:1; hover `#94a3b8` 7.87:1; computed `scrollbar-color` applied; e2e assertion |
+| 1.4.11 map polyline/pin graphics over tiles | **Pass** (machine) | worst tile rgb(221,221,221) -> scrim rgb(123,124,132); casing 4.87:1; white pin outline 4.14:1 (was 1.35); mode lines vs casing 4.18-8.31; pin text/fills 5.17-10.35; attribution 16.29/6.65, ring 4.63; e2e assertion |
+| 2.4.5 / 2.4.11 / 3.2.3-3.2.6 / 3.3.7 / 3.3.8 | resolved individually below | 30/30 (1440x900) and 28/28 (390x844) Tab stops visible/hit-testable with preferences open, 0 obscured; axe 12 state x viewport scans 0 violations |
+| Screen-reader announcement quality (AT) | **Machine-verified pass; human AT remaining** | AX snapshots: concise radio names, no focusable radio children, copy button reachable by Tab; headings/landmarks/status regions named; e2e live-region journey |
+| Speech ordering of live regions + 400% zoom | **Machine-verified pass; human AT/device remaining** | results once, selection once (no repeats), unrelated renders 0 mutations, copy outcome separate; reflow numbers above for 320px, 200% text, 360x225 and 320x256 (400% zoom) |
+
+Group 3 detail:
+
+| Criterion | Verdict | Evidence / rationale |
+| --- | --- | --- |
+| 2.4.5 Multiple Ways | **N/A** | Single-page app with one URL and no set of distinct pages; the single page is direct-linkable and route state can be restored via share link, recent searches and saved trips. |
+| 2.4.11 Focus Not Obscured (Minimum) | **Pass** (machine) | 1440x900 and 390x844 with preferences open: every Tab stop through the footer (30 and 28 stops) is visible, hit-testable and not under the header/footer; sidebar/map scroll focused content into view; e2e test. |
+| 3.2.3 Consistent Navigation | **N/A** | Single page; header and footer present in the same relative order in every state. |
+| 3.2.4 Consistent Identification | **Pass** (machine) | Repeated controls use consistent names: field clears "Clear starting point"/"Clear destination", remove buttons "Remove <source> from A to B", chips "<action>: A -> B" containing visible text, footer name contains visible label; axe 0 violations across 12 state/viewport scans. |
+| 3.2.5 Change on Request | **N/A** (Level AAA, outside AA target) | No automatic redirects, pop-ups or context changes on focus/input; the only first-load context change is the consent dialog (modal, Esc/backdrop dismissible); all other changes are user-initiated. |
+| 3.2.6 Consistent Help | **N/A** | No repeated help mechanism across a page set; the single disclosure control (View Details / Fare info) sits in the same footer position in every state. |
+| 3.3.7 Redundant Entry | **N/A** | Single-step search form, no multi-step process; recents, saved trips, persisted preferences and share URLs retain/carry prior input instead of asking again. |
+| 3.3.8 Accessible Authentication (Minimum) | **N/A** | No authentication, login, CAPTCHA or cognitive-function test exists in the app. |
+
+### Human / AT checks still remaining (not claimed as passed)
+
+- NVDA+Chrome (Windows) and JAWS+Chrome: actual speech of the radio names,
+  the peso sign and repeated mode labels ("Jeep Jeep"), reading order of
+  the expanded guide and Copy itinerary button (siblings outside the radio
+  now), and queueing when the results and selection announcements fire
+  close together (e.g. deep link with `route=`).
+- VoiceOver+Safari (macOS/iOS): the same name/guide/button traversal and
+  live-region announcement ordering, plus swipe order on mobile.
+- Real-device 400% browser zoom / 200% text (Windows Magnifier, iOS Dynamic
+  Type/zoom, Android font size) and touch/switch access; the reflow numbers
+  above are Chromium desktop/mobile-emulation geometry only.
+- Windows High Contrast / forced-colors mode and reduced-transparency
+  appearance (CSS rules exist; not visually verified on a real device).
+- Automated axe results (0 violations in 12 state x viewport scans, one-off
+  local run) are not a substitute for an AT pass.
+
+### Tests and test changes
+
+- **Added `e2e/a11y-screen-reader.spec.js` (6 tests, network-locked):**
+  1. accessibility snapshot/AX names: concise stable radio names, no
+     focusable descendants in a radio, guide + Copy itinerary outside the
+     radio and keyboard reachable, figure name once, photo strip landmark,
+     combobox/listbox labels, distinct clear names, footer/chip label-in-
+     name, labelled preference groups, save-action single live announcement,
+     modal dialog name/description, status regions mounted, decorative SVGs
+     hidden;
+  2. live-region journey: initial results sentence exact, unrelated renders
+     0 mutations, selection only "Route 2 selected.", rapid arrows coalesce,
+     copy outcome in its own status region, profile change re-announces
+     results and never a false selection, and a preference recompute with
+     unchanged summary overwrites a stale selection sentence (R1 S1
+     regression);
+  3. same-location, zero-result caps + clear, all-modes-excluded, tile-
+     failure notice (role=status/aria-live=polite, re-mounted region after
+     recovery) and photos not announced;
+  4. 2.4.11 focus probes at 1440x900 and 390x844 with preferences open,
+     asserting visibility, clipping-aware hit-test and no header/footer
+     obscuring for every Tab stop;
+  5. reflow at 320x640, 390x844 with 200% text (CDP font size 32), 360x225
+     and 320x256 (400% zoom): no horizontal scroll, map viewport floor,
+     no map/photo/sidebar/footer overlap, map panel scroll reaches the
+     photo strip, short viewport uses document scroll and reaches the last
+     route card;
+  6. 1.4.11 computed contrast: scrollbar tokens + applied `scrollbar-color`;
+     scrim + casing + all seven mode colours; pin fills/outlines and
+     transfer `#2563eb`; attribution chip text and focus ring reached by
+     real Tab presses (offset 0); generic overview markers; notice chip
+     over schematic worst background.
+- **Updated existing e2e for the new markup/names only (no assertions
+  removed or weakened):**
+  - `keyboard-journey.spec.js`: radio-role/tabindex/posinset/setsize/
+    aria-checked/focus targets now `.route-card-radio` (inner radio); clear
+    matcher "Clear starting point"; focus call targets the radio.
+  - `caps.spec.js`: restored focus target `.route-card-radio`.
+  - `pr18-fare-list-footer.spec.js`: "View Details" aria-label assertion
+    updated for 2.5.3; card click/class stays on `.route-card`, checked/
+    focus assertions target `.route-card-radio`; adds radio locator alias.
+  - `route-selection.spec.js`, `full-share.spec.js`, `swap.spec.js`:
+    `.route-card-radio` for aria-checked/visibility/count assertions.
+  - e2e 79 -> 85 tests (new file +6); unit 49 files/658 unchanged; parity
+    4 files/41 pairs unchanged.
+- **One-off axe scan (not added to the repo):** 0 violations in 12
+  state x viewport combinations (home with modal at 1440/390; results with
+  preferences open; results with dropdown open; zero-result caps; all modes
+  excluded; same location). Earlier it found the chip label-in-name
+  mismatch fixed above.
+
+### Screenshots (`.github/pr-assets/`)
+
+- `pr20-before-1440x900.png`, `pr20-before-390x844.png`,
+  `pr20-before-schematic-1440x900.png` - main `9f7b95e` production build
+  with live OSM tiles + live Commons photos / schematic fallback.
+- `pr20-after-1440x900.png`, `pr20-after-390x844.png`,
+  `pr20-after-schematic-1440x900.png` - same capture steps on the PR build:
+  the 0.45 tile scrim darkens the basemap, opaque casing + white pin
+  outlines and the darker `#2563eb` transfer pin improve overlay contrast,
+  and the lighter `#64748b` scrollbar thumb is visible on the scrolling
+  sidebar (desktop). Layout/content is otherwise identical; the 390px shot
+  shows the same visual order (map, then search).
+
+### Bundle delta (main `9f7b95e` -> this PR)
+
+| Chunk | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| JS total (gzip) | 99,072 B | 99,415 B | +343 B |
+| initial `index` chunk | 92,091 B | 92,448 B | +357 B |
+| lazy `RouteMap` chunk | 6,981 B | 6,967 B | -14 B |
+| CSS total | 6,773 B | 6,865 B | +92 B |
+| `dataset.json` | 8,492 B | 8,492 B | 0 B |
+
+Gates: JS total 99,415 < 102,400 (PASS, 2,985 B headroom); initial 92,448
+< 102,400 (PASS); CSS 6,865 < 15,360 (PASS, 8,495 B headroom).
+
+### Verification
+
+- `npm run check:full` (8/8 PASS, final head after review fixes): validate
+  1.1s, lint 0.8s (zero), typecheck 1.0s, unit 49 files/658 tests 21.8s,
+  parity 4 files/41 tests 38.8s (diff-empty), build 1.5s, bundle 0.8s, e2e
+  85/85 231.3s.
+- `PR_CHECK_REPORT.md`: Mode --full, Result PASS.
+- Live-capture check: after screenshots captured against live OSM tiles and
+  MediaWiki Commons (16 tiles, 6 photos at desktop/mobile).
+- Frozen surfaces: `src/data/routes.json`, `src/utils/fares.js`, parity
+  harness/goldens show no diff vs `9f7b95e`.
+
+### Review wave
+
+- **sol-loop R1 (session default model) - CHANGES**, 2 findings, both fixed:
+  - S1 should - `src/App.jsx`: the results effect was keyed only on the
+    `resultsAnnouncement` string; a preference recompute that reset the
+    selection to route 1 while leaving count + top option identical left a
+    stale "Route N selected." in `#routes-live` and did not announce the
+    recomputed route list. Fixed by also keying the effect on `allRoutes`
+    identity, and added a regression block in `a11y-screen-reader.spec.js`
+    (select route 2, toggle tricycle mode with unchanged summary, assert
+    the results sentence replaces the selection sentence and route 1 is
+    checked).
+  - S2 nit - contrast e2e reached the attribution link by programmatic
+    focus; now Tab-driven focus reaches it and the ring is read from that
+    keyboard-focused state.
+- **sol-loop R2 (session default model) - APPROVE**; S1 and S2 both marked
+  resolved, no new findings. No findings declined. Reviewer edited nothing.
+  (Reviewer session default model: the running model name was not exposed
+  in the subagent tool; per sol-loop instructions it was started without a
+  model override.)
+- Final gate after the review fixes: `check:full` PASS 8/8 (numbers above).
+

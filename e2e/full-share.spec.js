@@ -33,15 +33,15 @@ const SEARCH = '/?from=plv&to=monumento&profile=pinakamadali';
 test('caps filter/clear and the full share link restores prefs, caps and selection; legacy links keep defaults', async ({ page, browser }) => {
   await page.goto(SEARCH);
   await dismissDisclaimer(page);
-  await expect(page.locator('.route-card').first()).toBeVisible();
-  const unfiltered = await page.locator('.route-card').count();
+  await expect(page.locator('.route-card-radio').first()).toBeVisible();
+  const unfiltered = await page.locator('.route-card-radio').count();
 
   // --- Caps filter, clear restores -------------------------------------
   await openPreferences(page);
   await page.locator('#max-fare-input').fill('50');
-  await expect.poll(async () => page.locator('.route-card').count()).toBeLessThan(unfiltered);
+  await expect.poll(async () => page.locator('.route-card-radio').count()).toBeLessThan(unfiltered);
   await page.getByRole('button', { name: 'Clear maximum fare limit' }).click();
-  await expect.poll(async () => page.locator('.route-card').count()).toBe(unfiltered);
+  await expect.poll(async () => page.locator('.route-card-radio').count()).toBe(unfiltered);
 
   // --- Configure the full share state ----------------------------------
   await page.getByRole('button', { name: 'Special (Solo)', exact: true }).click();
@@ -52,9 +52,9 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   await page.getByRole('group', { name: 'Modes to avoid:' }).getByRole('button', { name: 'Taxi', exact: true }).click();
   await expect(page).toHaveURL(/budget=50/);
   await expect(page).toHaveURL(/walk=0.5/);
-  await expect(page.locator('.route-card').first()).toBeVisible();
-  await page.locator('.route-card').nth(1).click();
-  await expect(page.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.route-card-radio').first()).toBeVisible();
+  await page.locator('.route-card-radio').nth(1).click();
+  await expect(page.locator('.route-card-radio').nth(1)).toHaveAttribute('aria-checked', 'true');
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
     origin: new URL(page.url()).origin
@@ -76,7 +76,7 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   attemptedExternalSets.push(await installNetworkLockdown(sharedPage));
   await sharedPage.goto(shareUrl);
   await dismissDisclaimer(sharedPage);
-  await expect(sharedPage.locator('.route-card').first()).toBeVisible();
+  await expect(sharedPage.locator('.route-card-radio').first()).toBeVisible();
   await openPreferences(sharedPage);
   await expect(sharedPage.getByRole('button', { name: 'Special (Solo)', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(sharedPage.getByRole('button', { name: 'Ordinary Bus', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -86,7 +86,7 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   await expect(
     sharedPage.getByRole('group', { name: 'Modes to avoid:' }).getByRole('button', { name: 'Taxi', exact: true })
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(sharedPage.locator('.route-card').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(sharedPage.locator('.route-card-radio').nth(1)).toHaveAttribute('aria-checked', 'true');
   await sharedContext.close();
 
   // --- Legacy link: defaults unchanged ---------------------------------
@@ -95,7 +95,7 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
   attemptedExternalSets.push(await installNetworkLockdown(legacyPage));
   await legacyPage.goto('/?from=plv&to=monumento&profile=pinakamadali&discount=1');
   await dismissDisclaimer(legacyPage);
-  await expect(legacyPage.locator('.route-card').first()).toBeVisible();
+  await expect(legacyPage.locator('.route-card-radio').first()).toBeVisible();
   await openPreferences(legacyPage);
   await expect(legacyPage.getByRole('button', { name: 'Shared (Regular)', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(legacyPage.getByRole('button', { name: 'Aircon Bus', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -111,7 +111,7 @@ test('caps filter/clear and the full share link restores prefs, caps and selecti
     );
   }
   await expect(legacyPage.locator('#discount-toggle')).toBeChecked();
-  await expect(legacyPage.locator('.route-card').nth(0)).toHaveAttribute('aria-checked', 'true');
+  await expect(legacyPage.locator('.route-card-radio').nth(0)).toHaveAttribute('aria-checked', 'true');
   expect(legacyPage.url()).not.toContain('budget=');
   expect(legacyPage.url()).not.toContain('exclude=');
   await legacyContext.close();
