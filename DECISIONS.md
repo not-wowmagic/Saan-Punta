@@ -3055,3 +3055,71 @@ ordinance rows remain unverified.
 - Unit tests: 47 files, 614 tests (was 606); e2e 74 tests; screenshots
   `pr17-{before,after}-{modal,footer,prefs}-{1440x900,390x844}.png` in
   `.github/pr-assets/`.
+
+## PR-18 — Fare list single scroll region + compact dismissible disclaimer footer (2027-01-01)
+
+Base `a62072c` (PR-17 merged). Branch `fix/pr18-fare-list-footer`.
+
+### Decisions
+
+- **Fare list root cause.** `.sidebar-panel` is a flex column with
+  `height:100%; overflow-y:auto`; `.routes-list-container` had
+  `flex:1; min-height:15rem; overflow:hidden` and `.routes-cards-stack` had
+  `flex:1; min-height:0; overflow-y:auto`. On 1440x900 the sidebar's client
+  height is 695px while its content is 978px: the 240px PR-11 floor pushed
+  the list container below the panel fold (top 851, panel bottom 808), and
+  the stack inside was only 220px tall with 2,020px of cards. Two nested
+  scroll regions (sidebar + stack) made wheel/touch/keyboard land in a
+  220px peephole clipped by the panel. Measured before: 13 cards, stack
+  `overflow-y:auto`, `scrollHeight 2020`, `clientHeight 220`, last card at
+  y 2775 (far outside the 900px viewport); after: sidebar is the single
+  scroller (`scrollHeight 2778`, `clientHeight 703`), stack `overflow-y:
+  visible`, list `flex:1 0 auto`, last card fully reachable and clickable.
+- **Fix.** `.routes-list-container` is `flex: 1 0 auto` (no shrink, natural
+  content height) with the 240px `min-height` floor kept as the PR-11
+  collapse guard; `.routes-cards-stack` drops `flex`, `min-height:0`,
+  `overflow-y:auto` and padding. The sidebar remains the one scroll region
+  on desktop and mobile (its existing `overflow-y:auto` and mobile 60%
+  height are unchanged), so the search controls, preferences, and all cards
+  scroll as one column. Header/search markup, preferences behavior, map
+  panel, and the footer-in-flow layout are untouched. Print already sets
+  `.sidebar-panel { overflow: visible }`.
+- **Footer compact + dismiss.** `DisclaimerBanner` now renders a compact
+  one-line estimate note ("Fares are estimates. Road fares LTFRB 28 Sep
+  2026; rail as of Dec 2026."), a 44px X button
+  (`#btn-dismiss-disclaimer`, `aria-label="Dismiss fare disclaimer"`,
+  global `:focus-visible` ring) and the existing `#btn-reopen-disclaimer`
+  (`View Details`). Dismissal writes
+  `saan_punta_disclaimer_footer_dismissed = 'true'` through
+  `readStorageValue`/`writeStorageValue` (failure-proof: quota/private-mode
+  errors are silent and the note still hides for the session; reload
+  restores it). After dismissal the footer keeps a compact `Fare info`
+  button with the same `#btn-reopen-disclaimer` id opening the full
+  disclaimer modal, so the notice is never orphaned; focus moves to it when
+  the X unmounts. The modal still holds the full legal text and the
+  attribution; print hides the X. The full footnote copy in the modal and
+  the date labels are unchanged (PR-17).
+- **Tests.** New `e2e/pr18-fare-list-footer.spec.js` (5 tests): one scroll
+  region + wheel + keyboard (PageDown + Home/End) reach the last card fully
+  visible/clickable at 1440x900 and 390x844; footer compact <=72px, X >=44px
+  with 2px focus ring, dismissal persists across reload, View Details opens
+  the modal, storage refusal hides for the session and returns on reload.
+  All 5 fail on main a62072c before the fix (stack `overflow-y:auto`; no
+  dismiss button). No existing test was weakened or deleted; full e2e suite
+  now 79 tests in 16 files. Unit suite unchanged (47 files, 614 tests);
+  routes.json, fare math, and parity goldens untouched.
+- **Review nits (sol-loop R1, no blockers/shoulds).** Cross-tab storage
+  event sync is declined: dismissal persists across reloads in the same
+  browser profile (single-tab UI preference, like the accepted-modal flag)
+  and a storage event listener is not needed for the reported case. Stack
+  `padding-right` removal is deliberate: the sidebar owns the scrollbar
+  gutter (`padding-right: var(--space-1)` + 8px scrollbar) and the after
+  screenshots show comfortable card breathing room. Sidebar comment updated
+  to match the single-scroller architecture; the footer spec now asserts
+  the View Details -> Fare info label/aria-label swap explicitly.
+- **Screenshots.** `.github/pr-assets/pr18-before-{1440x900,390x844}.png`
+  (main a62072c, list clipped in the 220px nested stack with the big
+  footnote) and `pr18-after-{1440x900,390x844}.png` plus
+  `pr18-after-{1440x900,390x844}-dismissed.png` (single scroller, last card
+  fully visible, compact footer with X; dismissed state keeps Fare info).
+

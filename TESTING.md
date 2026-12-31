@@ -265,7 +265,7 @@ with fixed geometry, map tiles are fulfilled with a 1×1 PNG, and any other
 external host is recorded and aborted - specs assert that list stays empty, so
 nothing reaches a live API and a leaked request fails the test.
 
-Current state: **68 tests in 15 files**, all passing.
+Current state: **79 tests in 16 files**, all passing.
 
 What the suite covers, by surface:
 
@@ -286,6 +286,7 @@ What the suite covers, by surface:
 | Keyboard, focus, target sizes, reduced motion | `keyboard-journey.spec.js` |
 | Dataset load failure and recovery | `dataset-failure.spec.js` |
 | Offline PWA (shell, dataset, trace cache) | `offline.spec.js` |
+| Fare list single scroll region, dismissible disclaimer footer | `pr18-fare-list-footer.spec.js` |
 
 `offline.spec.js` proves the production build really runs from the service
 worker: it asserts the manifest parses, the worker is active, the single

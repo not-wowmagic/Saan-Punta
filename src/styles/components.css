@@ -184,13 +184,12 @@ input:checked + .toggle-slider:before {
 .routes-list-container {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  /* PR-11 slice 9: a 240px floor guarantees the card stack always has a
-     visible slice to scroll within (the panel scrolls the rest into
-     view); without a floor, expanded preferences could squeeze the
-     stack to zero height and hide keyboard focus entirely. */
+  /* PR-18: the sidebar panel is the ONE scroll region for the fare list.
+     The list takes its full content height (flex-basis auto, no shrink)
+     so the panel scrolls the whole column, never an inner clipped window;
+     the 240px PR-11 floor stays as the collapse guard. */
+  flex: 1 0 auto;
   min-height: 15rem;
-  overflow: hidden;
 }
 
 .section-title-sm {
@@ -205,10 +204,6 @@ input:checked + .toggle-slider:before {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: var(--space-1);
 }
 
 /* Card rows stack on one gap (PR-10 slice 8) so fare, badges, and the
