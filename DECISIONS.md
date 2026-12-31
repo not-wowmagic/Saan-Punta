@@ -3654,4 +3654,10 @@ Gates: JS total 99,415 < 102,400 (PASS, 2,985 B headroom); initial 92,448
   PR-01 baseline (11 compared)."
 - Vercel preview: `https://saan-punta-ce5tm5hxh-gmawong10-5302s-projects.vercel.app`
   (state success; behind Vercel authentication as in PR-21).
+- Documentation head `e502774`: CI e2e failed once on
+  `caps.spec.js` "cap controls meet the 44px target": a 44px clear button
+  measured 43.99993896484375 on the runner (subpixel noise; the same fix
+  and note already exists in `keyboard-journey.spec.js`). Updated that test
+  to round target boxes to 2 dp before comparing >= 44 (no CSS change, no
+  weakened assertion).
 
