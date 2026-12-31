@@ -3645,3 +3645,13 @@ Gates: JS total 99,415 < 102,400 (PASS, 2,985 B headroom); initial 92,448
   model override.)
 - Final gate after the review fixes: `check:full` PASS 8/8 (numbers above).
 
+### CI verification
+
+- PR #30 head `fcc9a22`: all 9 checks pass (quality 59s, build 19s, e2e
+  3m57s, bench 37s, CodeQL, Vercel preview success, Vercel Preview Comments);
+  required checks 3/3 green; 0 unresolved threads; merge state CLEAN, 0
+  commits behind main. Bench job: "No benchmark median regressed >20% vs
+  PR-01 baseline (11 compared)."
+- Vercel preview: `https://saan-punta-ce5tm5hxh-gmawong10-5302s-projects.vercel.app`
+  (state success; behind Vercel authentication as in PR-21).
+
