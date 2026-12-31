@@ -3331,6 +3331,21 @@ dev dependencies (net removal: 25 lockfile lines).
   and its metadata filter/test entry rather than growing the card markup
   (the card links to the Commons file page and shows the license text).
 
+### CI verification and follow-up fixes
+
+- **CI run 1 (head 5610703):** quality, build, e2e, bench and Vercel all
+  passed; CodeQL failed on `js/double-escaping` in `stripHtml` (chained
+  `.replace` calls could double-unescape `&amp;#39;`). Fixed in `6cf55e7`:
+  single-pass entity decode with a dedicated test (`&amp;#39; &amp;lt;...`
+  stays literal); CodeQL green afterwards.
+- **CI run 2 (head 6cf55e7):** e2e failed once on the new static-map test:
+  the first assertion read the straight-line fallback `d` (1 `L`) before
+  the debounced OSRM fetch replaced it (2 `L`). Fixed in `8030150` by
+  polling the path's `L` count until OSRM geometry settles; not a product
+  bug, the map always drew both states correctly.
+- **CI run 3 (head 8030150):** all 9 checks pass (quality, build, e2e, bench,
+  CodeQL, Vercel), 0 unresolved threads, merge state CLEAN, 0 behind main.
+
 ### Unverified / notes
 
 - OSM standard tile availability/usage is subject to OpenStreetMap's volunteer
